@@ -1,38 +1,41 @@
 import init from '../site/vendor/manifold.js';
-import { steps } from '../site/js/readings.js';
-import { phoneShares } from '../site/js/estimate.js';
+import { colorMap } from '../site/js/colormap.js';
+import { guess, shares } from '../site/js/match.js';
 import { SPOOLS } from '../site/js/spools.js';
 
 let kernel;
-export async function kernelReady() {
+export async function library() {
   if (!kernel) { kernel = await init(); kernel.setup(); }
   return kernel;
 }
 
-// Small repeatable wobble, so tests never depend on luck.
-export function wobble(seed) {
-  let s = seed;
-  return () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648 - 0.5; };
-}
+const bytes = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
-export const PAPER = [900, 2100, 1900, 2300, 2900, 2700, 2300, 1500];
-export const DARK = PAPER.map((v) => v * 0.03);
-const IDS = ['R1', 'R7', 'M8', 'M7', 'R4', 'M1', 'L6', 'R6'];
-
-// A made-up scan of real filaments. `noise` is how much a touch wobbles and
-// `like` how much the photo is like the art, from 0 to 1.
-export function madeUpScan({ spots = 8, noise = 0.01, like = 0, gain = 16 } = {}) {
-  const roll = wobble(7), art = {}, photo = {};
-  for (let s = 1; s <= spots; s++) {
-    const spool = SPOOLS.find((p) => p.id === IDS[s - 1]), level = spool.light.map((v) => v + 0.02);
-    const sum = level.reduce((a, b) => a + b, 0), glow = phoneShares(spool.hex);
-    art[s] = level;
-    photo[s] = glow.map((v, i) => like * level[i] + (1 - like) * v * sum);
+// A small painting: a gray hill, a blue lake, green land with a red house, on white.
+export function painting(width = 240, height = 180) {
+  const data = new Uint8ClampedArray(4 * width * height);
+  for (let j = 0; j < height; j++) {
+    for (let i = 0; i < width; i++) {
+      const x = i / width, y = j / height;
+      let hex = '#f4f3ee';
+      if (x > 0.08 && x < 0.92) {
+        if (y > 0.5 && y < 0.66) hex = '#3583b8';
+        if (y >= 0.66 && y < 0.92) hex = '#4f9a45';
+        if (y <= 0.5 && y > 0.12 + 1.5 * Math.abs(x - 0.45)) hex = '#7d7f8c';
+        if (Math.hypot(x - 0.7, (y - 0.74) * 0.75) < 0.09) hex = '#c0392f';
+      }
+      data.set([...bytes(hex), 255], 4 * (j * width + i));
+    }
   }
-  return steps(spots).map((t) => {
-    const share = { white: () => PAPER.map(() => 1), black: () => PAPER.map(() => 0), 'phone black': () => PAPER.map(() => 0), art: () => art[t.spot], photo: () => photo[t.spot] }[t.what]();
-    const lift = 1 + roll() * noise * 4;
-    const dark = t.what === 'photo' || t.what === 'phone black' ? DARK.map((v) => v / 9) : DARK;
-    return { ...t, gain, counts: PAPER.map((w, i) => Math.max(0, (dark[i] + share[i] * (w - DARK[i]) * lift * (1 + roll() * noise)) * gain / 16)) };
-  });
+  return { width, height, data };
+}
+export const PAINTS = ['#7d7f8c', '#3583b8', '#4f9a45', '#c0392f'];
+export const TAPS = [{ x: 0.45, y: 0.35, color: 0 }, { x: 0.3, y: 0.58, color: 1 }, { x: 0.3, y: 0.8, color: 2 }, { x: 0.7, y: 0.74, color: 3 }, { x: 0.03, y: 0.05, color: null }, { x: 0.9, y: 0.1, color: null }];
+
+export const paintingMap = () => colorMap(painting(), TAPS, 1);
+export const readingsFor = (hexes) => hexes.map((h) => [shares(guess(h, SPOOLS))]);
+
+// Move a printed part to its place in the finished sculpture.
+export function placed({ solid, turn: t, move: m }) {
+  return solid.transform([t[0][0], t[1][0], t[2][0], 0, t[0][1], t[1][1], t[2][1], 0, t[0][2], t[1][2], t[2][2], 0, m[0], m[1], m[2], 1]);
 }

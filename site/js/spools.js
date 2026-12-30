@@ -20,61 +20,7 @@ export const SPOOLS = list([
   ['L6', 'Anycubic', 'Texture Grey', '#75787b', 0.137, 0.193, 0.148, 0.156, 0.152, 0.165, 0.147, 0.116],
 ]);
 
-export const WHITE = SPOOLS.find((s) => s.id === 'M2');
+// The base, plate, tray and pins are black unless someone picks another roll.
 export const BLACK = { id: 'black', brand: '', name: 'Black', hex: '#202326', light: [0.028, 0.028, 0.06, 0.033, 0.03, 0.064, 0.041, 0.04] };
 
-export const plasticFor = (spool) => `${spool.brand} ${spool.name}`.trim();
-
-// Red, green and blue (rows) from the eight bands against white (columns), by
-// way of the standard eye curves. White paper comes out as white.
-const TO_RGB = [
-  [0.0136, 0.0039, -0.1197, -0.2633, 0.0293, 0.6378, 0.5991, 0.0993],
-  [-0.0215, -0.0430, 0.0786, 0.3807, 0.4618, 0.1687, -0.0203, -0.0049],
-  [0.1951, 0.5592, 0.3269, 0.0171, -0.0531, -0.0340, -0.0096, -0.0014],
-];
-
-// OKLab, where equal distances look about equally different to the eye.
-export function lab([r, g, b]) {
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
-}
-
-// Lightness, and color with its strength evened out, so a pale green still
-// counts as green and not as beige. From linear red, green and blue.
-export function look(rgb) {
-  const [l, a, b] = lab(rgb), strength = Math.sqrt(Math.hypot(a, b)) || 1e-9;
-  return [0.45 * l, a / strength, b / strength];
-}
-const seen = (light) => look(TO_RGB.map((row) => Math.max(0, row.reduce((sum, w, i) => sum + w * light[i], 0))));
-
-// How different two readings look.
-export function distance(light, spool) {
-  const a = seen(light), b = seen(spool.light);
-  return a.reduce((sum, v, i) => sum + (v - b[i]) ** 2, 0);
-}
-
-// The best spool for each spot, using at most `most` spools besides the base.
-export function choose(scan, most = Infinity, spools = SPOOLS, base = WHITE) {
-  const cost = scan.spots.map((spot) => spools.map((s) => distance(scan.level[spot], s)));
-  const pick = (allowed) => cost.map((row) => allowed.reduce((best, i) => (row[i] < row[best] ? i : best), allowed[0]));
-  const free = spools.findIndex((s) => s.id === base.id);
-  const everything = spools.map((_, i) => i);
-  let chosen = pick(everything);
-  if (new Set(chosen.filter((i) => i !== free)).size > most) {
-    let best = Infinity;
-    const others = everything.filter((i) => i !== free);
-    const tryThem = (from, held) => {
-      if (held.length === most) {
-        const picks = pick(free >= 0 ? [...held, free] : held);
-        const total = picks.reduce((sum, s, i) => sum + cost[i][s], 0);
-        if (total < best) { best = total; chosen = picks; }
-        return;
-      }
-      for (let i = from; i < others.length; i++) tryThem(i + 1, [...held, others[i]]);
-    };
-    tryThem(0, []);
-  }
-  return Object.fromEntries(scan.spots.map((spot, i) => [spot, spools[chosen[i]]]));
-}
+export const fullName = ({ brand, name }) => `${brand} ${name}`.trim();
