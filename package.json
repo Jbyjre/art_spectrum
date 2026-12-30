@@ -1,0 +1,16 @@
+{
+  "name": "art-spectrum",
+  "version": "1.0.0",
+  "description": "Reads the colors in a piece of art and in its photo, and turns both into something to print.",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-reporter=spec tests/*.test.js",
+    "start": "npx --yes http-server docs -p 8080 -c-1",
+    "one-file": "node tools/one-file.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}
