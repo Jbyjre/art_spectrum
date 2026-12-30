@@ -1,60 +1,56 @@
 # Art Spectrum
 
-Read the colors in a piece of art with a light sensor, read a photo of it on a phone, and 3D print both readings side by side.
+Turn a photo of your art into a sculpture you can 3D print in parts.
 
-![A sheet of sixteen stamps with raised patterns. The left half comes from real colors, the right half from the same colors on a phone.](docs/preview.png)
+![A mountain, a sun, a lake and a red house as puffy blobs with raised lace, standing on a black oval base.](site/preview.png)
 
-A phone screen makes every color out of red, green and blue light. Paint and plastic don't. An eight-color light sensor can pick up that difference even where your eyes can't, so I turned its numbers into patterns you can hold. Each spot on the art gets one pattern, and the same spot in the photo gets another.
+**Use it here: [art-spectrum.pages.dev](https://art-spectrum.pages.dev)**
 
-It's a high school art project, and everything needed to make your own is here.
+Each color in the photo becomes a soft, rounded blob in the place where that color sits in the art. A small light sensor reads the real paint. Its reading picks the filament for that blob and draws the raised lace on top. You print one filament at a time and pin the parts together.
 
-## Try it
+It's a high school art project. Everything you need to make one is in here.
 
-The whole thing is one web page in the [`docs`](docs) folder. You can use it without a sensor: open a photo of something you made, and it guesses the readings so you can see your patterns and print them. The page says so whenever numbers are guessed.
+## Make one
 
-To read real art you need Chrome or Edge on a computer, because the page talks to the sensor over USB.
+You can go through all five steps without a sensor. The page then guesses the readings from your photo and marks them as guesses.
 
-1. **Art.** Open a photo of your piece and drag numbers onto four or eight colors.
-2. **Scan.** Follow the page: white paper, black paper, twice around the art, then the photo on your phone. Eight spots take 81 touches, four take 45.
-3. **Result.** See how far the photo was from the art on each spot, next to how far a second scan was from the first.
-4. **Print.** Pick a design and download the files.
+1. **Photo.** Open a photo of a painting, a drawing or a clay piece and crop it to the art.
+2. **Colors.** Tap each main color once. If part of a color was missed, pick that color and tap the missed part. Tap the table or wall to leave it out.
+3. **Filament.** Touch the sensor to white paper, black paper, and then three places on each color. The page shows the closest roll, and you can choose another. You can also read a new roll of your own and the page will remember it.
+4. **Shape.** Choose puffy blobs or soft hills, look at it from all sides, and change the size, the roundness and the lace.
+5. **Print.** Download one 3MF file for each filament, every part as an STL, and a parts list with the order to put it together.
 
-Your photo and your readings stay in your browser. Nothing is uploaded.
+The photo and the readings stay in your browser. Use Save project to keep a copy or move it to another computer.
 
-## What you can print
+Talking to the sensor takes Chrome or Edge on a computer. The rest works in any current browser, phones included.
 
-Every design comes from the same scan, so you can start small.
+## The two sculptures
 
-| Design | Size | Notes |
-|---|---|---|
-| Paint cards | 48 x 101 mm each | One card for each color, art on top and photo below. One color per card, so any printer that can pause for a filament change can make them. |
-| Stamp sheet | 8 x 8 inches | Sixteen stamps with tear lines between them. The backs say which are the art. |
-| Panel | 8 x 8 inches | The sixteen patterns as one square. |
-| All the numbers | 8 x 8 inches | An 8 by 8 grid with one square for every spot and color of light. |
+**Puffy blobs** stand up. Each blob is two halves, front and back, pinned to a thin black plate that slides into a base. This one is the easiest to recognize.
 
-Sheets with four spots are half as tall. The page can fit a whole design into four filaments, or use the closest filament for every spot and split it into several prints.
+**Soft hills** lie down. The picture becomes a floor plan, low in front and tall in back, with every part standing in a shallow tray.
 
-How long they take on a Snapmaker U1, going by OrcaSlicer with 0.2 mm layers:
+Nothing needs supports or a filament change in the middle of a print. Each part has a number underneath, and the plate or tray has the same number where that part goes.
 
-| Print | Time | Filament |
-|---|---|---|
-| One paint card | 31 min | 11 g |
-| One strip of four stamps | 1 h 16 | 21 g |
-| Four paint cards | 2 h 27 | 44 g |
-| Stamp sheet with four spots | 2 h 35 | 43 g |
-| Eight paint cards | 4 h 47 | 85 g |
-| All the numbers, eight spots | 4 h 58 | 94 g |
-| Stamp sheet with eight spots | 5 h 05 | 85 g |
-| Panel with eight spots | 5 h 37 | 106 g |
+Slicer times for my first piece, a clay landscape in four filaments plus black. These come from OrcaSlicer with each printer's standard 0.2 mm settings.
+
+| Print | Size | Plates | Snapmaker U1 | Prusa MK4 | Filament |
+|---|---|---|---|---|---|
+| Practice blob | 48 mm wide | 2 | 54 min | 1 h 12 | 20 g |
+| Puffy blobs, small | 95 mm wide | 5 | 3 h 32 | 4 h 44 | 85 g |
+| Soft hills | 150 mm wide | 5 | 7 h 43 | 10 h 18 | 210 g |
+| Puffy blobs | 170 mm wide | 5 | 9 h 23 | 11 h 44 | 260 g |
+
+Print the practice blob first. It has two blob halves, pins, a plate and a base, so it shows whether pins fit on your printer. If they're too tight, raise "Room around pins" by 0.05 mm.
 
 ## Build the sensor
 
 | Part | Notes |
 |---|---|
 | Raspberry Pi Pico W | A plain Pico works too |
-| Waveshare AS7341 spectral color sensor | Reads eight bands from violet to deep red, and has its own two white LEDs |
+| Waveshare AS7341 spectral color sensor | Reads eight bands from violet to deep red, and has two white LEDs of its own |
 | 4 jumper wires and a USB data cable | |
-| [Sensor foot](docs/parts/sensor-foot.stl) and [lid](docs/parts/sensor-foot-lid.stl) | Printed in black. [Sizes, for drawing it yourself](docs/parts/sensor-foot.md) |
+| [Sensor foot](site/parts/sensor-foot.stl) and [lid](site/parts/sensor-foot-lid.stl) | Printed in black. [Sizes, for drawing it yourself](site/parts/sensor-foot.md) |
 
 | Sensor | Pico |
 |---|---|
@@ -63,41 +59,32 @@ How long they take on a Snapmaker U1, going by OrcaSlicer with 0.2 mm layers:
 | SDA, blue | pin 6, GP4 |
 | SCL, yellow | pin 7, GP5 |
 
-Wire it with the USB cable unplugged, and never put the red wire on pin 39 or 40, which carry 5 volts. Then install [CircuitPython 10](https://circuitpython.org/board/raspberry_pi_pico_w/) on the Pico and press "Copy the program to the Pico" at the bottom of the page. You can also drag everything in [`docs/pico`](docs/pico) onto the CIRCUITPY drive yourself.
+Wire it with the USB cable unplugged, and never put the red wire on pin 39 or 40, which carry 5 volts. Install [CircuitPython 10](https://circuitpython.org/board/raspberry_pi_pico_w/) on the Pico, then press "Copy the program to the Pico" at the bottom of the page. You can also drag everything in [`site/pico`](site/pico) onto the CIRCUITPY drive yourself.
 
-## How a color becomes a pattern
+## How a color becomes lace
 
 Sand on a humming metal plate slides away from the parts that shake and settles in lines where the plate is still. These are Chladni figures, and every pitch has its own.
 
-I gave each of the sensor's eight colors one figure, busy for violet and simple for deep red. A reading says how strong each color is, which sets how loud its figure is. All eight are added up, and the raised lines go where the sum is zero. The same reading always draws the same pattern.
+I gave each of the sensor's eight colors one figure, busy for violet and simple for deep red. A reading says how strong each color is, and that sets how loud its figure is. All eight are added up, and the raised lines go where the sum is zero, so the same reading always draws the same lace. With three touches on a color, the lace shifts from the left reading to the right one across the blob. The math is in [`pattern.js`](site/js/pattern.js).
 
-The math is in [`pattern.js`](docs/js/pattern.js). Before drawing, the shares are squared so the strongest colors stand out more. That changes how a pattern looks, but the result page always uses the plain numbers.
+The round tops come from soap films. A film stretched over a hole and blown up from below has the same curve everywhere, and the page solves for that height over each blob's outline ([`balloon.js`](site/js/balloon.js)).
 
-## Is the difference real?
+## What the sensor can and can't do
 
-Sensors wobble. Put the foot down twice on one spot and you get two slightly different readings. That's why the scan goes around the art twice. The page calls a spot different only when the photo is at least twice as far from the art as the art was from itself, and it says so when that isn't the case.
+It reads the balance of light in a circle about a centimeter wide. It doesn't see gloss, texture or brush marks. The page takes the room's light out of every reading by measuring with the LEDs on and off. Step 3 has a test for that: read one spot with the lamp on, then with it off, and compare.
 
-The sensor also has limits. It reads the balance of light in a circle about a centimeter wide and knows nothing about gloss, texture or brush marks. A different phone, or the same one with night mode on, will read differently.
+The list starts with 15 rolls I read with this sensor. Another sensor, or another batch of the same filament, will read a little differently.
 
-## Tested so far
+## What hasn't been tried yet
 
-- The program that runs on the Pico has been checked against a pretend sensor, and the page against that program, for a full 81 touches.
-- All four designs slice in OrcaSlicer with its Snapmaker U1 settings.
-- The fifteen filament colors in [`spools.js`](docs/js/spools.js) are real readings from December 22, 2026. The phone side of the example is worked out from a typical screen, not measured.
-- Not tried yet: a printed sensor foot, and snapping a printed stamp sheet apart. Print one row or one card first.
+- The sculptures have been sliced, but none has been printed yet.
+- The page has been tested with the real Pico program and a pretend sensor chip. It hasn't read a real painting yet.
+- The sensor foot fits on paper. It hasn't been printed.
 
-## What's where
+## For people who code
 
-| | |
-|---|---|
-| `docs/` | The web page. `js/` has one file per job, starting with `app.js` |
-| `docs/pico/` | The program for the Pico and the libraries it needs |
-| `docs/parts/` | The sensor foot |
-| `tests/` | Checks for the math, the scan files, the shapes and the Pico program |
-| `tools/` | Makes the sensor foot, and packs the page into one file that works offline |
+The page is plain JavaScript with no build step. `npm start` serves it, `npm test` runs the checks, and `python -m unittest tests/test_pico.py` checks the Pico's program. [DECISIONS.md](DECISIONS.md) says why some things are the way they are.
 
-To run the page on your own computer with [Node](https://nodejs.org) installed, use `npm start` and open `http://localhost:8080`. `npm test` runs the checks.
+The solid shapes are made with [Manifold](https://github.com/elalish/manifold). The Pico uses Adafruit's AS7341 library. The lettering is [Archivo](https://github.com/Omnibus-Type/Archivo).
 
-## Credits and license
-
-The code is under the [MIT license](LICENSE), so use it for anything. The solid shapes are made with [Manifold](https://github.com/elalish/manifold) (Apache 2.0). The lettering is [Archivo](https://github.com/Omnibus-Type/Archivo) (SIL Open Font License). The Pico uses Adafruit's [AS7341 library](https://github.com/adafruit/Adafruit_CircuitPython_AS7341) (MIT).
+[MIT license](LICENSE)
