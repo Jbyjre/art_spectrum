@@ -1,0 +1,10 @@
+node_modules/
+dist/
+__pycache__/
+
+# Scans and photos of real art stay on the computer they were made on.
+/private/
+*-scan.csv
+*.3mf
+.DS_Store
+Thumbs.db
