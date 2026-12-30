@@ -1,0 +1,98 @@
+// Puffy blobs: round halves pinned to the front and back of a thin standing plate.
+
+import { layOut, roomiest } from './areas.js';
+import { blobTop, numberTall, pinsAndNumber, wallLace } from './blobs.js';
+import { skin } from './skin.js';
+import { box, oval, post, solidFrom, stampBelow, word } from './solids.js';
+
+const PLATE = 3.2, HALF = PLATE / 2;
+const SIDE = 3.6;               // mm of upright edge under each round top
+const PIN_DEPTH = 5;
+const BASE_TALL = 13, SLOT_FLOOR = 2.6;
+
+// Picture x, y and height become across, up and towards you (or away).
+const FRONT = [[1, 0, 0], [0, 0, -1], [0, 1, 0]];
+const BACK = [[-1, 0, 0], [0, 0, 1], [0, 1, 0]];
+
+export function puffy(K, map, readings, set, spacing) {
+  let width = set.size, tall = (set.size * map.height) / map.width;
+  if (tall > 1.03 * set.size) { width *= (1.03 * set.size) / tall; tall = 1.03 * set.size; }
+  const frame = layOut(map, readings.map((r) => r[r.length >> 1]), { width, tall, round: 0.042 * set.soft, spacing });
+  if (!frame) return null;
+  const { nx, ny, x0, y0, areas, edge } = frame, s = frame.spacing;
+  const X = (k) => x0 + (k % nx) * s, Y = (k) => y0 + Math.floor(k / nx) * s;
+
+  const lowest = areas.reduce((low, a) => { const k = a.mask.indexOf(1); return Math.min(low, Y(k)); }, Infinity);
+  const lift = BASE_TALL + 0.6 - lowest, middle = width / 2;
+  const parts = [], pins = [], numbers = [];
+  let reach = 0;
+  areas.forEach((area, i) => {
+    const touches = readings[area.color];
+    const round = blobTop(frame, area, touches, { puff: set.puff, most: 0.176 * width, laceSize: set.laceSize, laceDepth: set.laceDepth });
+    const spots = pinsAndNumber(frame, area, set.pin);
+    spots.pins.forEach((p) => pins.push(p));
+    if (spots.number) numbers.push({ text: String(i + 1), ...spots.number });
+    const [center] = roomiest(frame, area.edge, 1, 0, 0);
+    const make = (side) => {
+      const wall = SIDE + side, top = round.top.map((u) => u + wall), rim = new Float32Array(top.length).fill(wall);
+      return drill(K, solidFrom(K, skin(frame, area.edge, top, rim, wall > 9 && set.laceDepth ? wallLace(round, 0.38 * set.laceDepth) : null)), spots, set, `${i + 1}`);
+    };
+    const step = set.step * Math.max(0, 1 - center.y / tall), front = make(step);
+    reach = Math.max(reach, front.boundingBox().max[2]);
+    parts.push({ id: `${i + 1}F`, color: area.color, side: 'front', label: center, solid: front, turn: FRONT, move: [-middle, -HALF, lift], pull: [0, -1, 0] });
+    if (set.backs) parts.push({ id: `${i + 1}B`, color: area.color, side: 'back', solid: (step ? make(0) : front).mirror([1, 0, 0]), turn: BACK, move: [-middle, HALF, lift], pull: [0, 1, 0] });
+  });
+  if (!set.backs) parts.forEach((p) => { p.id = p.id.slice(0, -1); p.side = ''; });
+
+  const foot = footOf(edge, lowest, { nx, X, Y }), tab = Math.min(40, Math.max(26, 0.24 * set.size));
+  const plate = plateFor(K, frame, { foot, tab, bottom: SLOT_FLOOR + 0.4 - lift, X, Y, pins, numbers, set });
+  parts.push({ id: 'plate', color: -1, solid: plate, turn: FRONT, move: [-middle, HALF, lift], pull: [0, 0, 0] });
+
+  const back = set.backs ? reach : 0.65 * reach;
+  parts.push({ id: 'base', color: -1, solid: baseFor(K, { foot, tab, front: HALF + reach + 4, back: HALF + back + 4, set }), turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], move: [foot.x - middle, 0, 0], pull: [0, 0, -0.6] });
+  return {
+    parts, areas, frame,
+    pins: { count: pins.length, long: (set.backs ? 2 * PIN_DEPTH : PIN_DEPTH) + PLATE - 0.4 },
+    slot: { wide: tab + 0.5, thick: PLATE + 2 * set.fit, deep: BASE_TALL - SLOT_FLOOR },
+  };
+}
+
+function drill(K, solid, { pins, number }, set, text) {
+  const r = (set.pin.diameter + set.fit) / 2;
+  const holes = pins.map((p) => post(K, p.x, p.y, -1, PIN_DEPTH + 1, r));
+  const out = holes.length ? solid.subtract(K.Manifold.union(holes)) : solid;
+  return number ? stampBelow(out, [{ section: word(K, text, numberTall(number.room)).section, x: number.x, y: number.y }]) : out;
+}
+
+// Where the sculpture touches down: the middle and width of its lowest few mm.
+function footOf(edge, lowest, { nx, X, Y }) {
+  let left = Infinity, right = -Infinity;
+  const under = new Float32Array(nx).fill(Infinity);
+  for (let k = 0; k < edge.length; k++) {
+    if (edge[k] <= 0) continue;
+    under[k % nx] = Math.min(under[k % nx], Y(k));
+    if (Y(k) < lowest + 7) { left = Math.min(left, X(k)); right = Math.max(right, X(k)); }
+  }
+  return { x: (left + right) / 2, wide: right - left, under };
+}
+
+function plateFor(K, frame, { foot, tab, bottom, X, Y, pins, numbers, set }) {
+  const shape = frame.edge.map((e, k) => Math.max(e - 2, Math.min(tab / 2 - Math.abs(X(k) - foot.x), Y(k) - bottom, foot.under[k % frame.nx] + 6 - Y(k))));
+  const flat = new Float32Array(shape.length).fill(PLATE);
+  let plate = solidFrom(K, skin(frame, shape, flat, flat));
+  if (pins.length) plate = plate.subtract(K.Manifold.union(pins.map((p) => post(K, p.x, p.y, -1, PLATE + 2, (set.pin.diameter + set.fit) / 2))));
+  const words = numbers.map((n) => ({ section: word(K, n.text, numberTall(n.room)).section, x: n.x, y: n.y }));
+  if (words.length) plate = plate.subtract(K.Manifold.union(words.map((w) => w.section.translate([w.x, w.y]).extrude(2).translate([0, 0, PLATE - 0.6]))));
+  return set.backs ? stampBelow(plate, words) : plate;
+}
+
+function baseFor(K, { foot, tab, front, back, set }) {
+  const title = set.title ? word(K, set.title, 6) : null, room = title && title.section ? 11 : 0;
+  const deep = front + room + back, wide = Math.max(0.38 * set.size, 0.84 * foot.wide, title ? title.wide + 34 : 0), y = (back - front - room) / 2;
+  const base = K.Manifold.hull([
+    oval(K, wide, deep).extrude(BASE_TALL - 1.6),
+    oval(K, wide - 3.2, deep - 3.2).extrude(BASE_TALL),
+  ]).translate([0, y, 0]).subtract(box(K, tab + 0.5, PLATE + 2 * set.fit, BASE_TALL, 0, 0, SLOT_FLOOR));
+  if (!room) return base;
+  return base.subtract(title.section.extrude(2).translate([0, -front - 3.5, BASE_TALL - 0.8]));
+}
