@@ -3,4 +3,4 @@
 *.woff2 binary
 *.mpy binary
 *.stl binary
-docs/vendor/* linguist-vendored
+site/vendor/* linguist-vendored

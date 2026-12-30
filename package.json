@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test --test-reporter=spec tests/*.test.js",
-    "start": "npx --yes http-server docs -p 8080 -c-1",
+    "start": "npx --yes http-server site -p 8080 -c-1",
     "one-file": "node tools/one-file.js"
   },
   "devDependencies": {

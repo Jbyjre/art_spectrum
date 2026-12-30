@@ -1,7 +1,7 @@
-import init from '../docs/vendor/manifold.js';
-import { steps } from '../docs/js/readings.js';
-import { phoneShares } from '../docs/js/estimate.js';
-import { SPOOLS } from '../docs/js/spools.js';
+import init from '../site/vendor/manifold.js';
+import { steps } from '../site/js/readings.js';
+import { phoneShares } from '../site/js/estimate.js';
+import { SPOOLS } from '../site/js/spools.js';
 
 let kernel;
 export async function kernelReady() {

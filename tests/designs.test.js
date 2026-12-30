@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { inflateRawSync } from 'node:zlib';
 import { test } from 'node:test';
-import { BASE, DESIGNS, FLOOR, PRINTERS, SIDE, STEP, TALL, build, plan, tiles } from '../docs/js/designs.js';
-import { openEdges, stl, threeMF, triangles, zip } from '../docs/js/files3d.js';
-import { lineStrength, outlines, ringArea } from '../docs/js/pattern.js';
-import { read } from '../docs/js/readings.js';
-import { Shapes } from '../docs/js/shapes.js';
-import { BLACK, WHITE, choose } from '../docs/js/spools.js';
+import { BASE, DESIGNS, FLOOR, PRINTERS, SIDE, STEP, TALL, build, plan, tiles } from '../site/js/designs.js';
+import { openEdges, stl, threeMF, triangles, zip } from '../site/js/files3d.js';
+import { lineStrength, outlines, ringArea } from '../site/js/pattern.js';
+import { read } from '../site/js/readings.js';
+import { Shapes } from '../site/js/shapes.js';
+import { BLACK, WHITE, choose } from '../site/js/spools.js';
 import { FOOT, foot } from '../tools/make-foot.js';
 import { kernelReady, madeUpScan } from './helpers.js';
 

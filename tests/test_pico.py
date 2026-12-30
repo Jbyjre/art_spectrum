@@ -1,4 +1,4 @@
-"""Runs docs/pico/code.py on a computer with a pretend sensor.
+"""Runs site/pico/code.py on a computer with a pretend sensor.
 
     python -m unittest tests/test_pico.py
 """
@@ -9,7 +9,7 @@ import types
 import unittest
 from pathlib import Path
 
-CODE = Path(__file__).resolve().parents[1] / "docs" / "pico" / "code.py"
+CODE = Path(__file__).resolve().parents[1] / "site" / "pico" / "code.py"
 BANDS = [120, 300, 260, 340, 420, 380, 330, 210]        # made-up counts at gain 1
 
 

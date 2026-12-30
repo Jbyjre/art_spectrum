@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { NM } from '../docs/js/bands.js';
-import { fromCSV, gap, middle, read, steps, toCSV, verdict } from '../docs/js/readings.js';
-import { SPOOLS, WHITE, choose, distance } from '../docs/js/spools.js';
+import { NM } from '../site/js/bands.js';
+import { fromCSV, gap, middle, read, steps, toCSV, verdict } from '../site/js/readings.js';
+import { SPOOLS, WHITE, choose, distance } from '../site/js/spools.js';
 import { madeUpScan } from './helpers.js';
 
 test('eight spots take 81 touches, four take 45', () => {

@@ -5,8 +5,8 @@
 // a round opening. Everything is in millimeters, so it is easy to redraw in Fusion.
 
 import { writeFileSync } from 'node:fs';
-import init from '../docs/vendor/manifold.js';
-import { openEdges, stl, triangles } from '../docs/js/files3d.js';
+import init from '../site/vendor/manifold.js';
+import { openEdges, stl, triangles } from '../site/js/files3d.js';
 
 export const FOOT = {
   board: [30.5, 23, 1.6],
@@ -60,7 +60,7 @@ if (process.argv[1]?.endsWith('make-foot.js')) {
   for (const [name, solid] of [['sensor-foot', made.body], ['sensor-foot-lid', made.lid]]) {
     const mesh = triangles(solid);
     if (openEdges(mesh) || solid.decompose().length !== 1) throw new Error(`${name} is not one closed shape`);
-    writeFileSync(new URL(`../docs/parts/${name}.stl`, import.meta.url), stl(mesh));
+    writeFileSync(new URL(`../site/parts/${name}.stl`, import.meta.url), stl(mesh));
     console.log(name, mesh.faces.length, 'triangles', (solid.volume() / 1000).toFixed(1), 'cm3');
   }
   console.log('outside', made.size, 'opening centered at', made.eye, made.middle);
