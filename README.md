@@ -45,7 +45,7 @@ How long they take on a Snapmaker U1, going by OrcaSlicer with 0.2 mm layers:
 | Eight paint cards | 4 h 47 | 85 g |
 | All the numbers, eight spots | 4 h 58 | 94 g |
 | Stamp sheet with eight spots | 5 h 05 | 85 g |
-| Panel with eight spots | 5 h 27 | 103 g |
+| Panel with eight spots | 5 h 37 | 106 g |
 
 ## Build the sensor
 
