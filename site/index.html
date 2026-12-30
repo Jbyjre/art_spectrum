@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Art Spectrum</title>
-<meta name="description" content="Read the colors in your own art with a light sensor, read a photo of it, and 3D print the difference as stamps, paint cards or a panel.">
-<meta name="theme-color" content="#3b464a">
+<meta name="description" content="Turn a photo of your art into a blob sculpture you can 3D print in parts, with filaments and lace picked by a light sensor.">
+<meta name="theme-color" content="#fcfdfd">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
@@ -15,125 +15,162 @@
 <header class="top">
   <a class="mark" href="#work">Art Spectrum</a>
   <nav aria-label="Page">
-    <a href="#play">Play with light</a>
+    <button class="link" id="save" type="button">Save project</button>
+    <label class="link" for="open">Open project</label><input class="hidden-file" type="file" id="open" accept=".json,application/json">
+    <button class="link" id="start-over" type="button">Start over</button>
     <a href="#build">Build the sensor</a>
-    <a href="https://github.com/Jbyjre/art_spectrum">Code and files</a>
+    <a href="https://github.com/Jbyjre/art_spectrum">Code</a>
   </nav>
 </header>
 
 <main>
-<section id="work" class="work" aria-label="Make a print">
-  <div class="panel">
-    <div class="tabs" role="tablist" aria-label="Steps">
-      <button role="tab" id="tab-art" aria-controls="step-art" aria-selected="true">Art</button>
-      <button role="tab" id="tab-scan" aria-controls="step-scan" aria-selected="false" tabindex="-1">Scan</button>
-      <button role="tab" id="tab-result" aria-controls="step-result" aria-selected="false" tabindex="-1">Result</button>
-      <button role="tab" id="tab-print" aria-controls="step-print" aria-selected="false" tabindex="-1">Print</button>
-    </div>
+<section id="work" class="work" aria-label="Make a sculpture">
+  <div class="tabs" role="tablist" aria-label="Steps">
+    <button role="tab" data-step="photo" id="tab-photo" aria-controls="step-photo"><b>1</b> Photo</button>
+    <button role="tab" data-step="colors" id="tab-colors" aria-controls="step-colors"><b>2</b> Colors</button>
+    <button role="tab" data-step="filament" id="tab-filament" aria-controls="step-filament"><b>3</b> Filament</button>
+    <button role="tab" data-step="shape" id="tab-shape" aria-controls="step-shape"><b>4</b> Shape</button>
+    <button role="tab" data-step="print" id="tab-print" aria-controls="step-print"><b>5</b> Print</button>
+  </div>
 
-    <div role="tabpanel" id="step-art" aria-labelledby="tab-art" class="step">
-      <h1>What does a photo do to your colors?</h1>
-      <p>A light sensor reads eight colors of light from a spot on your art, then from the same spot in a photo on your phone. Each reading draws its own pattern. Print both and see how far apart they are.</p>
-      <div class="drop" id="drop">
-        <label class="button" for="photo">Choose a photo of your art</label>
-        <input class="hidden-file" type="file" id="photo" accept="image/*">
-        <p class="small">It stays on this device. No sensor yet? You can still try it with guessed readings.</p>
-      </div>
-      <div id="art-tools" hidden>
-        <label class="field">Name of the piece
-          <input id="title" type="text" maxlength="28" autocomplete="off">
-        </label>
-        <fieldset class="choice">
-          <legend>Spots to scan</legend>
-          <label><input type="radio" name="count" value="4"> 4 spots</label>
-          <label><input type="radio" name="count" value="8"> 8 spots</label>
-        </fieldset>
-        <p class="small" id="spot-help">Drag the numbers onto the colors you want. Pick flat areas bigger than a coin, because the sensor sees a circle about 14 mm wide.</p>
-        <div class="row">
-          <button class="button quiet" id="pick">Pick spots for me</button>
-          <button class="button" id="to-scan">Next: scan</button>
-        </div>
-      </div>
-      <p class="small" id="restart-row" hidden><button class="link" id="restart">Start over with a different piece</button></p>
-    </div>
-
-    <div role="tabpanel" id="step-scan" aria-labelledby="tab-scan" class="step" hidden>
-      <h2 id="scan-now">Connect the sensor</h2>
-      <p id="scan-how"></p>
+  <div class="panel" id="panel">
+    <div role="tabpanel" id="step-photo" aria-labelledby="tab-photo" class="step">
+      <h1>Turn your art into a sculpture</h1>
+      <p>Take a photo of a painting, a drawing or a clay piece. Its colors become puffy blobs, placed where they are in the art. You print one filament at a time and pin the parts together.</p>
       <div class="row">
-        <button class="button" id="connect">Connect the sensor</button>
-        <button class="button" id="touch" hidden>Read this touch <kbd>Space</kbd></button>
-        <button class="button quiet" id="undo" hidden>Undo last touch</button>
+        <label class="button" for="photo" id="photo-label">Choose a photo</label><input class="hidden-file" type="file" id="photo" accept="image/*">
+        <button class="button quiet" type="button" id="try-example">Try the example</button>
       </div>
-      <p class="note" id="scan-note" role="status" aria-live="polite"></p>
-      <div id="live" class="live" hidden></div>
-      <div id="progress" class="progress" aria-label="Scan progress"></div>
-      <p class="small row">
-        <button class="link" id="save-scan">Save the scan as a file</button>
-        <label class="link" for="open-scan">Open a scan file</label>
-        <input class="hidden-file" type="file" id="open-scan" accept=".csv,text/csv">
-      </p>
+      <p class="small">The photo stays on this device.</p>
+      <p class="note" id="photo-note" role="status"></p>
+      <div id="photo-tools" class="group" hidden>
+        <h2>Crop it to the art</h2>
+        <p>Drag the corners of the frame on the photo.</p>
+        <details><summary>Crop with sliders</summary>
+          <label class="slider">Left <input type="range" id="crop-left" min="0" max="100"></label>
+          <label class="slider">Right <input type="range" id="crop-right" min="0" max="100"></label>
+          <label class="slider">Top <input type="range" id="crop-top" min="0" max="100"></label>
+          <label class="slider">Bottom <input type="range" id="crop-bottom" min="0" max="100"></label>
+          <button class="link" type="button" id="whole">Use the whole photo</button>
+        </details>
+        <label class="field">Name of the piece <input type="text" id="title" maxlength="40" autocomplete="off"></label>
+        <button class="button" type="button" id="to-colors">Next: colors</button>
+      </div>
     </div>
 
-    <div role="tabpanel" id="step-result" aria-labelledby="tab-result" class="step" hidden>
-      <h2 id="verdict"></h2>
-      <p id="verdict-how"></p>
-      <div id="spot-list" class="spot-list"></div>
-      <div id="chart"></div>
-      <details><summary>Every number</summary><div id="table" class="scroll"></div></details>
+    <div role="tabpanel" id="step-colors" aria-labelledby="tab-colors" class="step" hidden>
+      <h2>Tap the main colors</h2>
+      <p id="holding"></p>
+      <div class="chips" id="chips"></div>
+      <p class="note" id="colors-note" role="status"></p>
+      <div class="row">
+        <button class="button quiet" type="button" id="find-colors">Find colors for me</button>
+        <button class="link" type="button" id="clear-colors">Clear all</button>
+      </div>
+      <label class="slider">Ignore small marks <input type="range" id="smooth" min="0" max="8" step="0.5"></label>
+      <p class="small">Turn this up for dots, brush strokes or rough clay.</p>
+      <button class="button" type="button" id="to-filament">Next: filament</button>
+    </div>
+
+    <div role="tabpanel" id="step-filament" aria-labelledby="tab-filament" class="step" hidden>
+      <h2>Read the colors</h2>
+      <p id="read-what" class="now"></p>
+      <div class="row">
+        <button class="button" type="button" id="read">Read it <kbd>Space</kbd></button>
+        <button class="button" type="button" id="connect">Connect the sensor</button>
+        <button class="button quiet" type="button" id="undo">Undo</button>
+      </div>
+      <p class="small" id="no-serial" hidden>This browser can't talk to the sensor. Use Chrome or Edge on a computer for that.</p>
+      <p class="note" id="read-note" role="status"></p>
+      <ul class="color-rows" id="color-rows"></ul>
+      <p class="small">Each reading has eight bands of light. They pick the closest roll and draw the lace on that color's blobs. With three touches, the lace shifts from the left one to the right one.</p>
+      <p class="small warn" id="same-roll" hidden></p>
+      <button class="button" type="button" id="to-shape">Next: shape</button>
+      <details><summary>Rolls to pick from</summary>
+        <p class="small">Untick the ones you don't have. The list starts with 15 rolls read with this sensor.</p>
+        <ul class="rolls" id="roll-list"></ul>
+        <form id="roll-form" class="group">
+          <h3>Add a roll</h3>
+          <label class="field">Name <input type="text" id="roll-name" maxlength="40" autocomplete="off" placeholder="Brand and color"></label>
+          <div class="row"><label class="pick-color">Color <input type="color" id="roll-color" value="#c86432"></label>
+            <button class="button quiet" type="button" id="roll-read">Read it with the sensor</button></div>
+          <button class="button quiet">Add this roll</button>
+          <p class="note" id="roll-note" role="status"></p>
+        </form>
+      </details>
+      <details><summary>Room light test</summary>
+        <p class="small">Hold the foot on one spot of paint. Read it with the lamp on, then with it off. The two should come out nearly the same, because the page takes the room's light out.</p>
+        <div class="row"><button class="button quiet" type="button" id="lamp-on">Read, lamp on</button><button class="button quiet" type="button" id="lamp-off">Read, lamp off</button></div>
+        <p class="note" id="lamp-note" role="status"></p>
+        <div id="lamp-result" class="lamp"></div>
+      </details>
+      <button class="link" type="button" id="paper-again">Read the white and black paper again</button>
+    </div>
+
+    <div role="tabpanel" id="step-shape" aria-labelledby="tab-shape" class="step" hidden>
+      <h2>Shape it</h2>
+      <fieldset class="choice"><legend>Sculpture</legend>
+        <label><input type="radio" name="shape" value="puffy"> <span><b>Puffy blobs</b> Stands up on a small base</span></label>
+        <label><input type="radio" name="shape" value="hills"> <span><b>Soft hills</b> Lies in a tray, tallest at the back</span></label>
+      </fieldset>
+      <label class="slider">Width <output id="out-size"></output><input type="range" id="set-size" min="80" max="240" step="5"></label>
+      <div class="row"><button class="link" type="button" id="size-full">Full size</button><button class="link" type="button" id="size-small">Small, for one evening</button></div>
+      <label class="slider">Puffiness <output id="out-puff"></output><input type="range" id="set-puff" min="0.5" max="1.4" step="0.05"></label>
+      <label class="slider">Rounded outlines <output id="out-soft"></output><input type="range" id="set-soft" min="0.2" max="1.3" step="0.05"></label>
+      <label class="slider">Lace size <output id="out-laceSize"></output><input type="range" id="set-laceSize" min="0.6" max="1.6" step="0.05"></label>
+      <label class="slider">Lace depth <output id="out-laceDepth"></output><input type="range" id="set-laceDepth" min="0" max="4.6" step="0.2"></label>
+      <div id="only-puffy" class="group">
+        <label class="slider">Bring the bottom forward <output id="out-step"></output><input type="range" id="set-step" min="0" max="26" step="2"></label>
+        <label class="check"><input type="checkbox" id="set-backs"> Blobs on the back too</label>
+        <label class="field">Words on the base <input type="text" id="set-title" maxlength="18" autocomplete="off"></label>
+      </div>
+      <div id="only-hills" class="group">
+        <label class="slider">Height at the back <output id="out-rise"></output><input type="range" id="set-rise" min="0.4" max="1.3" step="0.05"></label>
+      </div>
+      <label class="slider">Room around pins <output id="out-fit"></output><input type="range" id="set-fit" min="0.1" max="0.5" step="0.05"></label>
+      <p class="small">If pins won't go in, raise this by 0.05 mm. The practice blob in step 5 is a quick way to find out.</p>
+      <div class="row"><button class="button" type="button" id="to-print">Next: print</button><button class="link" type="button" id="start-values">Back to starting values</button></div>
     </div>
 
     <div role="tabpanel" id="step-print" aria-labelledby="tab-print" class="step" hidden>
-      <h2 id="print-name"></h2>
-      <p id="print-what"></p>
-      <label class="field">Printer
-        <select id="printer"></select>
-      </label>
-      <fieldset class="choice" id="match-choice">
-        <legend>Filaments</legend>
-        <label><input type="radio" name="match" value="four"> 4 in all, one print</label>
-        <label><input type="radio" name="match" value="every"> Closest for every spot</label>
-      </fieldset>
-      <fieldset class="choice">
-        <legend>Base</legend>
-        <label><input type="radio" name="base" value="white"> White</label>
-        <label><input type="radio" name="base" value="black"> Black</label>
-      </fieldset>
-      <label class="check" id="loose-row"><input type="checkbox" id="loose"> Loose stamps, not a sheet</label>
-      <details><summary>Change a color</summary><div id="picks" class="picks"></div></details>
-      <h3 id="plates-title">Files to print</h3>
-      <ol id="plates" class="plates"></ol>
-      <p class="note" id="print-note" role="status" aria-live="polite"></p>
+      <h2>Print it in parts</h2>
+      <label class="field">Printer <select id="printer"></select></label>
+      <label class="field">Filament for the plate, base and pins <select id="base-roll"></select></label>
+      <label class="field">Pins <select id="pins"><option value="4">Printed, 4 mm</option><option value="1.75">Cut from 1.75 mm filament</option></select></label>
+      <p id="total" class="now"></p>
+      <ul class="plates" id="plates"></ul>
+      <p class="small warn" id="too-big" hidden></p>
+      <div class="row"><button class="button" type="button" id="download">Download the print files</button><button class="button quiet" type="button" id="download-practice">Practice blob first</button></div>
+      <p class="note" id="print-note" role="status"></p>
+      <p class="small">The download has one 3MF for each plate, every part as an STL, a parts list and your project. Times are rough until your slicer has a look.</p>
+      <h3>Put it together</h3>
+      <div id="number-map" class="number-map"></div>
+      <ol id="assembly" class="assembly"></ol>
+      <p id="own-base" class="small">To design your own base, give it a slot <span id="slot"></span>.</p>
     </div>
   </div>
 
   <div class="stage" id="stage">
-    <div class="designs" role="radiogroup" aria-label="Design" id="designs"></div>
-    <div class="table" id="table-top">
-      <canvas id="sheet" role="img"></canvas>
-      <div id="picture" class="picture" hidden><img id="picture-img" alt=""><div id="markers"></div></div>
-    </div>
-    <div class="selvage" id="selvage">
-      <span class="lights" aria-hidden="true" id="lights"></span>
-      <span id="caption"></span>
+    <canvas id="photo-view" class="fill" hidden></canvas>
+    <div id="solid" class="fill">
+      <canvas id="view" class="fill" tabindex="0" role="img" aria-label="The sculpture in 3D. Arrow keys turn it."></canvas>
+      <p id="welcome" class="welcome">The example drawing as puffy blobs. Drag to turn it.</p>
+      <p id="no-3d" class="welcome" hidden>This browser can't show 3D. The print files still work.</p>
+      <canvas id="thumb" class="thumb" role="img" aria-label="Your photo" hidden></canvas>
+      <p id="shaping" class="shaping" role="status" hidden>Shaping</p>
+      <p id="shape-note" class="note over" role="status"></p>
+      <div id="look" class="look" hidden>
+        <button type="button" id="look-front">Front</button><button type="button" id="look-side">Corner</button><button type="button" id="look-back">Back</button><button type="button" id="look-top">Top</button>
+        <label>Pull apart <input type="range" id="pull" min="0" max="1" step="0.01" value="0"></label>
+      </div>
     </div>
   </div>
 </section>
-
-<section id="play" class="play" aria-labelledby="play-title">
-  <canvas id="play-canvas" role="img" aria-label="The pattern made by the sliders"></canvas>
-  <div>
-    <h2 id="play-title">Play with light</h2>
-    <p>Sand on a humming metal plate gathers in lines where the plate stays still. Every pitch makes its own figure. Here each of the eight colors of light gets one, violet the busiest and red the simplest, and the sliders say how loud each one is. The raised lines sit where all eight add up to nothing.</p>
-    <div class="sliders" id="sliders"></div>
-    <label class="field">Start from a filament I measured
-      <select id="preset"></select>
-    </label>
-  </div>
-</section>
+<p id="not-saved" class="note bad wide" hidden>This browser won't let the page keep your work. Use Save project before you close it.</p>
 
 <section id="build" class="build" aria-labelledby="build-title">
   <h2 id="build-title">Build the sensor</h2>
+  <p>It's a light sensor on a Raspberry Pi Pico, in a printed foot that sits on the art.</p>
   <div class="build-grid">
     <div>
       <h3>1. Get the parts</h3>
@@ -148,7 +185,7 @@
     </div>
     <div>
       <h3>2. Wire it</h3>
-      <table class="wires">
+      <table>
         <thead><tr><th scope="col">Sensor</th><th scope="col">Pico pin</th></tr></thead>
         <tbody>
           <tr><td>VCC, red</td><td>36, 3V3(OUT)</td></tr>
@@ -167,19 +204,17 @@
         <li>A drive called CIRCUITPY appears. Press this button and choose that drive.</li>
       </ol>
       <div class="row">
-        <button class="button" id="install">Copy the program to the Pico</button>
-        <button class="button quiet" id="install-zip">Download it instead</button>
+        <button class="button quiet" type="button" id="install">Copy the program to the Pico</button>
+        <button class="link" type="button" id="install-zip">Download it instead</button>
       </div>
-      <p class="note" id="install-note" role="status" aria-live="polite"></p>
+      <p class="note" id="install-note" role="status"></p>
     </div>
   </div>
-  <h3>What the numbers can tell you</h3>
-  <p>The sensor reads the balance of eight bands of light inside a small circle. It doesn't see gloss, brush marks or anything about the whole picture. Your eyes have three kinds of color cells, so two spots can look the same to you and still read differently. That's why every scan goes around the art twice: the second trip shows how much a reading moves by itself, and the photo only counts as different when it moves more than that.</p>
 </section>
 </main>
 
 <footer class="foot">
-  <p>A high school art project. The code is free to use under the MIT license. The page needs Chrome or Edge on a computer to talk to the sensor.</p>
+  <p>A high school art project. The code is free to use under the MIT license.</p>
 </footer>
 <script type="module" src="js/app.js"></script>
 </body>

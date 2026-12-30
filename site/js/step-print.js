@@ -1,0 +1,71 @@
+// Step 5: plates, the download and how it goes together.
+
+import { $, give, make, swatch } from './page.js';
+import { numberMap, steps } from './parts-list.js';
+import { clock, estimate, layPlates, PRINTERS } from './plates.js';
+import { nameOf, tally } from './print-set.js';
+import { fullName } from './spools.js';
+import { toFile } from './store.js';
+
+export function setUpPrint(app) {
+  $('printer').append(...Object.entries(PRINTERS).map(([id, p]) => make('option', { value: id, textContent: `${p.name}, ${p.bed.join(' × ')} mm` })));
+  $('printer').onchange = (e) => { app.work.printer = e.target.value; app.changed(); };
+  $('base-roll').onchange = (e) => { app.work.baseRoll = e.target.value; app.changed(); };
+  $('pins').onchange = (e) => { app.work.set.pin = { ...app.work.set.pin, diameter: +e.target.value }; app.changed(); };
+
+  const download = async (button, job) => {
+    const words = button.textContent;
+    button.disabled = true;
+    button.textContent = 'Making the files';
+    $('print-note').textContent = '';
+    try {
+      const { name, bytes } = await job();
+      give(name, bytes, 'application/zip');
+      app.tell($('print-note'), `Saved ${name}. Unzip it and open parts-list.html first.`);
+    } catch (problem) {
+      app.explain($('print-note'), problem);
+    }
+    button.disabled = false;
+    button.textContent = words;
+  };
+  const plan = () => {
+    const { work, derived } = app;
+    return { ...app.plan(), printer: work.printer, rolls: derived.colors.map((c) => c.roll), baseRoll: derived.baseRoll, names: derived.colors.map((c) => c.name), guessed: derived.colors.filter((c) => c.guessed).map((c) => c.name) };
+  };
+  $('download').onclick = () => download($('download'), () => app.ask('files', { ...plan(), title: app.work.title || 'sculpture', picture: app.portrait(), project: toFile(app.work, app.rolls) }));
+  $('download-practice').onclick = () => download($('download-practice'), () => {
+    // One round blob of the first color, on a small base of its own.
+    const n = 60, labels = Uint8Array.from({ length: n * n }, (_, k) => (Math.hypot((k % n) - 29.5, Math.floor(k / n) - 29.5) < 26 ? 0 : 255));
+    const all = plan(), one = (list) => list.slice(0, 1);
+    return app.ask('files', { ...all, map: { width: n, height: n, labels }, readings: one(all.readings), rolls: one(all.rolls), names: one(all.names), guessed: one(all.names).filter((x) => all.guessed.includes(x)), set: { ...all.set, shape: 'puffy', size: 48, title: '', step: 0 }, title: 'practice blob', picture: null, project: null });
+  });
+}
+
+export function drawPrintStep({ work, derived, made }) {
+  $('printer').value = work.printer;
+  $('pins').value = work.set.pin.diameter;
+  $('base-roll').replaceChildren(...derived.every.map((r) => make('option', { value: r.id, textContent: fullName(r), selected: r === derived.baseRoll })));
+  $('download').disabled = !made;
+  if (!made) { $('plates').replaceChildren(); $('total').textContent = 'Shaping the sculpture'; return; }
+
+  const rollOf = (p) => (p.color < 0 ? derived.baseRoll : derived.colors[p.color]?.roll), printed = work.set.pin.diameter > 2;
+  const items = made.parts.filter(rollOf).map((p) => ({ ...p, name: nameOf(p), roll: rollOf(p) }));
+  for (let i = 0; printed && made.pins.count && i < made.pins.count + 2; i++) items.push({ ...made.pins, name: 'pin', roll: derived.baseRoll });
+  const { plates, tooBig } = layPlates(items, PRINTERS[work.printer]);
+  let minutes = 0, grams = 0;
+  $('plates').replaceChildren(...plates.map((plate) => {
+    const about = estimate(plate.items, work.printer);
+    minutes += about.minutes;
+    grams += about.grams;
+    return make('li', {}, make('b', {}, swatch(plate.roll.hex), fullName(plate.roll)), make('span', { textContent: `about ${clock(about.minutes)}, ${Math.round(about.grams)} g` }),
+      make('small', { textContent: tally(plate.items) }));
+  }));
+  $('total').textContent = `${plates.length} plates, one filament each, no supports. About ${clock(minutes)} in all and ${Math.round(grams / 5) * 5} g.`;
+  $('too-big').hidden = !tooBig.length;
+  $('too-big').textContent = `${tooBig.map((t) => t.name).join(', ')} won't fit on this printer. Make the sculpture smaller in step 4.`;
+  $('download').disabled = !!tooBig.length;
+  $('number-map').innerHTML = numberMap(made.parts, (p) => rollOf(p)?.hex || '#888888');
+  $('assembly').replaceChildren(...steps({ shape: work.set.shape, backs: work.set.backs, pinCount: made.pins.count, pinLong: made.pins.long, printed }).map((s) => make('li', { textContent: s })));
+  $('own-base').hidden = !made.slot;
+  if (made.slot) $('slot').textContent = `${made.slot.wide.toFixed(1)} mm wide, ${made.slot.thick.toFixed(1)} mm thick and at least ${made.slot.deep.toFixed(1)} mm deep`;
+}
