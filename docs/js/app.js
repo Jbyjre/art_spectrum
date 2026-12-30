@@ -455,6 +455,10 @@ function drawPrint() {
     const name = made.length > 1 ? `Print ${p.number} of ${made.length}` : 'One print';
     return el('li', {}, el('strong', { textContent: single ? name : `${name}, ${time(p)}` }), load, buttons);
   }));
+  const plain = s.spots.filter((spot) => now[spot].id === base().id);
+  if (plain.length) {
+    $('plates').append(el('li', { className: 'small', textContent: `${plain.length > 1 ? `Spots ${list(plain)} print` : `Spot ${plain[0]} prints`} in the same filament as the base, so ${plain.length > 1 ? 'they show' : 'it shows'} up only as raised lines. A black base or another color makes ${plain.length > 1 ? 'them' : 'it'} stand out.` }));
+  }
   $('plates').append(el('li', { className: 'small', textContent: single
     ? 'Use 0.2 mm layers. Print the first 1.0 mm in the base color, then add a color change at 1.2 mm, where the color starts.'
     : 'Use 0.2 mm layers and no supports. In the slicer\'s Others tab, set the prime tower to 60 mm wide with a Rectangle wall, then drag it to the middle of the back edge. The usual square tower doesn\'t fit behind an 8 inch sheet.' }));
