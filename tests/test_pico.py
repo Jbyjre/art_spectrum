@@ -116,7 +116,7 @@ class Pico(unittest.TestCase):
             self.assertAlmostEqual(a / clean["gain"], b / lit["gain"], delta=2)
         self.assertGreater(lit["room"], 0.1)
 
-    def test_phone_is_read_with_the_light_off(self):
+    def test_a_glowing_thing_is_read_with_the_light_off(self):
         Chip.room = 0.5
         r = run(DARK)[0]
         self.assertEqual(Chip.seen_ma, [])
