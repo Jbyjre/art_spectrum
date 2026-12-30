@@ -52,30 +52,23 @@ export function stl({ points, faces }) {
 
 const safe = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-// One object with several parts, each on its own filament. Snapmaker Orca,
-// OrcaSlicer and Bambu Studio keep the parts lined up.
-export async function threeMF({ title, parts, at }) {
-  const whole = parts.length + 1, model = [], config = [];
-  model.push('<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n',
-    ` <metadata name="Title">${safe(title)}</metadata>\n <resources>\n`);
-  config.push(`<?xml version="1.0" encoding="UTF-8"?>\n<config>\n  <object id="${whole}">\n    <metadata key="name" value="${safe(title)}"/>\n    <metadata key="extruder" value="1"/>\n`);
-  parts.forEach(({ name, slot, mesh }, i) => {
-    model.push(`  <object id="${i + 1}" type="model" name="${safe(name)}">\n   <mesh>\n    <vertices>\n`);
-    model.push(mesh.points.map((p) => `<vertex x="${p[0]}" y="${p[1]}" z="${p[2]}"/>`).join('\n'));
-    model.push('\n    </vertices>\n    <triangles>\n');
-    model.push(mesh.faces.map((f) => `<triangle v1="${f[0]}" v2="${f[1]}" v3="${f[2]}"/>`).join('\n'));
-    model.push('\n    </triangles>\n   </mesh>\n  </object>\n');
-    config.push(`    <part id="${i + 1}" subtype="normal_part">\n      <metadata key="name" value="${safe(name)}"/>\n      <metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>\n      <metadata key="extruder" value="${slot}"/>\n    </part>\n`);
-  });
-  model.push(`  <object id="${whole}" type="model" name="${safe(title)}">\n   <components>\n`,
-    ...parts.map((_, i) => `    <component objectid="${i + 1}"/>\n`),
-    `   </components>\n  </object>\n </resources>\n <build>\n  <item objectid="${whole}" transform="1 0 0 0 1 0 0 0 1 ${at[0].toFixed(3)} ${at[1].toFixed(3)} 0" printable="1"/>\n </build>\n</model>\n`);
-  config.push('  </object>\n</config>\n');
+// Separate objects side by side on one plate. items: [{ name, mesh, at: [x, y], turned }]
+export async function threeMF(title, items) {
+  const model = ['<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n',
+    ` <metadata name="Title">${safe(title)}</metadata>\n <resources>\n`];
+  items.forEach(({ name, mesh }, i) => model.push(
+    `  <object id="${i + 1}" type="model" name="${safe(name)}">\n   <mesh>\n    <vertices>\n`,
+    mesh.points.map((p) => `<vertex x="${p[0]}" y="${p[1]}" z="${p[2]}"/>`).join('\n'),
+    '\n    </vertices>\n    <triangles>\n',
+    mesh.faces.map((f) => `<triangle v1="${f[0]}" v2="${f[1]}" v3="${f[2]}"/>`).join('\n'),
+    '\n    </triangles>\n   </mesh>\n  </object>\n'));
+  model.push(' </resources>\n <build>\n',
+    ...items.map(({ at, turned }, i) => `  <item objectid="${i + 1}" transform="${turned ? '0 1 0 -1 0 0' : '1 0 0 0 1 0'} 0 0 1 ${at[0].toFixed(3)} ${at[1].toFixed(3)} 0"/>\n`),
+    ' </build>\n</model>\n');
   return zip([
     ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>\n <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>\n</Types>\n'],
     ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n <Relationship Target="/3D/3dmodel.model" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>\n</Relationships>\n'],
     ['3D/3dmodel.model', model.join('')],
-    ['Metadata/model_settings.config', config.join('')],
   ]);
 }
 

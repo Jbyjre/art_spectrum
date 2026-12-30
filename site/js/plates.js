@@ -1,0 +1,62 @@
+// Sorts parts by filament and lays them out on printer beds.
+
+const GAP = 6, EDGE = 6;
+
+export const PRINTERS = {
+  u1: { name: 'Snapmaker U1', bed: [270, 270], tall: 270 },
+  mk4: { name: 'Prusa MK4', bed: [250, 210], tall: 220 },
+  other: { name: 'Another printer', bed: [220, 220], tall: 240 },
+};
+
+// items: [{ roll, box: { min, max }, ... }], where roll names the filament.
+// Returns [{ roll, items: [{ ...item, at, turned }] }], and `tooBig` for parts
+// that don't fit the bed at all.
+export function layPlates(items, { bed, tall }) {
+  const [wide, deep] = bed.map((v) => v - 2 * EDGE), plates = [], tooBig = [], rolls = [...new Set(items.map((i) => i.roll))];
+  for (const roll of rolls) {
+    const mine = items.filter((i) => i.roll === roll).map((item) => {
+      const [w, d, h] = item.box.max.map((v, k) => v - item.box.min[k]);
+      const turned = d > w ? w <= deep && d <= wide : !(w <= wide && d <= deep) && d <= wide && w <= deep;
+      return { ...item, turned, w: turned ? d : w, d: turned ? w : d, h };
+    }).sort((a, b) => b.d - a.d);
+    let left = [];
+    for (const item of mine) (item.w <= wide && item.d <= deep && item.h <= tall ? left : tooBig).push(item);
+    while (left.length) {
+      // Rows from the front to the back, deepest parts first.
+      const rows = [], placed = [], waiting = [];
+      let used = 0;
+      for (const item of left) {
+        let row = rows.find((r) => r.x + item.w <= wide && item.d <= r.d);
+        if (!row && used + item.d <= deep) {
+          row = { x: 0, y: used, d: item.d };
+          rows.push(row);
+          used += item.d + GAP;
+        }
+        if (!row) { waiting.push(item); continue; }
+        placed.push({ ...item, x: row.x, y: row.y });
+        row.x += item.w + GAP;
+      }
+      const offX = EDGE + (wide - Math.max(...placed.map((p) => p.x + p.w))) / 2, offY = EDGE + (deep - Math.max(...placed.map((p) => p.y + p.d))) / 2;
+      plates.push({ roll, items: placed.map((p) => {
+        const { min, max } = p.box, x = p.x + offX, y = p.y + offY;
+        return { ...p, at: p.turned ? [x + max[1], y - min[0]] : [x - min[0], y - min[1]] };
+      }) });
+      left = waiting;
+    }
+  }
+  return { plates, tooBig };
+}
+
+// Rough minutes and grams, fitted to 10 plates sliced for each printer's own
+// standard 0.2 mm settings. The slicer's number can be 20 percent off this one.
+const MINUTES = { u1: [1.21, 0.55, 0.13], mk4: [1.54, 0.67, 0.26] };
+export function estimate(items, printer) {
+  const [skin, inside, layers] = MINUTES[printer] || MINUTES.mk4, sum = (key) => items.reduce((n, i) => n + i[key], 0) / 1000;
+  const tall = Math.max(...items.map((i) => i.box.max[2] - i.box.min[2]));
+  return { minutes: skin * sum('area') + inside * sum('volume') + layers * tall, grams: 0.82 * sum('area') + 0.215 * sum('volume') };
+}
+
+export function clock(minutes) {
+  const near = Math.max(5, Math.round(minutes / 5) * 5), h = Math.floor(near / 60), m = near % 60;
+  return h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`;
+}
