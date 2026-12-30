@@ -95,21 +95,21 @@ const app = {
   shape() {
     if (!app.derived.map || !['shape', 'print', 'filament'].includes(app.step)) return;
     const plan = app.plan(), key = JSON.stringify([derive.seen.map.uses.slice(1), app.work.crop, app.work.photo.length, plan.readings, plan.set]);
-    if (key === shaping) return app.paint();
-    if (key === wanted) return;
-    wanted = key;
+    if (key === wanted && key !== shaping) return;
     clearTimeout(timer);
+    wanted = key;
+    if (key === shaping) {
+      $('shaping').hidden = true;
+      app.paint();
+      return;
+    }
     $('shaping').hidden = false;
     timer = setTimeout(async () => {
       try {
         const made = await app.ask('look', plan);
         if (key !== wanted) return;
         shaping = key;
-        app.made = made;
-        app.view.show(app.colored(made));
-        const left = app.derived.colors.filter((_, i) => !made.parts.some((part) => part.color === i)).map((c) => c.name);
-        say($('shape-note'), left.length ? `No part for ${left.join(', ')}: too small, or not touching the rest.` : '');
-        if (app.step === 'print') drawPrintStep(app);
+        app.use(made);
         setTimeout(app.sharpen, 500);
       } catch (problem) {
         if (key !== wanted) return;
@@ -119,14 +119,22 @@ const app = {
       $('shaping').hidden = true;
     }, 180);
   },
-  // Once things are quiet, swap in the shape at full detail.
+  use(made) {
+    app.made = made;
+    app.view.show(app.colored(made));
+    const left = app.derived.colors.filter((_, i) => !made.parts.some((part) => part.color === i)).map((c) => c.name);
+    say($('shape-note'), left.length ? `No part for ${left.join(', ')}: too small, or not touching the rest.` : '');
+    if (app.step === 'print') drawPrintStep(app);
+  },
+  // Once things are quiet, swap in the shape at full detail. A small part can
+  // show up only there, so the plates on the page follow it too.
   async sharpen() {
     if (!sharpener || sharpening || shaping !== wanted || !app.made) return;
     const key = shaping;
     sharpening = true;
     try {
-      const { parts } = await app.ask('look', { ...app.plan(), sharp: true }, sharpener);
-      if (key === shaping && key === wanted) app.view.show(app.colored({ parts }));
+      const made = await app.ask('look', { ...app.plan(), sharp: true }, sharpener);
+      if (key === shaping && key === wanted) app.use(made);
     } catch (problem) {
       console.error(problem);       // the quick shape stays up
     }
