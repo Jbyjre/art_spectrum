@@ -46,8 +46,8 @@ test('1000 projects with something broken in them either open safely or say why 
     let got;
     try { got = fromFile(JSON.stringify(broken), 'b.json'); } catch (problem) { assert.ok(problem instanceof Problem, `${n}: ${problem.stack}`); continue; }
     opened++;
-    const { work, rolls } = got;
-    assert.ok(rolls.every((r) => /^#[0-9a-f]{6}$/i.test(r.hex)));
+    const { work, rolls, slides } = got;
+    assert.ok(Array.isArray(slides) && rolls.every((r) => /^#[0-9a-f]{6}$/i.test(r.hex)));
     assert.deepEqual(fromFile(toFile(work, { mine: rolls }), 'c.json').work, work, 'opening it twice changes nothing');
     for (const [key, [low, high]] of Object.entries(LIMITS)) assert.ok(work.set[key] >= low && work.set[key] <= high, `${key} ${work.set[key]}`);
     inCrop(work.marks, work.crop);

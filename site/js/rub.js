@@ -6,7 +6,7 @@
 export const GAINS = [0.512, 1.024, 2.048, 4.16, 8, 16, 32, 64, 128, 252.8, 496];
 export const PLACES = 64;               // dips kept for one slide
 const SMOOTH = 0.03, ROUGH = 0.12;      // swings below the first are flat, above the second are full lace
-const LONGEST = 150000, HOP = 300;      // ms: the longest slide, and a bounce that still belongs to it
+const LONGEST = 150000, HOP = 200;      // ms: the longest slide, and a bounce that still belongs to it
 const GLARE = 0.75, HOLE = -1.1;        // brighter than any bump, darker than any dip
 const SHAKY = 0.2;                       // how much the room may jump between readings, next to the light from the art
 const OTHER_PAINT = 9;                  // percent of the light in other bands: a new color
@@ -267,9 +267,9 @@ export class Watcher {
 
   // The cable came out or the computer slept. Half a slide is worth nothing.
   drop() {
-    const open = !!this.slide;
+    const { slide } = this;
     this.reset();
-    if (open) this.cut();
+    if (slide) this.cut(slide);
   }
 
   hear(s) {
@@ -298,13 +298,16 @@ export class Watcher {
     if (this.byHand) return;
     if (!this.slide) {
       if (this.spent) this.spent = middle > 1.7 * this.air + 0.001;
-      else if (this.air !== null && least > 3 * this.air + 0.002 + 4 * s.grain) this.begin(3);
+      else if (this.air !== null && least > 3 * this.air + 0.002 + 4 * s.grain) {
+        this.begin(3);
+        this.usual = middle;
+      }
       return;
     }
-    const shift = Math.abs(after - before), thin = middle < 1.7 * this.air + 0.001 + 2 * s.grain + 0.5 * shift, dim = this.usual !== null && middle < 0.3 * this.usual && after > 2 * middle;
+    const shift = Math.abs(after - before), thin = middle < 1.7 * this.air + 0.001 + 2 * s.grain + 0.5 * shift, dim = middle < 0.3 * this.usual && after > 2 * middle;
     if (this.up === null) {
       this.gone = thin || dim ? this.gone + 1 : 0;
-      if (!this.gone) this.usual = this.usual === null ? middle : this.usual + 0.1 * (middle - this.usual);
+      if (!this.gone) this.usual += (middle > this.usual ? 0.5 : 0.1) * (middle - this.usual);
       if (this.gone < 2) return;
       this.up = s.ms;
       this.back = 0;

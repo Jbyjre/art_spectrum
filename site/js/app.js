@@ -5,6 +5,7 @@ import { Problem } from './bands.js';
 import { Derived } from './derive.js';
 import { $, give, say } from './page.js';
 import { pictureFrom } from './photo.js';
+import { Readings } from './readings.js';
 import { PhotoStage } from './stage-photo.js';
 import { drawBlobsStep, setUpBlobs, tapped } from './step-blobs.js';
 import { drawPhotoStep, exampleWork, setUpPhoto } from './step-photo.js';
@@ -22,7 +23,7 @@ const sharpener = navigator.hardwareConcurrency >= 4 ? newWorker() : null;
 let image = null, shaping = '', wanted = '', asked = 0, timer = 0, sharpening = false, wish = null, touching = false;
 
 const app = {
-  work: history.work, rolls: loadRolls(), step: 'photo', derived: null, made: null, sliding: false, finding: false, view: new View($('view')),
+  work: history.work, rolls: loadRolls(), readings: new Readings(), step: 'photo', derived: null, made: null, sliding: false, finding: false, view: new View($('view')),
 
   tell: (el, words) => say(el, words),
   // The shape on screen, unless it was made for another crop, photo or set of taps.
@@ -260,13 +261,14 @@ tabs.forEach((tab, i) => {
   };
 });
 
-$('save').onclick = () => give(`${app.work.title || 'sculpture'}.json`, toFile(app.work, app.rolls), 'application/json');
+$('save').onclick = async () => { const { work, rolls } = app; give(`${work.title || 'sculpture'}.json`, toFile(work, rolls, await app.readings.of(work.piece)), 'application/json'); };
 $('open').onchange = async ({ target }) => {
   const [file] = target.files;
   target.value = '';
   if (!file) return;
   try {
-    const { work, rolls } = fromFile(await file.text(), file.name);
+    const { work, rolls, slides } = fromFile(await file.text(), file.name);
+    app.readings.add(...slides.map((s) => ({ ...s, piece: work.piece })));
     app.rolls.mine = [...app.rolls.mine, ...rolls.filter((r) => !app.rolls.mine.some((m) => m.id === r.id))];
     await app.start(work);
     app.go('shape');

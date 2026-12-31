@@ -3,6 +3,7 @@
 
 import { Problem } from './bands.js';
 import { checkedRolls, checkedWork } from './checked.js';
+import { newId } from './readings.js';
 import { START } from './sculpture.js';
 
 const WORK = 'art-spectrum-work', PIECE = 'art-spectrum-piece', ROLLS = 'art-spectrum-rolls', VERSION = 2;
@@ -10,7 +11,7 @@ const MOST = 80;                // steps back
 
 // Taps, marks and the crop go from 0 to 1 across the whole photo.
 export const fresh = () => ({
-  version: VERSION, title: '', photo: null, example: false, crop: { left: 0, top: 0, right: 1, bottom: 1 }, smooth: 2, found: '',
+  version: VERSION, piece: newId(), title: '', photo: null, example: false, crop: { left: 0, top: 0, right: 1, bottom: 1 }, smooth: 2, found: '',
   colors: [], outs: [], marks: [], paper: { white: null, black: null }, set: { ...START }, printer: 'u1', baseRoll: 'black', oneColor: false,
 });
 export const freshColor = (...taps) => ({ taps, roll: null });
@@ -102,14 +103,14 @@ export function loadRolls() {
 }
 export const saveRolls = (rolls) => keep(ROLLS, JSON.stringify(rolls));
 
-export const toFile = (work, rolls) => JSON.stringify({ kind: 'art-spectrum', ...work, rolls: rolls.mine }, null, 1);
+export const toFile = (work, rolls, slides = []) => JSON.stringify({ kind: 'art-spectrum', ...work, rolls: rolls.mine, slides }, null, 1);
 
 export function fromFile(text, name) {
   let file;
   try { file = JSON.parse(text); } catch { throw new Problem(`${name} isn't a project saved from this page.`); }
   if (file?.kind !== 'art-spectrum' || !Array.isArray(file.colors) || typeof file.photo !== 'string') throw new Problem(`${name} isn't a project saved from this page.`);
-  const { kind, rolls, ...saved } = file, work = upToDate(saved);
+  const { kind, rolls, slides, ...saved } = file, list = (v) => (Array.isArray(v) ? v : []), work = upToDate(saved);
   if (!work) throw new Problem(`${name} was saved by a newer version of this page. Reload the page and open it again.`);
   if (!work.photo) throw new Problem(`The photo in ${name} is damaged, so it can't be opened.`);
-  return { work, rolls: checkedRolls(rolls) };
+  return { work, rolls: checkedRolls(rolls), slides: list(slides) };
 }

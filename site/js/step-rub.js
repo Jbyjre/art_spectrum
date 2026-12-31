@@ -5,8 +5,9 @@ import { Problem } from './bands.js';
 import { connectBox } from './connect.js';
 import { apart, shares } from './match.js';
 import { levelOf } from './derive.js';
-import { $, drawLace, lightLine, make, say, swatch } from './page.js';
+import { $, drawLace, give, lightLine, make, say, swatch } from './page.js';
 import { openPhoto, pictureFrom } from './photo.js';
+import { slideOf, toCsv } from './readings.js';
 import { judge, soFar, swapped, Watcher } from './rub.js';
 import { readRubbing, SIZE } from './rubbing.js';
 
@@ -90,15 +91,24 @@ export function setUpRub(app) {
     app.draw();
   };
 
-  watcher.cut = () => {
+  watcher.cut = (samples) => {
     app.sliding = false;
+    remember(samples, { ok: false, words: 'It got cut off.' }, { name: paper ? `${paper} paper` : blobNames(app)[chosen] || '' });
     say(note, 'That slide got cut off, so it was not used. Nothing else changed. Slide there again.', true);
     if (!paper) app.touch(chosen);
     app.draw();
   };
 
+  // Good or bad, every slide is remembered. Its id goes with the mark it made.
+  function remember(samples, said, about) {
+    const slide = slideOf(samples, said, link, { piece: app.work.piece, ...about });
+    app.readings.add(slide).then(() => countReadings(app));
+    return slide.id;
+  }
+
   function readPaper(samples) {
     const said = judge(samples), { work } = app, both = { ...work.paper, [paper]: said.light };
+    remember(samples, said, { name: `${paper} paper` });
     if (!said.ok) return say(note, said.words, true);
     const turned = swapped(both);
     work.paper = turned ? { white: both.black, black: both.white } : both;
@@ -108,7 +118,7 @@ export function setUpRub(app) {
   }
 
   function keepSlide(samples) {
-    const said = judge(samples), { work, derived } = app, r = rowNow(), blob = chosen, name = blobNames(app)[blob];
+    const said = judge(samples), { work, derived } = app, r = rowNow(), blob = chosen, name = blobNames(app)[blob], from = whole(app, r.from), to = whole(app, r.to), readings = remember(samples, said, { name, from, to });
     if (!said.ok) {
       say(note, `${said.words} Nothing was changed.`, true);
       app.touch(blob);
@@ -116,7 +126,7 @@ export function setUpRub(app) {
     }
     usual = Math.min(8, Math.max(1.5, said.long));
     const before = derived.marks.findIndex((m) => sameRow(m, r)), light = said.light.map((v) => +v.toPrecision(5));
-    const mark = { kind: 'slide', name, from: whole(app, r.from), to: whole(app, r.to), dips: said.dips, light, swing: +said.swing.toFixed(3) };
+    const mark = { kind: 'slide', name, readings, from, to, dips: said.dips, light, swing: +said.swing.toFixed(3) };
     work.marks = [...work.marks.filter((_, i) => i !== before), mark];
     const other = looksLike(app, light, areas(app)[blob].color);
     app.changed();
@@ -187,7 +197,16 @@ export function setUpRub(app) {
       app.explain(note, problem instanceof Problem ? problem : new Problem('That rubbing could not be read. Try another photo of it.'));
     }
   };
+  $('kept-readings').ontoggle = () => countReadings(app);
+  $('csv').onclick = async () => give(`${app.work.title || 'sculpture'} readings.csv`, toCsv(await app.readings.of(app.work.piece)), 'text/csv');
   $('to-shape').onclick = () => app.go('shape');
+}
+
+async function countReadings(app) {
+  if (!$('kept-readings').open) return;
+  const slides = await app.readings.of(app.work.piece), count = slides.reduce((n, s) => n + s.lines.split('\n').length, 0);
+  $('reading-count').textContent = slides.length ? `${count} readings from ${slides.length} ${slides.length > 1 ? 'slides' : 'slide'}, also the ones that were not used.` : 'None yet. Every slide you make is kept.';
+  $('csv').hidden = !slides.length;
 }
 
 // The name of another color the slide fits much better than its own, or ''.

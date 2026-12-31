@@ -77,6 +77,10 @@ test('slides that are no good give the reason', () => {
   for (const [why, how] of kinds) for (const said of slide(how)) assert.ok(!said.ok && why.test(said.words), `${why}: ${said.words}`);
 });
 
+test('a foot that only touches the art for a moment is let go again', () => {
+  for (const seconds of [0.02, 0.05, 0.1, 0.15, 0.2, 0.3]) for (const before of [1, 1.03, 1.06, 1.09]) assert.ok(slide({ seconds, before, jitter: 0, after: 2 }).every((said) => !said.ok), `${seconds} s`);
+});
+
 test('the space bar pressed while the lights are off says to look at them', () => {
   const said = [], watcher = new Watcher({ lifted: (s) => said.push(judge(s)) });
   slideLines({ over: () => ({ wave: 0 }) }).forEach((l, i) => { if (i === 60) watcher.hold(true); watcher.hear(parseSample(l)); if (i === 300) watcher.hold(false); });

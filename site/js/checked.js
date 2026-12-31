@@ -2,6 +2,7 @@
 // make sense get in, and the rest is left out.
 
 import { PRINTERS } from './plates.js';
+import { newId } from './readings.js';
 import { LIMITS, SHAPES, START } from './sculpture.js';
 
 const number = Number.isFinite, list = (v) => (Array.isArray(v) ? v : []), words = (v, most) => (typeof v === 'string' ? v.slice(0, most) : '');
@@ -26,7 +27,7 @@ export function checkedWork(work) {
     else if (typeof v === typeof other && typeof v !== 'object') set[key] = v;
   }
   return {
-    ...work, set: { ...set, shape: Object.hasOwn(SHAPES, set.shape) ? set.shape : START.shape, title: words(set.title, 18), pin: { ...START.pin, diameter: work.set?.pin?.diameter === 1.75 ? 1.75 : 4 } },
+    ...work, piece: words(work.piece, 60) || newId(), set: { ...set, shape: Object.hasOwn(SHAPES, set.shape) ? set.shape : START.shape, title: words(set.title, 18), pin: { ...START.pin, diameter: work.set?.pin?.diameter === 1.75 ? 1.75 : 4 } },
     title: words(work.title, 60), photo: /^data:image\//.test(work.photo) ? work.photo : null, crop: crop ? { left, top, right, bottom } : { left: 0, top: 0, right: 1, bottom: 1 },
     smooth: between(work.smooth, [0, 8], 2), found: words(work.found, 200), outs: taps(work.outs),
     colors: list(work.colors).map((c) => { const reads = list(c?.reads).filter((r) => numbers(r, 8)); return { taps: taps(c?.taps), roll: words(c?.roll, 60) || null, ...(reads.length ? { reads } : {}) }; }).filter((c) => c.taps.length),

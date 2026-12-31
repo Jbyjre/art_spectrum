@@ -3,18 +3,20 @@
 
 import { connectBox } from './connect.js';
 import { $, give, lightLine, make, say } from './page.js';
+import { slideOf, toCsv } from './readings.js';
 import { judge, Watcher } from './rub.js';
 
 const ENOUGH = 0.15, SOME = 0.07;       // how much less light the dips have to send back
 const KINDS = { smooth: 'Smooth', rough: 'Rough' };
-const slides = [], raw = ['slide,number,ms,half,gain,lit,b1,b2,b3,b4,clear,nir,flooded'];
-let kind = 'smooth', now = null, shown = [], lines = [];
+const slides = [], readings = [];
+let kind = 'smooth', now = null, shown = [];
 
 const watcher = new Watcher({
   landed: () => { now = []; draw(); },
+  cut: (samples) => { now = null; readings.push(slideOf(samples, { ok: false, words: 'It got cut off.' }, link, { name: kind })); say($('said'), 'That slide got cut off, so it was not used. Slide there again.', true); draw(); },
   lifted: (samples) => {
     const said = judge(samples), id = slides.length + 1;
-    raw.push(...lines.filter((l) => l.n >= samples[0].n && l.n <= samples.at(-1).n).map((l) => `${id},${l.text}`));
+    readings.push(slideOf(samples, said, link, { name: kind }));
     slides.push({ id, kind, ...said });
     now = null;
     say($('said'), said.ok ? `Kept slide ${id}. ${said.words}` : said.words, !said.ok);
@@ -24,14 +26,13 @@ const watcher = new Watcher({
 });
 
 const link = connectBox($('connect'), {
-  sample: (s, line) => {
-    lines.push({ n: s.n, text: line.slice(2).trim().split(' ').join(',') });
-    if (lines.length > 4000) lines = lines.slice(-3000);
+  sample: (s) => {
     watcher.hear(s);
     if (now && s.lit) now.push(watcher.level);
     if (s.n % 4 === 0 && now) { shown = now; requestAnimationFrame(() => lightLine($('line'), shown, 260)); }
   },
   changed: async (l) => {
+    if (!l.ready && watcher.down) watcher.drop();
     draw();
     if (l.ready && !l.streaming) { watcher.reset(); await l.go(); draw(); }
   },
@@ -78,7 +79,7 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault();
   if (!e.repeat) { watcher.hold(!watcher.byHand); draw(); }
 });
-$('save').onclick = () => give('sensor-readings.csv', [...raw, '', 'slide,over,light changed,room light,seconds,verdict', ...slides.map((s) => [s.id, s.kind, s.swing?.toFixed(4) ?? '', s.room?.toFixed(3) ?? '', s.long?.toFixed(2) ?? '', `"${s.words}"`].join(','))].join('\n'), 'text/csv');
+$('save').onclick = () => give('sensor-readings.csv', toCsv(readings), 'text/csv');
 setInterval(() => {
   if (!link.ready || !link.streaming) return;
   const { rate, lost } = link.pace;
