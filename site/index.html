@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Art Spectrum</title>
-<meta name="description" content="Turn a photo of your art into a blob sculpture you can 3D print in parts, with filaments and lace picked by a light sensor.">
+<meta name="description" content="Turn a photo of your art into a puffy blob sculpture you can 3D print, with lace sunk in where a light sensor feels the surface dip.">
 <meta name="theme-color" content="#fcfdfd">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
@@ -15,6 +15,8 @@
 <header class="top">
   <a class="mark" href="#work">Art Spectrum</a>
   <nav aria-label="Page">
+    <button class="link" id="undo" type="button">Undo</button>
+    <button class="link" id="redo" type="button">Redo</button>
     <button class="link" id="save" type="button">Save project</button>
     <label class="link" for="open">Open project</label><input class="hidden-file" type="file" id="open" accept=".json,application/json">
     <button class="link" id="start-over" type="button">Start over</button>
@@ -27,8 +29,8 @@
 <section id="work" class="work" aria-label="Make a sculpture">
   <div class="tabs" role="tablist" aria-label="Steps">
     <button role="tab" data-step="photo" id="tab-photo" aria-controls="step-photo"><b>1</b> Photo</button>
-    <button role="tab" data-step="colors" id="tab-colors" aria-controls="step-colors"><b>2</b> Colors</button>
-    <button role="tab" data-step="filament" id="tab-filament" aria-controls="step-filament"><b>3</b> Filament</button>
+    <button role="tab" data-step="blobs" id="tab-blobs" aria-controls="step-blobs"><b>2</b> Blobs</button>
+    <button role="tab" data-step="rub" id="tab-rub" aria-controls="step-rub"><b>3</b> Rub</button>
     <button role="tab" data-step="shape" id="tab-shape" aria-controls="step-shape"><b>4</b> Shape</button>
     <button role="tab" data-step="print" id="tab-print" aria-controls="step-print"><b>5</b> Print</button>
   </div>
@@ -36,7 +38,7 @@
   <div class="panel" id="panel">
     <div role="tabpanel" id="step-photo" aria-labelledby="tab-photo" class="step">
       <h1>Turn your art into a sculpture</h1>
-      <p>Take a photo of a painting, a drawing or a clay piece. Its colors become puffy blobs, placed where they are in the art. You print one filament at a time and pin the parts together.</p>
+      <p>Take a photo of a painting, a drawing or a clay piece. Its shapes become puffy blobs. Then slide a light sensor over the real thing, and lace sinks into the blobs wherever the surface dips.</p>
       <div class="row">
         <label class="button" for="photo" id="photo-label">Choose a photo</label><input class="hidden-file" type="file" id="photo" accept="image/*">
         <button class="button quiet" type="button" id="try-example">Try the example</button>
@@ -45,7 +47,7 @@
       <p class="note" id="photo-note" role="status"></p>
       <div id="photo-tools" class="group" hidden>
         <h2>Crop it to the art</h2>
-        <p>Drag the corners of the frame on the photo.</p>
+        <p>Drag the corners of the frame on the photo. The page finds the blobs by itself.</p>
         <details><summary>Crop with sliders</summary>
           <label class="slider">Left <input type="range" id="crop-left" min="0" max="100"></label>
           <label class="slider">Right <input type="range" id="crop-right" min="0" max="100"></label>
@@ -54,57 +56,58 @@
           <button class="link" type="button" id="whole">Use the whole photo</button>
         </details>
         <label class="field">Name of the piece <input type="text" id="title" maxlength="40" autocomplete="off"></label>
-        <button class="button" type="button" id="to-colors">Next: colors</button>
+        <button class="button" type="button" id="to-blobs">Next: blobs</button>
       </div>
     </div>
 
-    <div role="tabpanel" id="step-colors" aria-labelledby="tab-colors" class="step" hidden>
-      <h2>Tap the main colors</h2>
+    <div role="tabpanel" id="step-blobs" aria-labelledby="tab-blobs" class="step" hidden>
+      <h2>Check the blobs</h2>
+      <p id="blob-count" class="now" role="status"></p>
+      <p class="note" id="blobs-note" role="status"></p>
       <p id="holding"></p>
       <div class="chips" id="chips"></div>
-      <p class="note" id="colors-note" role="status"></p>
       <div class="row">
-        <button class="button quiet" type="button" id="find-colors">Find colors for me</button>
+        <button class="button quiet" type="button" id="find-again">Find them again</button>
         <button class="link" type="button" id="clear-colors">Clear all</button>
       </div>
+      <label class="slider">Most blobs <output id="out-most"></output><input type="range" id="most" min="3" max="14" step="1"></label>
       <label class="slider">Ignore small marks <input type="range" id="smooth" min="0" max="8" step="0.5"></label>
       <p class="small">Turn this up for dots, brush strokes or rough clay.</p>
-      <button class="button" type="button" id="to-filament">Next: filament</button>
+      <button class="button" type="button" id="to-rub">Next: rub the surface</button>
     </div>
 
-    <div role="tabpanel" id="step-filament" aria-labelledby="tab-filament" class="step" hidden>
-      <h2>Read the colors</h2>
-      <p id="read-what" class="now"></p>
-      <div class="row">
-        <button class="button" type="button" id="read">Read it <kbd>Space</kbd></button>
-        <button class="button" type="button" id="connect">Connect the sensor</button>
-        <button class="button quiet" type="button" id="undo">Undo</button>
+    <div role="tabpanel" id="step-rub" aria-labelledby="tab-rub" class="step" hidden>
+      <h2>Rub the surface</h2>
+      <p>It works like rubbing a crayon over a coin. Where your art dips, lace sinks into the blob. Bumps stay smooth.</p>
+      <div class="chips" id="tools" role="group" aria-label="How to read the surface"></div>
+      <p id="rub-now" class="now" role="status"></p>
+      <p class="note" id="rub-note" role="status"></p>
+      <div id="with-slide" class="group">
+        <div id="sensor-box" class="row"></div>
+        <p class="small" id="first-time">First time? <a href="#build">Build the sensor</a>, then try it on the <a href="test.html">test page</a>.</p>
+        <div id="while-on" class="group">
+          <canvas id="light" class="light-line" role="img" aria-label="The light coming back while you slide"></canvas>
+          <div class="row"><button class="button quiet" type="button" id="hold">Start by hand</button><span class="small">or the space bar, for paint too dark to notice</span></div>
+          <div class="row"><button class="link" type="button" id="skip">Skip this blob</button><label class="check"><input type="checkbox" id="stay"> Stay on one blob</label></div>
+        </div>
       </div>
-      <p class="small" id="no-serial" hidden>This browser can't talk to the sensor. Use Chrome or Edge on a computer for that.</p>
-      <p class="note" id="read-note" role="status"></p>
-      <ul class="color-rows" id="color-rows"></ul>
-      <p class="small">Each reading has eight bands of light. They pick the closest roll and draw the lace on that color's blobs. With three touches, the lace shifts from the left one to the right one.</p>
-      <p class="small warn" id="same-roll" hidden></p>
+      <div id="with-rubbing" class="group" hidden>
+        <p>Lay thin paper on this part of your art and rub it with the side of a crayon. Take a photo of the paper from straight above.</p>
+        <div class="row"><label class="button" for="rubbing">Choose the photo of the rubbing</label><input class="hidden-file" type="file" id="rubbing" accept="image/*"></div>
+      </div>
+      <div id="with-paint" class="group" hidden>
+        <p>On a blob nobody has touched yet, the lace goes only where you paint.</p>
+        <div class="chips"><button type="button" class="chip" id="brush-lace">Lace</button><button type="button" class="chip" id="brush-smooth">Smooth</button></div>
+        <label class="slider">Brush size <input type="range" id="brush-size" min="0.01" max="0.09" step="0.005"></label>
+      </div>
+      <ul class="color-rows" id="blob-rows"></ul>
+      <div id="off-art" class="group" hidden><h3>Not on a blob</h3><p class="small">These rows lie outside the blobs since you changed them. They are kept, and you can put them on one.</p><div id="off-rows" class="group"></div></div>
+      <details><summary>White and black paper</summary>
+        <p class="small">You can skip this, or do it at any time. With both papers the page knows exactly how bright each paint is, so its filament picks get better. Earlier slides are corrected too.</p>
+        <div class="row"><button class="button quiet" type="button" id="paper-white"></button><button class="button quiet" type="button" id="paper-black"></button><button class="link" type="button" id="paper-forget">Forget them</button></div>
+        <p class="small" id="paper-said"></p>
+      </details>
       <button class="button" type="button" id="to-shape">Next: shape</button>
-      <details><summary>Rolls to pick from</summary>
-        <p class="small">Untick the ones you don't have. The list starts with 15 rolls read with this sensor.</p>
-        <ul class="rolls" id="roll-list"></ul>
-        <form id="roll-form" class="group">
-          <h3>Add a roll</h3>
-          <label class="field">Name <input type="text" id="roll-name" maxlength="40" autocomplete="off" placeholder="Brand and color"></label>
-          <div class="row"><label class="pick-color">Color <input type="color" id="roll-color" value="#c86432"></label>
-            <button class="button quiet" type="button" id="roll-read">Read it with the sensor</button></div>
-          <button class="button quiet">Add this roll</button>
-          <p class="note" id="roll-note" role="status"></p>
-        </form>
-      </details>
-      <details><summary>Room light test</summary>
-        <p class="small">Hold the foot on one spot of paint. Read it with the lamp on, then with it off. The two should come out nearly the same, because the page takes the room's light out.</p>
-        <div class="row"><button class="button quiet" type="button" id="lamp-on">Read, lamp on</button><button class="button quiet" type="button" id="lamp-off">Read, lamp off</button></div>
-        <p class="note" id="lamp-note" role="status"></p>
-        <div id="lamp-result" class="lamp"></div>
-      </details>
-      <button class="link" type="button" id="paper-again">Read the white and black paper again</button>
     </div>
 
     <div role="tabpanel" id="step-shape" aria-labelledby="tab-shape" class="step" hidden>
@@ -129,6 +132,7 @@
       </div>
       <label class="slider">Room around pins <output id="out-fit"></output><input type="range" id="set-fit" min="0.1" max="0.5" step="0.05"></label>
       <p class="small">If pins won't go in, raise this by 0.05 mm. The practice blob in step 5 is a quick way to find out.</p>
+      <div class="row"><span class="small">Flat outlines, for Fusion or another drawing program:</span><button class="link" type="button" id="dxf">DXF</button><button class="link" type="button" id="svg">SVG</button></div>
       <div class="row"><button class="button" type="button" id="to-print">Next: print</button><button class="link" type="button" id="start-values">Back to starting values</button></div>
     </div>
 
@@ -138,12 +142,26 @@
       <label class="check"><input type="checkbox" id="one-color"> Print it all in one color</label>
       <label class="field"><span id="base-words"></span> <select id="base-roll"></select></label>
       <label class="field">Pins <select id="pins"><option value="4">Printed, 4 mm</option><option value="1.75">Cut from 1.75 mm filament</option></select></label>
+      <ul class="color-rows" id="roll-rows"></ul>
+      <p class="small">Any filament works. These are the closest rolls to your paint, and you can pick others.</p>
+      <p class="small warn" id="same-roll" hidden></p>
+      <details><summary>Rolls to pick from</summary>
+        <p class="small">Untick the ones you don't have. The list starts with 15 rolls read with this sensor.</p>
+        <ul class="rolls" id="roll-list"></ul>
+        <form id="roll-form" class="group">
+          <h3>Add a roll</h3>
+          <label class="field">Name <input type="text" id="roll-name" maxlength="40" autocomplete="off" placeholder="Brand and color"></label>
+          <label class="pick-color">Color <input type="color" id="roll-color" value="#c86432"></label>
+          <button class="button quiet">Add this roll</button>
+          <p class="note" id="roll-note" role="status"></p>
+        </form>
+      </details>
       <p id="total" class="now"></p>
       <ul class="plates" id="plates"></ul>
       <p class="small warn" id="too-big" hidden></p>
       <div class="row"><button class="button" type="button" id="download">Download the print files</button><button class="button quiet" type="button" id="download-practice">Practice blob first</button></div>
       <p class="note" id="print-note" role="status"></p>
-      <p class="small">The download has one 3MF for each plate, every part as an STL, a parts list and your project. Times are rough until your slicer has a look.</p>
+      <p class="small">The download has one 3MF for each plate, every part as an STL, flat outlines, a parts list and your project. Times are rough until your slicer has a look.</p>
       <h3>Put it together</h3>
       <div id="number-map" class="number-map"></div>
       <ol id="assembly" class="assembly"></ol>
@@ -157,31 +175,34 @@
       <canvas id="view" class="fill" tabindex="0" role="img" aria-label="The sculpture in 3D. Arrow keys turn it."></canvas>
       <p id="welcome" class="welcome">The example drawing as puffy blobs. Drag to turn it.</p>
       <p id="no-3d" class="welcome" hidden>This browser can't show 3D. The print files still work.</p>
-      <canvas id="thumb" class="thumb" role="img" aria-label="Your photo" hidden></canvas>
-      <p id="shaping" class="shaping" role="status" hidden>Shaping</p>
+      <div id="glance" class="glance" hidden>
+        <figure><canvas id="thumb" role="img" aria-label="Your photo"></canvas><figcaption>Photo</figcaption></figure>
+        <figure><canvas id="flat" role="img" aria-label="The same shapes, flat"></canvas><figcaption>Shapes</figcaption></figure>
+      </div>
       <p id="shape-note" class="note over" role="status"></p>
       <div id="look" class="look" hidden>
         <button type="button" id="look-front">Front</button><button type="button" id="look-side">Corner</button><button type="button" id="look-back">Back</button><button type="button" id="look-top">Top</button>
+        <label>Flat to puffy <input type="range" id="puffed" min="0" max="1" step="0.01" value="1"></label>
         <label>Pull apart <input type="range" id="pull" min="0" max="1" step="0.01" value="0"></label>
       </div>
     </div>
+    <p id="shaping" class="shaping" role="status" hidden>Shaping</p>
   </div>
 </section>
 <p id="not-saved" class="note bad wide" hidden>This browser won't let the page keep your work. Use Save project before you close it.</p>
 
 <section id="build" class="build" aria-labelledby="build-title">
   <h2 id="build-title">Build the sensor</h2>
-  <p>It's a light sensor on a Raspberry Pi Pico, in a printed foot that sits on the art.</p>
+  <p>It's a light sensor on a Raspberry Pi Pico, in a printed foot that slides over the art. There is nothing to type and no program to copy.</p>
   <div class="build-grid">
     <div>
       <h3>1. Get the parts</h3>
       <ul>
-        <li>Raspberry Pi Pico W (a plain Pico works too)</li>
+        <li>Raspberry Pi Pico W (a plain Pico or a Pico 2 works too)</li>
         <li>Waveshare AS7341 spectral color sensor</li>
         <li>4 jumper wires, socket to socket if your Pico has pins</li>
-        <li>USB cable that carries data</li>
-        <li><a href="parts/sensor-foot.stl" download>Sensor foot</a> and <a href="parts/sensor-foot-lid.stl" download>its lid</a>, printed in black</li>
-        <li>White printer paper and black paper</li>
+        <li>USB cable that carries data. A cable that only charges won't work.</li>
+        <li><a href="parts/sensor-foot.stl" download>Sensor foot</a> and <a href="parts/sensor-foot-lid.stl" download>its lid</a>, printed in black. The <a href="parts/sensor-foot-insert.stl" download>narrow insert</a> is for art with small dips.</li>
       </ul>
     </div>
     <div>
@@ -195,20 +216,21 @@
           <tr><td>SCL, yellow</td><td>7, GP5</td></tr>
         </tbody>
       </table>
-      <p class="small">Wire it with the USB cable unplugged. Pins 39 and 40 carry 5 volts, so the red wire never goes there. Leave INT and GPIO empty.</p>
+      <p class="small">Wire it with the USB cable unplugged. Pins 39 and 40 carry 5 volts, so the red wire never goes there. Leave INT and GPIO empty. If blue and yellow end up swapped, the page notices and works anyway.</p>
     </div>
     <div>
-      <h3>3. Put the program on it</h3>
+      <h3>3. Put one file on the Pico, once</h3>
       <ol>
-        <li>Download <a href="https://circuitpython.org/board/raspberry_pi_pico_w/">CircuitPython 10 for the Pico W</a>.</li>
-        <li>Hold the BOOTSEL button while you plug the Pico in. A drive called RPI-RP2 opens. Drag the file onto it.</li>
-        <li>A drive called CIRCUITPY appears. Press this button and choose that drive.</li>
+        <li>Download the file for your board: <a href="https://downloads.circuitpython.org/bin/raspberry_pi_pico_w/en_US/adafruit-circuitpython-raspberry_pi_pico_w-en_US-11.0.1.uf2">Pico W</a>, <a href="https://downloads.circuitpython.org/bin/raspberry_pi_pico/en_US/adafruit-circuitpython-raspberry_pi_pico-en_US-11.0.1.uf2">Pico</a>, <a href="https://downloads.circuitpython.org/bin/raspberry_pi_pico2_w/en_US/adafruit-circuitpython-raspberry_pi_pico2_w-en_US-11.0.1.uf2">Pico 2 W</a> or <a href="https://downloads.circuitpython.org/bin/raspberry_pi_pico2/en_US/adafruit-circuitpython-raspberry_pi_pico2-en_US-11.0.1.uf2">Pico 2</a>.</li>
+        <li>Hold the BOOTSEL button while you plug the Pico into the computer. A drive called RPI-RP2 or RP2350 opens.</li>
+        <li>Drag the file onto that drive. The drive closes by itself, and a few seconds later the Pico is ready.</li>
       </ol>
-      <div class="row">
-        <button class="button quiet" type="button" id="install">Copy the program to the Pico</button>
-        <button class="link" type="button" id="install-zip">Download it instead</button>
-      </div>
-      <p class="note" id="install-note" role="status"></p>
+      <p class="small">If the Pico already runs CircuitPython or MicroPython, skip this. The page sends over what it needs each time it connects, and leaves your own files alone.</p>
+    </div>
+    <div>
+      <h3>4. Try it</h3>
+      <p>The <a href="test.html">test page</a> connects to the sensor, names a wire if one is loose, and tells you after two slides if it can feel the dips in your art.</p>
+      <p class="small">Connecting works in Chrome and Edge on a computer, Firefox 151 or newer on a computer, and Chrome 148 or newer on an Android phone. iPhones and iPads can't connect.</p>
     </div>
   </div>
 </section>

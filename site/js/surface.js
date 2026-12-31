@@ -2,7 +2,7 @@
 // find out whether the sensor can feel the dips.
 
 import { connectBox } from './connect.js';
-import { $, give, make, say } from './page.js';
+import { $, give, lightLine, make, say } from './page.js';
 import { judge, Watcher } from './rub.js';
 
 const ENOUGH = 0.15, SOME = 0.07;       // how much less light the dips have to send back
@@ -29,30 +29,13 @@ const link = connectBox($('connect'), {
     if (lines.length > 4000) lines = lines.slice(-3000);
     watcher.hear(s);
     if (now && s.lit) now.push(watcher.level);
-    if (s.n % 4 === 0) requestAnimationFrame(drawLine);
+    if (s.n % 4 === 0 && now) { shown = now; requestAnimationFrame(() => lightLine($('line'), shown, 260)); }
   },
   changed: async (l) => {
     draw();
     if (l.ready && !l.streaming) { watcher.reset(); await l.go(); draw(); }
   },
 });
-
-// The light coming back, as a line that runs along with the hand.
-function drawLine() {
-  const canvas = $('line'), scale = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight, ctx = canvas.getContext('2d');
-  if (canvas.width !== Math.round(w * scale)) { canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale); }
-  ctx.setTransform(scale, 0, 0, scale, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-  const show = now?.length > 2 ? now : shown;
-  if (now?.length > 2) shown = now;
-  if (show.length < 3) return;
-  const top = Math.max(...show) * 1.05, long = Math.max(260, show.length);
-  ctx.beginPath();
-  show.forEach((v, i) => ctx.lineTo((i / long) * w, h - 4 - (v / top) * (h - 8)));
-  ctx.strokeStyle = '#a3271c';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-}
 
 // One sentence, and what to try when the answer isn't good enough.
 export function verdict(list) {

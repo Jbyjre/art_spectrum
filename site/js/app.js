@@ -5,27 +5,28 @@ import { Problem } from './bands.js';
 import { Derived } from './derive.js';
 import { $, give, say } from './page.js';
 import { pictureFrom } from './photo.js';
-import { install } from './pico.js';
 import { PhotoStage } from './stage-photo.js';
-import { drawColorsStep, setUpColors, tapped } from './step-colors.js';
-import { drawFilamentStep, placesFor, setUpFilament } from './step-filament.js';
+import { drawBlobsStep, setUpBlobs, tapped } from './step-blobs.js';
 import { drawPhotoStep, exampleWork, setUpPhoto } from './step-photo.js';
 import { drawPrintStep, setUpPrint } from './step-print.js';
+import { drawRubStep, painted, pickedOnPhoto, restSensor, rubStage, setUpRub } from './step-rub.js';
 import { drawShapeStep, setUpShape } from './step-shape.js';
-import { fresh, fromFile, loadRolls, loadWork, saveRolls, saveWork, toFile } from './store.js';
+import { fresh, freshColor, fromFile, History, loadRolls, saveRolls, toFile } from './store.js';
 import { View } from './view3d.js';
 
-const STEPS = { photo: drawPhotoStep, colors: drawColorsStep, filament: drawFilamentStep, shape: drawShapeStep, print: drawPrintStep };
+const STEPS = { photo: drawPhotoStep, blobs: drawBlobsStep, rub: drawRubStep, shape: drawShapeStep, print: drawPrintStep };
 const newWorker = () => new Worker('js/worker.js', { type: 'module' });
-const derive = new Derived(), worker = newWorker(), waiting = new Map();
+const derive = new Derived(), worker = newWorker(), waiting = new Map(), history = new History();
 // A second one adds the fine detail, so it never holds up the next change.
 const sharpener = navigator.hardwareConcurrency >= 4 ? newWorker() : null;
-let image = null, shaping = '', wanted = '', asked = 0, timer = 0, sharpening = false;
+let image = null, shaping = '', wanted = '', asked = 0, timer = 0, sharpening = false, wish = null, touching = false;
 
 const app = {
-  work: loadWork(), rolls: loadRolls(), step: 'photo', derived: null, made: null, view: new View($('view')),
+  work: history.work, rolls: loadRolls(), step: 'photo', derived: null, made: null, sliding: false, finding: false, view: new View($('view')),
 
   tell: (el, words) => say(el, words),
+  // The shape on screen, unless it was made for another crop, photo or set of taps.
+  get fitting() { return app.made?.ground === ground(app.work) ? app.made : null; },
   explain(el, problem) {
     say(el, problem instanceof Problem ? problem.message : `Something went wrong: ${problem.message}. Reload the page and try again. Your work is saved.`, true);
     if (!(problem instanceof Problem)) console.error(problem);
@@ -37,27 +38,59 @@ const app = {
   },
   plan() {
     const { work, derived } = app;
-    return { map: derived.map, readings: derived.colors.map((c) => c.shares), set: work.set };
+    return { map: derived.map, readings: derived.colors.map((c) => c.shares), outlines: derived.colors.map((c) => c.outline), marks: derived.marks, set: work.set };
   },
 
-  async start(work) {
+  async start(work, noted = true) {
+    if (work.photo !== app.work.photo || !image) image = work.photo ? await pictureFrom(work.photo) : null;
+    if (work.photo !== app.work.photo) app.made = null;
     app.work = work;
-    app.made = null;
-    image = work.photo ? await pictureFrom(work.photo) : null;
-    app.changed();
+    if (noted) app.changed(); else app.draw();
   },
-  changed() {
-    const kept = saveWork(app.work) && saveRolls(app.rolls);
-    $('not-saved').hidden = kept;
+  // `kind` names a slider or a text box, so dragging it is one step to undo.
+  changed(kind, join) {
+    history.note(app.work, kind, join);
+    saveRolls(app.rolls);
+    app.draw();
+  },
+  async travel(work) {
+    if (!work) return;
+    try { await app.start(work, false); } catch (problem) { console.error(problem); }
+    if (!app.allowed(app.step)) app.step = work.photo ? 'blobs' : 'photo';
     app.draw();
   },
   go(step) {
-    app.step = app.allowed(step) ? step : 'photo';
+    app.step = app.allowed(step) ? step : app.work.photo && step !== 'photo' ? 'blobs' : 'photo';
+    if (app.step !== 'photo') app.findBlobs();
+    if (app.step !== 'rub') restSensor();
     app.draw();
     $('panel').scrollTop = 0;
     if (window.matchMedia('(max-width: 56rem)').matches) $('work').scrollIntoView();
   },
-  allowed: (step) => step === 'photo' || (!!app.work.photo && (step === 'colors' || app.work.colors.length > 0)),
+  allowed: (step) => step === 'photo' || (!!app.work.photo && (step === 'blobs' || app.work.colors.length > 0)),
+
+  // Finds the blobs in a new photo, and again after a new crop, but never over
+  // taps someone made. `again` is for the button.
+  async findBlobs(again = false) {
+    const key = JSON.stringify(app.work.crop), { photo } = app.work;
+    if (!photo || (!again && (app.work.found === 'by hand' || app.work.found === key || app.finding === key))) return;
+    app.finding = key;
+    app.draw();
+    try {
+      const { width, height, data } = app.derived.picture, found = await app.ask('find', { picture: { width, height, data } }), { left, top, right, bottom } = app.work.crop;
+      if (photo !== app.work.photo || key !== JSON.stringify(app.work.crop)) return;
+      const whole = ({ x, y }) => ({ x: left + x * (right - left), y: top + y * (bottom - top) });
+      Object.assign(app.work, { colors: found.colors.map((places) => freshColor(...places.map(whole))), outs: found.outs.map(whole), smooth: found.smooth, found: key });
+      app.finding = false;
+      app.changed('found', !again);
+      say($('blobs-note'), found.note);
+    } catch (problem) {
+      app.explain($('blobs-note'), problem);
+    } finally {
+      if (app.finding === key) app.finding = false;
+    }
+    app.draw();
+  },
 
   draw() {
     app.derived = derive.from(app.work, app.rolls, image);
@@ -68,33 +101,38 @@ const app = {
       tab.disabled = !app.allowed(step);
       $(`step-${step}`).hidden = !on;
     }
+    $('undo').disabled = !history.past.length;
+    $('redo').disabled = !history.next.length;
     STEPS[app.step](app);
     app.drawStage();
     app.shape();
   },
 
   drawStage() {
-    const solid = !app.work.photo || app.step === 'shape' || app.step === 'print';
-    $('photo-view').hidden = solid;
+    const { work, derived, step } = app, photo = !!work.photo && ['photo', 'blobs', 'rub'].includes(step), solid = !work.photo || ['rub', 'shape', 'print'].includes(step);
+    $('stage').classList.toggle('both', photo && solid);
+    $('photo-view').hidden = !photo;
     $('solid').hidden = !solid;
-    $('look').hidden = !app.work.photo;
-    $('welcome').hidden = !!app.work.photo;
-    $('thumb').hidden = !app.work.photo;
-    if (app.derived.picture) {
-      const { picture } = app.derived, thumb = $('thumb');
+    $('look').hidden = !work.photo;
+    $('welcome').hidden = !!work.photo;
+    $('glance').hidden = !work.photo || photo;
+    if (derived.picture && !photo) {
+      const { picture } = derived, thumb = $('thumb');
       thumb.width = picture.width;
       thumb.height = picture.height;
       thumb.getContext('2d').putImageData(picture, 0, 0);
+      drawFlat($('flat'), picture, app.fitting, derived.colors);
     }
     if (solid) app.view.draw();
-    else stage.show(image, app.work, app.derived, { photo: 'crop', colors: 'tap', filament: 'touch' }[app.step], app.step === 'filament' ? placesFor(app) : {});
+    if (photo) stage.show(image, work, derived, { photo: 'crop', blobs: 'tap', rub: 'rub' }[step], step === 'rub' ? rubStage(app) : { areas: shaping === wanted && !app.finding ? app.fitting?.areas : null });
   },
 
   // Shape it again when something that matters has changed, a moment after the
-  // last change, and only show the newest answer.
+  // last change, and only show the newest answer. While someone is sliding, one
+  // blob at a time is redone instead, and this waits for a pause.
   shape() {
-    if (!app.derived.map || !['shape', 'print', 'filament'].includes(app.step)) return;
-    const plan = app.plan(), key = JSON.stringify([derive.seen.map.uses.slice(1), app.work.crop, app.work.photo.length, plan.readings, plan.set]);
+    if (!app.derived.map || app.step === 'photo') return;
+    const plan = app.plan(), under = ground(app.work), key = JSON.stringify([derive.seen.map.uses.slice(1), app.work.crop, app.work.photo.length, plan.readings, plan.marks, plan.set]);
     if (key === wanted && key !== shaping) return;
     clearTimeout(timer);
     wanted = key;
@@ -103,43 +141,67 @@ const app = {
       app.paint();
       return;
     }
-    $('shaping').hidden = false;
-    timer = setTimeout(async () => {
+    const calm = app.step === 'rub' && !!app.fitting;
+    $('shaping').hidden = calm;
+    const work = async () => {
+      if (app.sliding) { timer = setTimeout(work, 700); return; }
       try {
         const made = await app.ask('look', plan);
         if (key !== wanted) return;
         shaping = key;
-        app.use(made);
-        setTimeout(app.sharpen, 500);
+        app.use({ ...made, ground: under });
+        setTimeout(app.sharpen, calm ? 2500 : 500);
       } catch (problem) {
         if (key !== wanted) return;
         app.made = null;
         app.explain($('shape-note'), problem);
+        app.draw();
       }
       $('shaping').hidden = true;
-    }, 180);
+    };
+    timer = setTimeout(work, calm ? 1300 : 180);
   },
   use(made) {
     app.made = made;
-    app.view.show(app.colored(made));
+    if (!app.sliding) app.view.show(app.colored(made));
     const left = app.derived.colors.filter((_, i) => !made.parts.some((part) => part.color === i)).map((c) => c.name);
-    say($('shape-note'), left.length ? `No part for ${left.join(', ')}: too small, or not touching the rest.` : '');
-    if (app.step === 'print') drawPrintStep(app);
+    say($('shape-note'), left.length && app.step !== 'rub' ? `No blob for ${left.join(', ')}: too small, or not touching the rest.` : '');
+    STEPS[app.step](app);
+    app.drawStage();
   },
   // Once things are quiet, swap in the shape at full detail. A small part can
   // show up only there, so the plates on the page follow it too.
   async sharpen() {
-    if (!sharpener || sharpening || shaping !== wanted || !app.made) return;
-    const key = shaping;
+    if (!sharpener || sharpening || shaping !== wanted || !app.made || app.step === 'blobs' || app.step === 'rub') return;
+    const key = shaping, under = ground(app.work);
     sharpening = true;
     try {
       const made = await app.ask('look', { ...app.plan(), sharp: true }, sharpener);
-      if (key === shaping && key === wanted) app.use(made);
+      if (key === shaping && key === wanted && app.step !== 'rub') app.use({ ...made, ground: under });
     } catch (problem) {
       console.error(problem);       // the quick shape stays up
     }
     sharpening = false;
     if (key !== shaping) app.sharpen();
+  },
+  // One blob with the marks so far and maybe one more that is still being made.
+  // Only the newest wish counts, so this keeps up with any hand.
+  async touch(area, live = null) {
+    wish = { area, live };
+    if (touching) return;
+    touching = true;
+    while (wish) {
+      const { area: which, live: extra } = wish, start = performance.now();
+      wish = null;
+      try {
+        const { mesh } = await app.ask('blob', { area: which, live: extra, marks: app.derived.marks }), at = app.made?.areas[which]?.part;
+        app.view.rough = !!extra && (app.view.rough || performance.now() - start > 110);
+        if (mesh && at !== undefined) app.view.swap(at, mesh);
+      } catch (problem) {
+        console.error(problem);
+      }
+    }
+    touching = false;
   },
   hexOf: (p) => (p.color < 0 ? app.derived.baseRoll : app.derived.colors[p.color]?.roll || app.derived.baseRoll).hex,
   colored: (made) => made.parts.map((p) => ({ ...p, hex: app.hexOf(p) })),
@@ -153,7 +215,25 @@ const app = {
   },
 };
 
-const stage = new PhotoStage($('photo-view'), { tap: (at, known) => tapped(app, at, known), cropped: () => app.changed() });
+// What a shape has to have in common with the work for its blobs to mean the same colors.
+const ground = ({ photo, crop, colors }) => JSON.stringify([photo?.length, crop, colors.map((c) => c.taps)]);
+
+// The blobs as flat colored shapes, between the photo and the sculpture.
+function drawFlat(canvas, { width, height }, made, colors) {
+  const ctx = canvas.getContext('2d');
+  canvas.width = width;
+  canvas.height = height;
+  made?.areas.forEach((area) => {
+    ctx.beginPath();
+    area.outline.forEach((ring) => { ring.forEach(([u, v], i) => ctx[i ? 'lineTo' : 'moveTo'](u * width, v * height)); ctx.closePath(); });
+    ctx.fillStyle = colors[area.color]?.hex || '#888888';
+    ctx.fill('evenodd');
+  });
+}
+
+const stage = new PhotoStage($('photo-view'), {
+  tap: (at, known) => tapped(app, at, known), cropped: () => { app.changed(); app.findBlobs(); }, pick: (u, v) => pickedOnPhoto(app, u, v), paint: (points, done) => painted(app, points, done),
+});
 
 const hear = ({ data: { id, answer, problem, known } }) => {
   const { done, fail } = waiting.get(id);
@@ -166,8 +246,8 @@ if (sharpener) sharpener.onmessage = hear;
 worker.onerror = () => say($('shape-note'), 'The part of the page that makes shapes did not load. Reload the page.', true);
 
 setUpPhoto(app);
-setUpColors(app);
-setUpFilament(app);
+setUpBlobs(app);
+setUpRub(app);
 setUpShape(app);
 setUpPrint(app);
 
@@ -196,23 +276,25 @@ $('open').onchange = async ({ target }) => {
   }
 };
 $('start-over').onclick = async () => {
-  if (!confirm('Start with an empty page? Save the project first if you want to come back to it.')) return;
   await app.start(fresh());
   app.go('photo');
   showExample();
 };
 
-for (const [id, zipped] of [['install', false], ['install-zip', true]]) {
-  $(id).onclick = async () => {
-    const note = $('install-note');
-    try { say(note, await install((words) => say(note, words), zipped)); } catch (problem) { app.explain(note, problem); }
-  };
-}
+$('undo').onclick = () => app.travel(history.back());
+$('redo').onclick = () => app.travel(history.forward());
+document.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || /^(INPUT|TEXTAREA)$/.test(e.target.tagName) && e.target.type === 'text') return;
+  e.preventDefault();
+  app.travel(e.shiftKey ? history.forward() : history.back());
+});
+history.told = (ok) => { $('not-saved').hidden = ok; };
+window.addEventListener('pagehide', () => history.saveNow());
 
 // Until someone picks a photo, the stage shows what the example turns into.
 async function showExample() {
   const work = await exampleWork(), made = new Derived().from(work, { mine: [], off: [] }, await pictureFrom(work.photo));
-  const plan = { map: made.map, readings: made.colors.map((c) => c.shares), set: work.set };
+  const plan = { map: made.map, readings: made.colors.map((c) => c.shares), outlines: made.colors.map((c) => c.outline), marks: [], set: work.set };
   for (const who of [worker, sharpener].filter(Boolean)) {
     const { parts } = await app.ask('look', { ...plan, sharp: who === sharpener }, who);
     if (app.work.photo) return;
@@ -222,10 +304,10 @@ async function showExample() {
 
 if (!app.view.works) $('no-3d').hidden = false;
 try {
-  await app.start(app.work);
+  await app.start(app.work, false);
 } catch (problem) {
   await app.start(fresh());     // the saved photo can't be read any more
   console.error(problem);
 }
-if (app.work.photo) app.go(app.work.colors.length ? 'shape' : 'colors');
+if (app.work.photo) app.go(app.work.marks.length ? 'rub' : app.work.colors.length ? 'shape' : 'blobs');
 else showExample().catch((problem) => app.explain($('photo-note'), problem));

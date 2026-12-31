@@ -43,7 +43,7 @@ export function partsList({ title, made, plates, names, rolls, baseRoll, printer
   });
   const order = steps({ shape: set.shape, backs: set.backs, pinCount: made.pins.count, pinLong: made.pins.long, printed: set.pin.diameter > 2 });
   const slot = made.slot ? `<p>To make your own base, cut a slot ${made.slot.wide.toFixed(1)} mm wide, ${made.slot.thick.toFixed(1)} mm thick and at least ${made.slot.deep.toFixed(1)} mm deep.</p>` : '';
-  const doubt = guessed.length ? `<p>These colors were guessed from the photo, not read with the sensor: ${safe(guessed.join(', '))}.</p>` : '<p>Every color was read with the sensor.</p>';
+  const doubt = guessed.length ? `<p>The lace on these comes from the photo's colors, not from the sensor: ${safe(guessed.join(', '))}.</p>` : '<p>Every color was read with the sensor.</p>';
   return `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${safe(title || 'Sculpture')}: parts list</title>
 <style>

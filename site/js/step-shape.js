@@ -1,6 +1,7 @@
-// Step 4: turn the color map into a sculpture and adjust it.
+// Step 4: adjust the sculpture.
 
-import { $ } from './page.js';
+import { toDXF, toSVG } from './outlines.js';
+import { $, give } from './page.js';
 import { START } from './sculpture.js';
 
 // Each slider with what it says beside it.
@@ -18,15 +19,19 @@ export function setUpShape(app) {
       app.changed();
     };
   }
-  for (const key of Object.keys(SLIDERS)) $(`set-${key}`).oninput = (e) => { app.work.set[key] = +e.target.value; app.changed(); };
+  for (const key of Object.keys(SLIDERS)) $(`set-${key}`).oninput = (e) => { app.work.set[key] = +e.target.value; app.changed(key); };
   $('set-backs').onchange = (e) => { app.work.set.backs = e.target.checked; app.changed(); };
-  $('set-title').oninput = (e) => { app.work.set.title = e.target.value; app.changed(); };
+  $('set-title').oninput = (e) => { app.work.set.title = e.target.value; app.changed('words'); };
   // Fronts only and in one color, so all of it goes on one plate.
   $('size-small').onclick = () => { Object.assign(app.work.set, { size: SMALL, backs: false }); app.work.oneColor = true; app.changed(); };
   $('size-full').onclick = () => { Object.assign(app.work.set, { size: FULL[app.work.set.shape], backs: true }); app.work.oneColor = false; app.changed(); };
-  $('start-values').onclick = () => { const { shape, title } = app.work.set; app.work.set = { ...START, shape, title, size: FULL[shape] }; app.changed(); };
+  $('start-values').onclick = () => { const { shape, title, blobs } = app.work.set; app.work.set = { ...START, shape, title, blobs, size: FULL[shape] }; app.changed(); };
   $('to-print').onclick = () => app.go('print');
 
+  $('svg').onclick = () => give(`${app.work.title || 'sculpture'} outlines.svg`, toSVG(app.made.parts, app.hexOf), 'image/svg+xml');
+  $('dxf').onclick = () => give(`${app.work.title || 'sculpture'} outlines.dxf`, toDXF(app.made.parts), 'application/dxf');
+
+  $('puffed').oninput = (e) => view.puff(+e.target.value);
   $('pull').oninput = (e) => view.pull(+e.target.value);
   $('look-front').onclick = () => view.look(0, 0.08);
   $('look-side').onclick = () => view.look(0.9, 0.25);
@@ -34,7 +39,8 @@ export function setUpShape(app) {
   $('look-top').onclick = () => view.look(0, 1.45);
 }
 
-export function drawShapeStep({ work: { set } }) {
+export function drawShapeStep({ work: { set }, made }) {
+  $('svg').disabled = $('dxf').disabled = !made;
   document.querySelector(`[name=shape][value=${set.shape}]`).checked = true;
   for (const [key, words] of Object.entries(SLIDERS)) {
     $(`set-${key}`).value = set[key];

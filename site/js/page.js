@@ -49,3 +49,18 @@ export function drawLace(canvas, touches, hex) {
   }
   ctx.putImageData(picture, 0, 0);
 }
+
+// The light coming back while the hand moves, with room for `long` readings.
+export function lightLine(canvas, levels, long) {
+  const scale = Math.min(2, window.devicePixelRatio || 1), w = canvas.clientWidth, h = canvas.clientHeight, ctx = canvas.getContext('2d');
+  if (canvas.width !== Math.round(w * scale) || canvas.height !== Math.round(h * scale)) { canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale); }
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (levels.length < 3) return;
+  const top = 1.05 * levels.reduce((a, b) => Math.max(a, b), 0), all = Math.max(long, levels.length);
+  ctx.beginPath();
+  levels.forEach((v, i) => ctx.lineTo((i / all) * w, h - 4 - (v / top) * (h - 8)));
+  ctx.strokeStyle = '#a3271c';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}

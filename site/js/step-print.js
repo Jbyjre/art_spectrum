@@ -5,9 +5,11 @@ import { numberMap, steps } from './parts-list.js';
 import { clock, estimate, layPlates, PRINTERS } from './plates.js';
 import { nameOf, tally } from './print-set.js';
 import { fullName } from './spools.js';
+import { drawRolls, setUpRolls } from './step-rolls.js';
 import { toFile } from './store.js';
 
 export function setUpPrint(app) {
+  setUpRolls(app);
   $('printer').append(...Object.entries(PRINTERS).map(([id, p]) => make('option', { value: id, textContent: `${p.name}, ${p.bed.join(' × ')} mm` })));
   $('printer').onchange = (e) => { app.work.printer = e.target.value; app.changed(); };
   $('base-roll').onchange = (e) => { app.work.baseRoll = e.target.value; app.changed(); };
@@ -38,11 +40,13 @@ export function setUpPrint(app) {
     // One round blob of the first color, on a small base of its own.
     const n = 60, labels = Uint8Array.from({ length: n * n }, (_, k) => (Math.hypot((k % n) - 29.5, Math.floor(k / n) - 29.5) < 26 ? 0 : 255));
     const all = plan(), one = (list) => list.slice(0, 1);
-    return app.ask('files', { ...all, map: { width: n, height: n, labels }, readings: one(all.readings), rolls: one(all.rolls), names: one(all.names), guessed: one(all.names).filter((x) => all.guessed.includes(x)), set: { ...all.set, shape: 'puffy', size: 52, puff: 1.7, title: '', step: 0 }, title: 'practice blob', picture: null, project: null });
+    return app.ask('files', { ...all, map: { width: n, height: n, labels }, marks: [], readings: one(all.readings), outlines: one(all.outlines), rolls: one(all.rolls), names: one(all.names), guessed: one(all.names).filter((x) => all.guessed.includes(x)), set: { ...all.set, shape: 'puffy', size: 52, puff: 1.7, title: '', step: 0 }, title: 'practice blob', picture: null, project: null });
   });
 }
 
-export function drawPrintStep({ work, derived, made }) {
+export function drawPrintStep(app) {
+  const { work, derived, made } = app;
+  drawRolls(app);
   $('printer').value = work.printer;
   $('pins').value = work.set.pin.diameter;
   $('one-color').checked = work.oneColor;

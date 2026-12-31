@@ -69,6 +69,7 @@ a:hover { text-decoration-color: currentColor; }
 .button kbd { font: inherit; font-size: 0.78rem; font-weight: 500; border: 1px solid rgb(255 255 255 / 0.65); border-radius: 3px; padding: 0 0.35rem; }
 .link { appearance: none; background: none; border: 0; padding: 0.25rem 0; font: inherit; color: var(--ink); text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 0.18em; cursor: pointer; }
 .link:hover { text-decoration-color: currentColor; }
+.link:disabled { opacity: 0.45; cursor: default; }
 .row { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
 .hidden-file { position: absolute; width: 1px; height: 1px; opacity: 0; }
 label:has(+ .hidden-file:focus-visible) { outline: 3px solid var(--go); outline-offset: 2px; }
@@ -101,8 +102,17 @@ summary { font-weight: 600; cursor: pointer; min-height: 1.75rem; }
 .chip[aria-pressed='true'] .swatch { border-color: #fff; }
 
 .color-rows, .plates, .rolls { list-style: none; padding: 0; width: 100%; }
-.color-row { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 0.4rem 0.9rem; padding: 0.75rem 0; border-top: 1px solid var(--line); }
-.color-row .lace { grid-row: span 2; width: 72px; height: 72px; border-radius: 4px; }
+.color-row { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 0.4rem 0.9rem; padding: 0.75rem 0; border-top: 1px solid var(--line); }
+.color-row .lace { grid-row: span 2; width: 56px; height: 56px; border-radius: 4px; }
+.color-row.chosen { box-shadow: inset 4px 0 0 var(--go); padding-left: 0.8rem; }
+.marks { display: grid; gap: 0.35rem; }
+.mark-row { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; align-items: center; padding-bottom: 0.35rem; }
+.mark-row .name { flex: 1 1 60%; }
+.mark-row .small { white-space: nowrap; }
+.mark-row select { flex: 1 1 6rem; }
+.mark-row input, .mark-row select { min-height: 2rem; font-size: 0.9rem; padding: 0.1rem 0.4rem; min-width: 0; }
+.mark-row .link { font-size: 0.9rem; }
+.roll-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 0.3rem 0.9rem; align-items: center; padding: 0.45rem 0; border-top: 1px solid var(--line); }
 .what { display: flex; align-items: center; gap: 0.2rem 0.7rem; flex-wrap: wrap; min-width: 0; }
 .what .bars { margin-left: auto; }
 .tag { font-size: 0.82rem; font-weight: 600; padding: 0.05rem 0.5rem; border-radius: 3px; border: 1px dashed var(--edge); color: var(--soft); }
@@ -125,6 +135,8 @@ summary { font-weight: 600; cursor: pointer; min-height: 1.75rem; }
 .number-map text { font: 700 7px Archivo, sans-serif; text-anchor: middle; dominant-baseline: central; fill: #fff; stroke: #1d2529; stroke-width: 1.7; paint-order: stroke; }
 
 .stage { position: relative; background: var(--stage); min-height: 20rem; }
+.stage.both > #photo-view { width: 46%; border-right: 1px solid var(--line); }
+.stage.both > #solid { left: 46%; width: 54%; }
 .fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 #view { cursor: grab; touch-action: none; height: calc(100% - 3.4rem); }
 #view:active { cursor: grabbing; }
@@ -133,7 +145,11 @@ summary { font-weight: 600; cursor: pointer; min-height: 1.75rem; }
 .shaping { top: 1rem; padding: 0.3rem 0.9rem; border-radius: 1rem; background: var(--ink); color: #fff; font-size: 0.9rem; }
 .over { top: 38%; width: min(26rem, 88%); padding: 0.8rem 1rem; background: var(--card); border-radius: 4px; }
 .over:not(.bad) { top: auto; bottom: 4.4rem; font-weight: 400; }
-.thumb { position: absolute; right: 1rem; top: 1rem; width: clamp(5.5rem, 13vw, 11rem); border: 4px solid #fff; border-radius: 3px; }
+.glance { position: absolute; right: 1rem; top: 1rem; display: grid; gap: 0.6rem; width: clamp(5.5rem, 12vw, 10rem); pointer-events: none; }
+.glance figure { margin: 0; }
+.glance canvas { display: block; width: 100%; max-height: 12rem; object-fit: contain; }
+.glance #thumb { background: #fff; padding: 3px; border-radius: 3px; }
+.glance figcaption { font-size: 0.8rem; color: var(--soft); }
 .look { position: absolute; left: 0; right: 0; bottom: 0.8rem; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.4rem; }
 .look button { min-height: 2.25rem; padding: 0 0.8rem; border: 1px solid var(--edge); border-radius: 4px; background: var(--card); color: var(--ink); font: inherit; font-size: 0.92rem; cursor: pointer; }
 .look button:hover { background: var(--page); }
@@ -163,7 +179,13 @@ summary { font-weight: 600; cursor: pointer; min-height: 1.75rem; }
   .tabs b { display: block; margin: 0; line-height: 1.1; }
   #view { height: calc(100% - 4.6rem); }
   .welcome { bottom: 0.9rem; }
-  .thumb { right: 0.6rem; top: 0.6rem; border-width: 3px; width: 4.6rem; }
+  .glance { right: 0.6rem; top: 0.6rem; width: 4.2rem; }
+  .glance figcaption { display: none; }
+  .stage.both { height: 96vw; max-height: 72vh; }
+  .stage.both > #photo-view { width: 100%; height: 50%; border: 0; border-bottom: 1px solid var(--line); }
+  .stage.both > #solid { left: 0; top: 50%; width: 100%; height: 50%; }
+  .stage.both .look { display: none; }
+  .stage.both #view { height: 100%; }
   .look label { margin-left: 0.2rem; }
   .look input { width: 6.5rem; }
 }

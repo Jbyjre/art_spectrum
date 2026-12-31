@@ -2,11 +2,11 @@
 
 const VERTEX = `#version 300 es
 in vec3 at; in vec3 facing;
-uniform mat4 eye, sun, pose;
+uniform mat4 eye, sun, pose; uniform float thin;
 out vec3 normal, world; out vec4 lit;
 void main() {
-  vec4 p = pose * vec4(at, 1.0);
-  world = p.xyz; normal = mat3(pose) * facing;
+  vec4 p = pose * vec4(at.xy, at.z * thin, 1.0);
+  world = p.xyz; normal = mat3(pose) * vec3(facing.xy, facing.z / thin);
   lit = sun * p; gl_Position = eye * p;
 }`;
 
@@ -33,7 +33,7 @@ void main() {
 }`;
 
 const SHADOW = `#version 300 es
-in vec3 at; uniform mat4 sun, pose; void main() { gl_Position = sun * pose * vec4(at, 1.0); }`;
+in vec3 at; uniform mat4 sun, pose; uniform float thin; void main() { gl_Position = sun * pose * vec4(at.xy, at.z * thin, 1.0); }`;
 const NOTHING = `#version 300 es
 precision lowp float; void main() {}`;
 
@@ -78,6 +78,7 @@ export class View {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     this.parts = [];
     this.apart = 0;
+    this.round = 1;             // 0 shows the blobs as flat shapes
     this.spin = 0.42;
     this.lift = 0.3;
     this.zoom = 1;
@@ -127,10 +128,20 @@ export class View {
           high[k] = Math.max(high[k], v);
         });
       }
-      return { ...p, ...this.load(p.mesh), color: linear(p.hex) };
+      return { ...p, ...this.load(p.mesh), whole: p.color < 0, color: linear(p.hex) };
     });
     this.center = low.map((v, k) => (v + high[k]) / 2);
     this.radius = Math.hypot(...minus(high, low)) / 2;
+    this.draw();
+  }
+
+  // One part again with a new surface, while someone slides the sensor over it.
+  swap(index, mesh) {
+    const { gl } = this, part = this.parts[index];
+    if (!this.works || !part) return;
+    gl.deleteVertexArray(part.vao);
+    gl.deleteBuffer(part.buffer);
+    Object.assign(part, this.load(mesh));
     this.draw();
   }
 
@@ -141,6 +152,11 @@ export class View {
 
   look(spin, lift, zoom = 1) {
     Object.assign(this, { spin, lift, zoom });
+    this.draw();
+  }
+
+  puff(round) {
+    this.round = round;
     this.draw();
   }
 
@@ -156,7 +172,8 @@ export class View {
   }
 
   paint() {
-    const { gl, canvas } = this, scale = Math.min(2, window.devicePixelRatio || 1);
+    // `rough` is for slow computers while the shape changes under someone's hand.
+    const { gl, canvas } = this, scale = this.rough ? 0.5 : Math.min(2, window.devicePixelRatio || 1);
     const w = Math.round(canvas.clientWidth * scale), h = Math.round(canvas.clientHeight * scale);
     if (!w || !h || !this.parts.length) return;
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -165,6 +182,7 @@ export class View {
       turn[0][0], turn[1][0], turn[2][0], 0, turn[0][1], turn[1][1], turn[2][1], 0, turn[0][2], turn[1][2], turn[2][2], 0,
       move[0] + pull[0] * spread, move[1] + pull[1] * spread, move[2] + pull[2] * spread, 1]));
 
+    const thin = (p) => (p.whole ? 1 : 0.06 + 0.94 * this.round);
     const angle = 0.48, aspect = w / h, far = (reach / Math.sin((angle / 2) * Math.min(1, aspect))) * 0.92 * this.zoom;
     const from = [this.center[0] + far * Math.sin(this.spin) * Math.cos(this.lift), this.center[1] - far * Math.cos(this.spin) * Math.cos(this.lift), this.center[2] + far * Math.sin(this.lift)];
     const eye = times(perspective(angle, aspect, far * 0.05, far * 6), lookAt(from, this.center));
@@ -181,6 +199,7 @@ export class View {
     gl.uniformMatrix4fv(this.dark.at('sun'), false, sun);
     this.parts.forEach((p, i) => {
       gl.uniformMatrix4fv(this.dark.at('pose'), false, poses[i]);
+      gl.uniform1f(this.dark.at('thin'), thin(p));
       gl.bindVertexArray(p.vao);
       gl.drawArrays(gl.TRIANGLES, 0, p.count);
     });
@@ -199,11 +218,13 @@ export class View {
     gl.uniform1f(at('floorOnly'), 0);
     this.parts.forEach((part, i) => {
       gl.uniformMatrix4fv(at('pose'), false, poses[i]);
+      gl.uniform1f(at('thin'), thin(part));
       gl.uniform3fv(at('color'), part.color);
       gl.bindVertexArray(part.vao);
       gl.drawArrays(gl.TRIANGLES, 0, part.count);
     });
     const ground = 2.4 * reach;
+    gl.uniform1f(at('thin'), 1);
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.uniform1f(at('floorOnly'), ground);
