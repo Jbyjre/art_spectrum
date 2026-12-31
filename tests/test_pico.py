@@ -228,7 +228,8 @@ class Reading(unittest.TestCase):
         self.assertEqual([s[0] for s in stream], list(range(len(stream))))
         self.assertGreater(len(stream) / 2, 75)
         self.assertEqual([s[2] for s in stream[:4]], [0, 1, 0, 1])
-        self.assertEqual([s[4] for s in stream[:9]], [1, 1, 1, 1, 1, 1, 1, 0, 1])
+        self.assertEqual([s[4] for s in stream[:9]], [1, 1, 1, 1, 1, 1, 1, 1, 0])
+        self.assertEqual({s[2] for s in stream if not s[4]}, {0, 1}, "the room is measured in all eight bands")
         self.assertEqual(len({s[3] for s in stream[30:]}), 1, "the gain holds still")
         lit = [s[9] for s in stream[40:] if s[4]]
         self.assertLess(max(lit) - min(lit), 0.02 * max(lit))

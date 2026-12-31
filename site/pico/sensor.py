@@ -279,7 +279,8 @@ class Sensor:
         return 100 if seen & 0x25 == 0x25 else 120 if seen & 0x2A == 0x2A else 0
 
 
-DARK_EVERY = 8          # one reading in eight has the LEDs off, to measure the room
+DARK_EVERY = 9          # one reading in nine has the LEDs off, to measure the room. An odd
+                        # number, so both halves of the bands get their turn
 QUIET = 9000000         # stop and turn the lights off when the page says nothing for 9 s
 sensor = None
 sliding = False
@@ -298,7 +299,7 @@ def connect():
 def who():
     name = sys.implementation
     return {"version": VERSION, "python": "%s %s" % (name.name, ".".join(str(v) for v in tuple(name.version)[:3])),
-            "board": board.board_id if CIRCUIT else getattr(name, "_machine", "")}
+            "board": getattr(board, "board_id", "") if CIRCUIT else getattr(name, "_machine", "")}
 
 
 def glow():
@@ -372,7 +373,7 @@ def slide():
         counts, flooded = sensor.finish()
         if lit:
             sensor.aim(counts, flooded)
-        print("S", number, at, half, gain, int(lit), *counts, int(flooded))
+        print(" ".join(str(v) for v in ["S", number, at, half, gain, int(lit)] + counts + [int(flooded)]))
         number += 1
     except Trouble as problem:
         print("AS " + json.dumps({"trouble": problem.args[0], "live": problem.args[1]}))
