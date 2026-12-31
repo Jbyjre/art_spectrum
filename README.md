@@ -2,27 +2,27 @@
 
 Turn a photo of your art into a sculpture you can 3D print in parts.
 
-![A mountain, a sun, a lake and a red house as puffy blobs with sunken lace, standing on a black oval base.](site/preview.png)
+![A mountain, a sun, a lake and a red house as puffy blobs, smooth on their high spots with lace sunk into the dips, on a black oval base.](site/preview.png)
 
 **Use it here: [art-spectrum.pages.dev](https://art-spectrum.pages.dev)**
 
-Each color in the photo becomes a soft, rounded blob in the place where that color sits in the art. A small light sensor reads the real paint. Its reading picks the filament for that blob and draws the lace that is sunk into it. You print one filament at a time and pin the parts together.
+Take a photo of your art, and its shapes become five to eight puffy blobs. Then slide a small light sensor over the real thing, the way you'd rub a crayon on paper over a coin. Where the surface dips, lace sinks into the blob. Where it's high, the blob stays smooth. You print one filament at a time and pin the parts together.
 
 It's a high school art project. Everything you need to make one is in here.
 
 ## Make one
 
-You can go through all five steps without a sensor. The page then guesses the readings from your photo and marks them as guesses.
+You can go through all five steps without a sensor. Rub a crayon over thin paper on your art and photograph that, or paint the lace on with the mouse. A blob you leave alone gets lace all over.
 
 1. **Photo.** Open a photo of a painting, a drawing or a clay piece and crop it to the art.
-2. **Colors.** Tap each main color once. If part of a color was missed, pick that color and tap the missed part. Tap the table or wall to leave it out.
-3. **Filament.** Touch the sensor to white paper, black paper, and then three places on each color. The page shows the closest roll, and you can choose another. You can also read a new roll of your own and the page will remember it.
-4. **Shape.** Choose puffy blobs or soft hills, look at it from all sides, and change the size, the roundness and the lace.
-5. **Print.** Download one 3MF file for each filament, every part as an STL, and a parts list with the order to put it together.
+2. **Blobs.** The page finds them by itself. Tap the photo to add one, tap a dot to remove one, or mark the table and wall as not the art.
+3. **Rub.** Connect the sensor. The page shows a dot and an arrow on one blob at a time: set the foot down on the dot, slide to the arrow in about 3 seconds, and lift. The lace appears while your hand moves. One slide for each blob is enough, more rows give more detail, and you can do them in any order or skip some.
+4. **Shape.** Choose puffy blobs or soft hills, look at it from all sides, and change the size, the roundness and the lace. You can also save the flat outlines as DXF or SVG for Fusion.
+5. **Print.** Download one 3MF file for each filament, every part as an STL, and a parts list with the order to put it together. Any filament works. The page suggests the rolls closest to your paint.
 
-The photo and the readings stay in your browser. Use Save project to keep a copy or move it to another computer.
+Everything can be undone, also after you close the page. The photo and the readings stay in your browser. Use Save project to keep a copy or move it to another computer.
 
-Talking to the sensor takes Chrome or Edge on a computer. The rest works in any current browser, phones included.
+The sensor connects in Chrome and Edge on a computer, Firefox 151 or newer on a computer, and Chrome 148 or newer on an Android phone. iPhones and iPads can't connect to it. Everything else works in any current browser.
 
 ## The two sculptures
 
@@ -36,10 +36,10 @@ Slicer times for my first piece, a clay landscape in four filaments plus black. 
 
 | Print | Size | Plates | Snapmaker U1 | Prusa MK4 | Filament |
 |---|---|---|---|---|---|
-| Practice blob | 52 mm wide | 2 | 1 h 19 | 1 h 45 | 30 g |
+| Practice blob | 52 mm wide | 2 | 1 h 21 | 1 h 49 | 33 g |
 | Puffy blobs, small, one color, fronts only | 100 mm wide | 1 | 2 h 25 | 3 h 04 | 62 g |
-| Soft hills | 150 mm wide | 5 | 7 h 25 | 9 h 50 | 225 g |
-| Puffy blobs | 170 mm wide | 5 | 9 h 40 | 12 h 03 | 264 g |
+| Soft hills | 150 mm wide | 5 | 7 h 24 | 9 h 49 | 225 g |
+| Puffy blobs | 170 mm wide | 5 | 9 h 47 | 12 h 13 | 268 g |
 
 Print the practice blob first. It has two blob halves, pins, a plate and a base, so it shows whether pins fit on your printer. If they're too tight, raise "Room around pins" by 0.05 mm.
 
@@ -47,10 +47,10 @@ Print the practice blob first. It has two blob halves, pins, a plate and a base,
 
 | Part | Notes |
 |---|---|
-| Raspberry Pi Pico W | A plain Pico works too |
+| Raspberry Pi Pico W | A plain Pico or a Pico 2 works too |
 | Waveshare AS7341 spectral color sensor | Reads eight bands from violet to deep red, and has two white LEDs of its own |
 | 4 jumper wires and a USB data cable | |
-| [Sensor foot](site/parts/sensor-foot.stl) and [lid](site/parts/sensor-foot-lid.stl) | Printed in black. [Sizes, for drawing it yourself](site/parts/sensor-foot.md) |
+| [Sensor foot](site/parts/sensor-foot.stl) and [lid](site/parts/sensor-foot-lid.stl) | Printed in black. The [narrow insert](site/parts/sensor-foot-insert.stl) is for art with small dips. [Sizes, for drawing it yourself](site/parts/sensor-foot.md) |
 
 | Sensor | Pico |
 |---|---|
@@ -59,32 +59,45 @@ Print the practice blob first. It has two blob halves, pins, a plate and a base,
 | SDA, blue | pin 6, GP4 |
 | SCL, yellow | pin 7, GP5 |
 
-Wire it with the USB cable unplugged, and never put the red wire on pin 39 or 40, which carry 5 volts. Install [CircuitPython 10](https://circuitpython.org/board/raspberry_pi_pico_w/) on the Pico, then press "Copy the program to the Pico" at the bottom of the page. You can also drag everything in [`site/pico`](site/pico) onto the CIRCUITPY drive yourself.
+Wire it with the USB cable unplugged, and never put the red wire on pin 39 or 40, which carry 5 volts. Then drag one file onto the Pico, once: [CircuitPython](https://circuitpython.org/downloads?q=pico) for your board. Hold the BOOTSEL button while you plug it in, and a drive opens for it. There is no program to copy, because the page sends it over each time it connects.
+
+Before you do a whole piece, try the [test page](https://art-spectrum.pages.dev/test). Two slides tell you if the sensor feels the surface of your art.
+
+## How it feels a dip
+
+The sensor sits a fixed 8 mm above the high spots, with its own two white LEDs next to it. Light that falls into a dip travels farther and comes back weaker, so a dip reads darker. The page takes about 90 readings a second and turns that line of light into deep and shallow lace.
+
+Dark paint also reads darker, so brightness alone would fool it. Paint changes the mix of colors that comes back, and a dip hardly does. When the mix changes in the middle of a slide, the page knows the paint changed and measures each paint against itself ([`rub.js`](site/js/rub.js)).
 
 ## How a color becomes lace
 
 Sand on a humming metal plate slides away from the parts that shake and settles in lines where the plate is still. These are Chladni figures, and every pitch has its own.
 
-I gave each of the sensor's eight colors one figure, busy for violet and simple for deep red. A reading says how strong each color is, and that sets how loud its figure is. All eight are added up, and the lace cuts deepest between the lines, and the lines go where the sum is zero, so the same reading always draws the same lace. With three touches on a color, the lace shifts from the left reading to the right one across the blob. The math is in [`pattern.js`](site/js/pattern.js).
+I gave each of the sensor's eight colors one figure, busy for violet and simple for deep red. A reading says how strong each color is, and that sets how loud its figure is. All eight are added up, and the lace cuts deepest between the lines, and the lines go where the sum is zero, so the same reading always draws the same lace. The math is in [`pattern.js`](site/js/pattern.js).
 
 The round tops come from soap films. A film stretched over a hole and blown up from below has the same curve everywhere, and the page solves for that height over each blob's outline ([`balloon.js`](site/js/balloon.js)).
 
 ## What the sensor can and can't do
 
-It reads the balance of light in a circle about a centimeter wide. It doesn't see gloss, texture or brush marks. The page takes the room's light out of every reading by measuring with the LEDs on and off. Step 3 has a test for that: read one spot with the lamp on, then with it off, and compare.
+It looks through a 14 mm opening, or 5 mm with the narrow insert, and feels dips about that wide. It doesn't see fine brush marks or gloss. Two paints of the same hue, one light and one dark, look like a bump and a dip to it. The page takes the room's light out of every reading by blinking the LEDs off every eighth time.
 
 The list starts with 15 rolls I read with this sensor. Another sensor, or another batch of the same filament, will read a little differently.
 
-## What hasn't been tried yet
+## What was tested, and what wasn't
 
-- The sculptures have been sliced, but none has been printed yet.
-- The page has been tested with the real Pico program and a pretend sensor chip. It hasn't read a real painting yet.
-- The sensor foot fits on paper. It hasn't been printed.
+`npm test` takes 18 test pictures from photo to print files, from a kid's crayon drawing to a nearly blank page. All of them come out as 5 to 8 blobs (one has 4 when it's made as soft hills), with every part closed, pinned, inside the bed of both printers, and printable without supports. It also runs slides through a pretend sensor that is slow, noisy, flooded with light, or unplugged halfway.
+
+Not tried yet:
+
+- None of the sculptures has been printed. They have been sliced.
+- The sensor's program has run on an emulated Pico with a pretend sensor chip. This version hasn't read a real painting.
+- The sensor foot hasn't been printed.
+- Connecting from a phone hasn't been tried.
 
 ## For people who code
 
-The page is plain JavaScript with no build step. `npm start` serves it, `npm test` runs the checks, and `python -m unittest tests/test_pico.py` checks the Pico's program. [DECISIONS.md](DECISIONS.md) says why some things are the way they are.
+The page is plain JavaScript with no build step. `npm start` serves it, `npm test` runs the checks, `npm run test:browser` clicks through the whole page with a pretend Pico, and `python -m unittest tests/test_pico.py` checks the Pico's program. [DECISIONS.md](DECISIONS.md) says why some things are the way they are.
 
-The solid shapes are made with [Manifold](https://github.com/elalish/manifold). The Pico uses Adafruit's AS7341 library. The lettering is [Archivo](https://github.com/Omnibus-Type/Archivo).
+The solid shapes are made with [Manifold](https://github.com/elalish/manifold). The lettering is [Archivo](https://github.com/Omnibus-Type/Archivo).
 
 [MIT license](LICENSE)
