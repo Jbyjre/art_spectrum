@@ -84,17 +84,32 @@ const app = {
   allowed: (step) => step === 'photo' || (!!app.work.photo && (step === 'blobs' || (app.work.colors.length > 0 && !!app.derived?.map))),
 
   // Finds the shapes in a new photo, and again after a new crop, but never over
-  // changes someone made. `again` is for the buttons.
-  async findBlobs(again = false) {
-    const { photo } = app.work, key = seeking(app.work), search = key + photo?.length;
+  // changes someone made. `again` is for the buttons. `zoom` lets the page crop to the piece by itself.
+  async findBlobs(again = false, zoom = !app.work.found) {
+    const { photo } = app.work;
+    let key = seeking(app.work), search = key + photo?.length;
     if (!photo || (!again && (app.work.found === 'by hand' || app.work.found === key || app.finding === search))) return;
     app.finding = search;
     app.draw();
     try {
-      const { width, height, data } = app.derived.picture, { how, ring, set, crop: { left, top, right, bottom } } = app.work;
-      const found = await app.ask('find', { picture: { width, height, data }, how, ring: ring && ring.map(({ x, y }) => ({ x: (x - left) / (right - left), y: (y - top) / (bottom - top) })), most: set.blobs });
-      if (photo !== app.work.photo || key !== seeking(app.work)) return;
-      Object.assign(app.work, { map: pack(found), colors: found.shapes.map(() => freshColor()), lost: found.lost, found: key, kept: found.how, sure: found.sure });
+      const look = (more) => {
+        const { width, height, data } = app.derived.picture, { how, ring, set, crop: { left, top, right, bottom } } = app.work;
+        return app.ask('find', { picture: { width, height, data }, how, ring: ring && ring.map(({ x, y }) => ({ x: (x - left) / (right - left), y: (y - top) / (bottom - top) })), most: set.blobs, ...more });
+      };
+      const stale = () => photo !== app.work.photo || key !== seeking(app.work);
+      let found = await look({ zoom });
+      if (stale()) return;
+      const { closer, sure = found.sure } = found;
+      if (closer) {
+        const { left, top, right, bottom } = app.work.crop, x = (v) => left + v * (right - left), y = (v) => top + v * (bottom - top);
+        Object.assign(app.work, { crop: { left: x(closer.left), top: y(closer.top), right: x(closer.right), bottom: y(closer.bottom) }, how: 'piece', near: true });
+        key = seeking(app.work);
+        app.finding = search = key + photo.length;
+        app.draw();
+        found = await look();
+        if (stale()) return;
+      }
+      Object.assign(app.work, { map: pack(found), colors: found.shapes.map(() => freshColor()), lost: found.lost, found: key, kept: found.how, sure });
       app.finding = false;
       app.changed('found', !again);
       const words = found.blind ? "The part that spots the art didn't load, so the page used everything in the photo. Circle your piece, or check the internet and press Find them again." : found.trouble;
@@ -266,7 +281,7 @@ function drawFlat(canvas, { width, height }, made, colors) {
 }
 
 const stage = new PhotoStage($('photo-view'), {
-  edit: (line) => edited(app, line), circled: (line) => circled(app, line), cropped: (old) => app.recropped(old), pick: (u, v) => pickedOnPhoto(app, u, v), paint: (points, done) => painted(app, points, done),
+  edit: (line) => edited(app, line), circled: (line) => circled(app, line), cropped: (old) => { app.work.near = false; app.recropped(old); }, pick: (u, v) => pickedOnPhoto(app, u, v), paint: (points, done) => painted(app, points, done),
 });
 
 const hear = ({ data: { id, answer, problem, known } }) => {

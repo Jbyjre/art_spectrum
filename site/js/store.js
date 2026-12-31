@@ -14,7 +14,7 @@ const MOST = 80;                // steps back
 // that went into another shape, and `how` what the photo shows: a 'piece' in a
 // room, the 'whole' picture, or '' to let the page decide. `kept` is what it chose.
 export const fresh = () => ({
-  version: VERSION, piece: newId(), title: '', photo: null, example: false, crop: { left: 0, top: 0, right: 1, bottom: 1 }, how: '', ring: null, found: '', kept: '', sure: true,
+  version: VERSION, piece: newId(), title: '', photo: null, example: false, crop: { left: 0, top: 0, right: 1, bottom: 1 }, how: '', ring: null, near: false, found: '', kept: '', sure: true,
   map: null, colors: [], lost: [], marks: [], paper: { white: null, black: null }, set: { ...START }, printer: 'u1', baseRoll: 'black', oneColor: false,
 });
 export const freshColor = () => ({ roll: null });

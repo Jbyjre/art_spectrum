@@ -104,7 +104,7 @@ class Queue {
 
 // labels: the patch at every pixel. `keep` says which patches are part of the art.
 // Returns the shapes left, and every join on the way in order.
-export function shapesFrom(lab, w, h, labels, count, { keep = null, stop = 15, most = 12, least = 0.0012, light = LIGHT } = {}) {
+export function shapesFrom(lab, w, h, labels, count, { keep = null, stop = 15, most = 12, least = 0.0012, light = LIGHT, solid = false } = {}) {
   const [L, A, B] = lab, all = Array.from({ length: count }, (_, id) => ({ id, n: 0, sum: [0, 0, 0], near: new Map(), age: 0, gone: false, in: !keep || keep[id] }));
   for (let k = 0; k < w * h; k++) { const r = all[labels[k]]; r.n++; r.sum[0] += L[k]; r.sum[1] += A[k]; r.sum[2] += B[k]; }
   const edge = (p, q, pp, qq) => {
@@ -125,11 +125,20 @@ export function shapesFrom(lab, w, h, labels, count, { keep = null, stop = 15, m
   // In a pale or dark picture small differences are all there is, so they count for more.
   const whole = [0, 1, 2].map((c) => all.reduce((sum, r) => sum + (r.in ? r.sum[c] : 0), 0) / total), varied = Math.sqrt(all.reduce((sum, r) => sum + (r.in && r.n ? r.n * unlike(mean(r), whole, light) ** 2 : 0), 0) / total), calmer = Math.min(1, Math.max(0.4, varied / 15));
   const weigh = (share) => Math.min(1.7, (share / 0.012) ** 0.42);
+  // On a piece with depth, the side away from the lamp is a thin strip of the same paint
+  // in less light: every color weaker by the same share. Paint rarely looks like that.
+  const shaded = (a, b) => {
+    const [big, little] = a.n >= b.n ? [a, b] : [b, a], p = mean(big), q = mean(little), less = (q[0] + 16) / (p[0] + 16);
+    if (little.n > 0.045 * total || less > 0.97 || less < 0.42 || Math.hypot(q[1] - less * p[1], q[2] - less * p[2]) > 7) return false;
+    let around = 0;
+    for (const e of little.near.values()) around += e.long;
+    return around ** 2 > 26 * little.n && little.near.get(big.id).long > 0.4 * around;
+  };
   const cost = (a, b) => {
     const e = a.near.get(b.id), d = unlike(mean(a), mean(b), light), sharp = e.sharp / e.long, small = Math.min(a.n, b.n) / total;
     // Shade on a round shape changes slowly. The edge of a shape is sudden.
     const sudden = Math.min(1, (sharp + 1.5) / (d + 1.5));
-    return small < least ? 0.02 * d * (small / least) : d * (0.35 + 0.65 * sudden) * weigh(small);
+    return small < least ? 0.02 * d * (small / least) : d * (0.35 + 0.65 * sudden) * weigh(small) * (solid && shaded(a, b) ? 0.4 : 1);
   };
   const queue = new Queue(), offer = (a, b) => queue.push({ cost: cost(a, b), a, b, age: a.age + b.age });
   for (const r of all) if (r.in) for (const id of r.near.keys()) if (id > r.id) offer(r, all[id]);

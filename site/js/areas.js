@@ -116,11 +116,12 @@ export function layOut(map, { width, tall, soft = 0.5, spacing: s, must = [] }) 
   // What is left of a part once its edges are smooth, one mask for each blob that prints.
   const blobsOf = (id, i) => {
     const mask = maskOf(id, (v) => v === i), edge = edgeOf(mask, nx, ny, s, GAP);
-    // Two halves that only touch by a hair come apart here, and each is a blob of its own.
-    return islands(maskOf(edge, (v) => v > 0), nx, ny).map(({ size, mask: own }) => ({ size, edge: edge.map((v, k) => (v > 0 && !own[k] ? -v : v)), mask: own })).filter((a) => a.size * area >= 0.5 * LEAST && most(a.edge) > SLIM);
+    // Two halves that only touch by a hair come apart here. The smaller one is a blob of its
+    // own when a pin fits, and is left out as a crumb when not.
+    return islands(maskOf(edge, (v) => v > 0), nx, ny).map(({ size, mask: own }) => ({ size, edge: edge.map((v, k) => (v > 0 && !own[k] ? -v : v)), mask: own })).filter((a, n) => a.size * area >= 0.5 * LEAST && (!n || most(a.edge) > SLIM));
   };
   let now = roomy();
-  for (const c of must) if (!now.list.some((p, i) => p.name === c && now.good[i] && (p.size * area > 4 * LEAST || blobsOf(now.id, i).length))) { plant(c); now = roomy(); }
+  for (const c of must) if (!now.list.some((p, i) => p.name === c && now.good[i] && (p.size * area > 4 * LEAST || blobsOf(now.id, i).some((a) => most(a.edge) > SLIM)))) { plant(c); now = roomy(); }
   settle(maskOf(now.id, (p) => now.list[p].name !== NOBODY && !now.good[p]), 4);
   // Pinholes in the art close. Real holes, like the one in a ring, stay open.
   const gaps = parts(whose, nx, ny), room = distanceTo(borders(whose, nx), nx, ny), open = new Float32Array(gaps.list.length);

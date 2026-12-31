@@ -29,12 +29,18 @@ function cut({ width, height, data }, { left, top, right, bottom }, light = null
 }
 
 // Which printed blob lies at a spot, from 0 to 1 across the crop, or null.
-async function blobs(picture) {
-  const found = await seek({ picture, most: 12 }, (p) => artIn(p, opened));
+async function blobs(photo, crop = ALL, light = null) {
+  const see = (p) => artIn(p, opened);
+  let found = await seek({ picture: cut(photo, crop, light), most: 12, zoom: true }, see), inner = ALL;
+  if (found.closer) {
+    inner = found.closer;
+    const x = (v) => crop.left + v * (crop.right - crop.left), y = (v) => crop.top + v * (crop.bottom - crop.top);
+    found = await seek({ picture: cut(photo, { left: x(inner.left), top: y(inner.top), right: x(inner.right), bottom: y(inner.bottom) }, light), how: 'piece', most: 12 }, see);
+  }
   let width = 170, tall = (170 * found.height) / found.width;
   if (tall > 175) { width *= 175 / tall; tall = 175; }
-  const f = layOut(found, { width, tall, spacing: 0.74, must: found.shapes.map((_, i) => i) }), at = (u, v) => {
-    const k = f && u >= 0 && v >= 0 && u <= 1 && v <= 1 ? Math.round(((1 - v) * tall - f.y0) / f.spacing) * f.nx + Math.round((u * width - f.x0) / f.spacing) : -1, area = k < 0 ? null : f.areas.find((a) => a.mask[k]);
+  const f = layOut(found, { width, tall, spacing: 0.74, must: found.shapes.map((_, i) => i) }), at = (across, down) => {
+    const u = (across - inner.left) / (inner.right - inner.left), v = (down - inner.top) / (inner.bottom - inner.top), k = f && u >= 0 && v >= 0 && u <= 1 && v <= 1 ? Math.round(((1 - v) * tall - f.y0) / f.spacing) * f.nx + Math.round((u * width - f.x0) / f.spacing) : -1, area = k < 0 ? null : f.areas.find((a) => a.mask[k]);
     return area ? found.shapes[area.color].hex : null;
   };
   return { at, count: f?.areas.length || 0, found };
@@ -42,8 +48,8 @@ async function blobs(picture) {
 
 // Light and dark count half: glare and shade change them, and a filament has only one.
 const apart = (a, b) => Math.hypot(0.5 * (a[0] - b[0]), a[1] - b[1], a[2] - b[2]);
-function colorAt({ width, height, data }, x, y) {
-  const seen = [[], [], []], r = Math.max(1, Math.round(0.008 * width)), i = Math.round(x * (width - 1)), j = Math.round(y * (height - 1));
+function colorAt({ width, height, data }, x, y, sharp) {
+  const seen = [[], [], []], r = sharp ? 1 : Math.max(1, Math.round(0.008 * width)), i = Math.round(x * (width - 1)), j = Math.round(y * (height - 1));
   for (let q = Math.max(0, j - r); q <= Math.min(height - 1, j + r); q++) for (let p = Math.max(0, i - r); p <= Math.min(width - 1, i + r); p++) seen.forEach((list, c) => list.push(data[4 * (q * width + p) + c]));
   return toLab(...seen.map((list) => list.sort((a, b) => a - b)[list.length >> 1]));
 }
@@ -53,8 +59,8 @@ const near = (at, x, y) => [[0, 0], [0.012, 0], [-0.012, 0], [0, 0.012], [0, -0.
 const CHANGES = [{ crop: { left: 0.03, top: 0.02, right: 0.98, bottom: 0.99 } }, { crop: { left: 0, top: 0.04, right: 0.96, bottom: 0.97 } }, { light: { gamma: 0.8, gain: [1, 1, 1] } }, { light: { gamma: 1.2, gain: [1.06, 1, 0.92] } }];
 
 for (const { name, info, again } of workerData) {
-  const photo = decode(await readFile(here(`real/${name}.jpg`))), start = performance.now(), first = await blobs(cut(photo, ALL)), took = performance.now() - start;
-  const got = info.shapes.map(([what, x, y]) => ({ what, x, y, hex: near(first.at, x, y), real: colorAt(photo, x, y) })), missing = [];
+  const photo = decode(await readFile(here(`real/${name}.jpg`))), start = performance.now(), first = await blobs(photo), took = performance.now() - start;
+  const got = info.shapes.map(([what, x, y]) => ({ what, x, y, hex: near(first.at, x, y), real: colorAt(photo, x, y, info.sharp) })), missing = [];
   for (const g of got) {
     const other = got.find((o) => o !== g && o.hex && o.hex === g.hex && apart(o.real, g.real) > 18);
     if (!g.hex) missing.push(`${g.what} is gone`);
@@ -64,7 +70,7 @@ for (const { name, info, again } of workerData) {
   // Same spot, same answer: out of the art both times, or in it with about the same color.
   let same = 0, all = 0;
   for (const { crop = ALL, light } of again ? CHANGES : []) {
-    const next = await blobs(cut(photo, crop, light));
+    const next = await blobs(photo, crop, light);
     for (let j = 1; j < 24; j++) for (let i = 1; i < 24; i++) {
       const a = first.at(crop.left + (i / 24) * (crop.right - crop.left), crop.top + (j / 24) * (crop.bottom - crop.top)), b = next.at(i / 24, j / 24);
       all++;

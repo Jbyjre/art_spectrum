@@ -2,12 +2,13 @@
 // color areas in it are worth a blob of their own.
 
 import { toHex, toLinearByte } from './color.js';
-import { islands } from './grid.js';
+import { distanceTo, islands, opened } from './grid.js';
 import { NONE, pack } from './shapemap.js';
 import { calm, labOf, patches, shapesFrom, unlike } from './regions.js';
 
 const OUT = NONE;
 export const MOST = 12;         // shapes, unless someone asks for more or fewer
+const FAR = 0.12;                // things apart from the piece and this much smaller are something else
 const SURE = 0.42, MAYBE = 0.1;   // how much the network has to see art in a patch, by itself or next to a sure one
 
 // `seen` is how much each spot of the picture looks like the thing the photo is of,
@@ -17,6 +18,7 @@ const lookup = ({ width: w, height: h }, seen, size = 320) => Float32Array.from(
   return seen[Math.min(size - 1, Math.floor(((y + 0.5) / h) * size)) * size + Math.min(size - 1, Math.floor(((x + 0.5) / w) * size))];
 });
 
+const CLOSE = [2, 4, 6].flatMap((r) => Array.from({ length: 8 }, (_, i) => [Math.round(r * Math.cos((i * Math.PI) / 4 + r)), Math.round(r * Math.sin((i * Math.PI) / 4 + r))]));
 const averages = (labels, count, values) => {
   const sum = new Float64Array(count), n = new Float64Array(count);
   labels.forEach((v, k) => { sum[v] += values[k]; n[v]++; });
@@ -28,19 +30,49 @@ export function prepare(picture) {
   return { w, h, raw, lab, labels, count };
 }
 
-// The patches that belong to the piece, by what the network saw. Specks go, small gaps close.
+// The part of the picture that is the piece, by what the network saw. Edges come from the
+// patches, which follow the colors. Where piece and table look alike, one patch covers
+// some of both, and the network's own edge decides. Specks go, small gaps close.
 export function pieceOf({ w, h, labels, count }, look) {
-  const much = averages(labels, count, look), mask = Uint8Array.from(labels, (v) => (much[v] > SURE ? 1 : 0)), maybe = new Set();
+  const much = averages(labels, count, look), yes = averages(labels, count, look.map((v) => (v > 0.6 ? 1 : 0))), size = new Float64Array(count);
+  labels.forEach((v) => { size[v]++; });
+  const both = yes.map((v, i) => (v < 0.93 && v * size[i] > 40 && (1 - v) * size[i] > 40 ? 1 : 0));
+  // What the network saw close by in the same patch.
+  const nearby = (k) => { const i = k % w; let sum = 2 * look[k], n = 2; for (const [dx, dy] of CLOSE) { const x = i + dx, q = k + dy * w + dx; if (x >= 0 && x < w && q >= 0 && q < labels.length && labels[q] === labels[k]) { sum += look[q]; n++; } } return sum / n; };
+  // Only a real chunk counts there, not the thin blur along an edge.
+  const chunks = opened(Uint8Array.from(labels, (v, k) => (both[v] && nearby(k) > 0.5 ? 1 : 0)), w, h, 2), mask = Uint8Array.from(labels, (v, k) => (both[v] ? chunks[k] : much[v] > SURE ? 1 : 0)), maybe = new Set();
   // The far end of a piece is often seen less clearly. It counts when it touches the rest.
-  for (const p of islands(Uint8Array.from(labels, (v) => (much[v] > MAYBE ? 1 : 0)), w, h)) if (p.mask.some((v, k) => v && mask[k])) p.mask.forEach((v, k) => { if (v) maybe.add(k); });
+  for (const p of islands(Uint8Array.from(labels, (v, k) => (mask[k] || (much[v] > MAYBE && !both[v]) ? 1 : 0)), w, h)) if (p.mask.some((v, k) => v && mask[k])) p.mask.forEach((v, k) => { if (v) maybe.add(k); });
   for (const k of maybe) mask[k] = 1;
-  const parts = islands(mask, w, h), least = parts.length ? Math.max(0.0015 * w * h, 0.02 * parts[0].size) : 0;
-  for (const p of parts) if (p.size < least) p.mask.forEach((v, k) => { if (v) mask[k] = 0; });
+  const parts = islands(mask, w, h), least = parts.length ? Math.max(0.0015 * w * h, 0.02 * parts[0].size) : 0, main = parts.length ? distanceTo(parts[0].mask, w, h) : null;
+  for (const p of parts) {
+    let apart = Infinity;
+    if (p.size < FAR * parts[0].size) p.mask.forEach((v, k) => { if (v && main[k] < apart) apart = main[k]; });
+    if (p.size < least || (p.size < FAR * parts[0].size && apart > 0.025 * w)) p.mask.forEach((v, k) => { if (v) mask[k] = 0; });
+  }
   for (const gap of islands(mask.map((v) => 1 - v), w, h)) {
-    if (gap.size > 0.004 * w * h) continue;
+    if (gap.size > 0.05 * w * h) continue;
+    if (gap.size > 0.004 * w * h) {
+      // A real hole shows the table, and the network sees nothing there. A dull spot in the
+      // middle of the piece it sees a little.
+      let sum = 0, rim = false;
+      gap.mask.forEach((v, k) => { if (v) { sum += look[k]; if (!(k % w) || k % w === w - 1 || k < w || k >= w * (h - 1)) rim = true; } });
+      if (rim || sum / gap.size < 0.12) continue;
+    }
     gap.mask.forEach((v, k) => { if (v) mask[k] = 1; });
   }
   return mask;
+}
+
+// A crop around the piece when it takes up only part of the photo, or null. Looked at
+// closely it shows more, and photos taken from near and far end up the same.
+export function closer(look, size = 320) {
+  const parts = islands(Uint8Array.from(look, (v) => (v > 0.35 ? 1 : 0)), size, size).filter((p, _, all) => p.size > FAR * all[0].size && p.size > 0.002 * size * size);
+  if (!parts.length) return null;
+  let [left, top, right, bottom] = [size, size, 0, 0];
+  for (const { mask } of parts) mask.forEach((v, k) => { if (v) { const x = k % size, y = Math.floor(k / size); left = Math.min(left, x); right = Math.max(right, x + 1); top = Math.min(top, y); bottom = Math.max(bottom, y + 1); } });
+  const pad = 0.07 * Math.max(right - left, bottom - top), crop = { left: Math.max(0, left - pad) / size, top: Math.max(0, top - pad) / size, right: Math.min(size, right + pad) / size, bottom: Math.min(size, bottom + pad) / size };
+  return (crop.right - crop.left) * (crop.bottom - crop.top) < 0.66 ? crop : null;
 }
 
 // Bare paper, a wall or a table behind a drawing: plain, pale or gray, and all around.
@@ -100,16 +132,19 @@ export function shapeAt({ w, h, lab }, { x, y }) {
 // how: 'piece' keeps what the network saw, 'whole' keeps the whole picture. `ring` is a
 // mask of what someone drew a line around. More shapes means smaller differences count.
 export function find(picture, { seen = null, how = 'whole', ring = null, most = MOST, stop = 15 * Math.min(2, Math.max(0.5, (MOST / most) ** 1.3)), ready = prepare(picture) } = {}) {
-  const { w, h, lab, labels, count } = ready, look = seen && lookup(picture, seen);
+  const { w, h, lab } = ready, look = seen && lookup(picture, seen);
   let mask = how === 'piece' && look ? pieceOf(ready, look) : null;
   if (ring) {
     // The line is drawn loosely. Inside it the network finds the edge, unless it sees next to nothing there.
     const both = mask?.map((v, k) => v & ring[k]), much = (m) => m.reduce((a, b) => a + b, 0);
     mask = both && much(both) > 0.3 * much(ring) ? both : ring;
   }
-  let keep = null;
-  if (mask) { const much = averages(labels, count, mask); keep = Array.from(much, (v) => v > 0.5); if (!keep.some(Boolean)) keep = null; }
-  const cut = shapesFrom(lab, w, h, labels, count, { keep, most, stop }), { top, left, total } = cut;
+  // A line someone drew follows the patches. The network's mask already does, except inside
+  // patches that are part piece and part table, so those are cut in two.
+  let keep = null, labels = ready.labels, count = ready.count;
+  if (mask === ring && ring) { const much = averages(labels, count, ring); mask = Uint8Array.from(labels, (v) => (much[v] > 0.5 ? 1 : 0)); }
+  if (mask?.some(Boolean)) { keep = Array.from({ length: count + 1 }, (_, i) => i < count); labels = Int32Array.from(labels, (v, k) => (mask[k] ? v : count)); count++; }
+  const cut = shapesFrom(lab, w, h, labels, count, { keep, most, stop, solid: how === 'piece' }), { top, left, total } = cut;
   left.sort((a, b) => b.n - a.n);
   const place = new Map(left.map((s, i) => [s.id, i])), map = Uint8Array.from(labels, (v) => (!keep || keep[v] ? place.get(top(v)) : OUT));
   if (look) { const much = averages(map.map((v) => (v === OUT ? left.length : v)), left.length + 1, look); left.forEach((s, i) => { s.look = much[i]; }); }
@@ -119,5 +154,5 @@ export function find(picture, { seen = null, how = 'whole', ring = null, most = 
   for (let k = 0; k < map.length; k++) if (map[k] !== OUT) map[k] = at.get(map[k]);
   const spots = used.map(() => []);
   map.forEach((v, k) => { if (v !== OUT) spots[v].push(k); });
-  return { width: w, height: h, labels: map, shapes: used.map((i, n) => ({ hex: paintOf(picture, spots[n]), n: left[i].n, share: left[i].n / total, color: left[i].color })), lost: gone(ready, cut, left.filter((_, i) => !used.includes(i)).map((r) => r.id), picture), how: keep ? 'piece' : 'whole' };
+  return { width: w, height: h, labels: map, shapes: used.map((i, n) => ({ hex: paintOf(picture, spots[n]), n: left[i].n, share: left[i].n / total, color: left[i].color })), lost: gone({ w, h, labels }, cut, left.filter((_, i) => !used.includes(i)).map((r) => r.id), picture), how: keep ? 'piece' : 'whole' };
 }

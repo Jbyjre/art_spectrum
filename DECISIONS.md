@@ -3,12 +3,22 @@
 - One web page instead of a program to install. Chrome, Edge and Firefox can talk to the Pico directly, so there is nothing to set up.
 - One filament on each plate. It takes more plates than a four-color print, but there is no waste tower and any printer can do it.
 - Blobs come from the photo alone. Nobody has to trace or model anything, and a slide with the sensor never moves an outline.
-- Five to eight blobs. More of them get too small to look puffy, and fewer don't look like the art.
-- A blob whose widest spot is under about 9 mm joins its neighbor, because a pin wouldn't fit. A color someone tapped is different: it grows until a pin fits, and gets a short neck if it stands alone.
+- Up to 12 shapes, unless someone asks for more or fewer. How many there really are depends on the art: a photo of a gray cat gets two, a quilt gets twelve.
+- A small trained network, [U2-Net-p](https://github.com/xuebinqin/U-2-Net), tells the art from the room. It runs in the browser, so no photo leaves the device and there is no server to pay for. The page downloads about 16 MB for it, once.
+- That network marks whatever stands out, which is wrong for a painting that fills the photo. So it got a second answer, trained on photos of art: is this a piece in a room, or art from edge to edge? It is right for about 9 out of 10 photos it hasn't seen. One tap fixes the rest.
+- When the piece takes up only part of the photo, the page crops to it and looks again. Up close it sees more, and a photo from near and one from far end up the same.
+- The network says roughly where the piece is, and the colors say where exactly its edge runs. Where a gray mountain stands in front of a gray desk the colors can't tell, so there the network's edge counts.
+- How much a color has to differ to be a shape of its own depends on its size. A small spot has to stand out to stay, a big area doesn't.
+- Nothing gets dropped in silence. Every color that went into its neighbor is on a list, and one tap brings it back.
+- A shape that is too thin to print grows to about 5 mm wide, so a river stays a river. One that is too small grows around its middle. Slim ones are pinned with a bit of filament, because a printed pin wouldn't fit.
 - The photo gives the shapes and the sensor gives the surface.
-- Outlines are smoothed by about 2 percent of the width. More than that and mountains lose their peaks.
+- Outlines are smoothed just enough to lose the pixels. Any more and mountains lose their peaks.
 - The top of a blob is a soap film with a square root taken, because the plain film has pointed edges like a tent.
 - Blobs keep a plain rim about 1.6 mm wide. The lace stops there, so the outline stays easy to read.
+- The lace has rooms behind it, like a geode. Deep holes alone lost the pattern, and more layers without rooms looked like dents.
+- Lace grows out of columns as pointed arches, because a printer can lean out by 45 degrees and no more. The page puts a column wherever a line would hang too far from the last one, so no part needs supports.
+- Lace is at least 1.4 mm wide and stops 1.7 mm before the edge. Side walls get lace only above the pins, and less of it where a blob is narrow, or holes from both sides would meet.
+- Smooth stays plain. A spot gets lace when the light there wobbles more than the sensor does by itself, spot by spot, not for the slide as a whole.
 - The front and back of the puffy sculpture are mirror images. Printing halves flat side down means no supports.
 - Pins are 4 mm with a flat side, printed lying down so they don't snap along a layer.
 - Parts have 0.3 mm shaved off each side, so neighbors don't rub.
@@ -25,5 +35,5 @@
 - The page sends the Pico its program at every connection. The two can't be different versions, and the files on the Pico stay as they were.
 - The LEDs run at 10 mA. Waveshare doesn't publish a limit, so the program refuses more than 20.
 - Filaments are matched by how they look, with hue counting most, so a pale green prints green.
-- Two colors share a roll only when no other roll comes about as close.
+- Shapes of the same color share a roll. Two different colors share one only when no other roll comes about as close, and the page says so.
 - Photo colors are corrected for the lamp before guessing a roll. The page says which readings came from the photo and which from the sensor.
