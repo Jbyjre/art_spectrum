@@ -4,8 +4,11 @@
 import { stl, threeMF, triangles, zip } from './files3d.js';
 import { layPlates } from './plates.js';
 
-// Names that every computer accepts for a file.
-const clean = (s) => s.replace(/[\\/:*?"<>|\p{Cc}]/gu, '').trim().replace(/^\.+|[. ]+$/g, '');
+// A name every computer accepts for a file or folder.
+export function fileName(words, other = 'sculpture') {
+  const name = [...words.replace(/[\\/:*?"<>|\p{Cc}]/gu, '')].slice(0, 60).join('').trim().replace(/^\.+|[. ]+$/g, '');
+  return !name ? other : /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(name) ? `${name}_` : name;
+}
 
 // Parts with their filament. `rolls` has one for each color, `baseRoll` is for the rest.
 export function partsToPrint(made, rolls, baseRoll, { printed = true, spares = 2 } = {}) {
@@ -31,11 +34,11 @@ export function sortPlates(items, printer) {
 }
 
 export async function printSet({ title, plates, extras = [] }) {
-  const folder = clean(title) || 'sculpture', files = [], meshes = new Map();
+  const folder = fileName(title), files = [], meshes = new Map();
   const meshOf = (solid) => meshes.get(solid) || meshes.set(solid, triangles(solid)).get(solid);
   for (const plate of plates) {
     files.push([`${folder}/${plate.file}`, await threeMF(plate.file.replace('.3mf', ''), plate.items.map((i) => ({ ...i, mesh: meshOf(i.solid) })))]);
-    for (const [name, solid] of new Map(plate.items.map((i) => [i.name, i.solid]))) files.push([`${folder}/separate parts/${clean(plate.rollName)}/${name}.stl`, stl(meshOf(solid))]);
+    for (const [name, solid] of new Map(plate.items.map((i) => [i.name, i.solid]))) files.push([`${folder}/separate parts/${fileName(plate.rollName, 'roll')}/${name}.stl`, stl(meshOf(solid))]);
   }
   for (const [name, content] of extras) files.push([`${folder}/${name}`, content]);
   return zip(files);
@@ -44,6 +47,6 @@ export async function printSet({ title, plates, extras = [] }) {
 export function namePlates(plates, fullName) {
   return plates.map((p, i) => {
     const rollName = fullName(p.roll);
-    return { ...p, rollName, file: `Plate ${i + 1} - ${clean(rollName)}.3mf` };
+    return { ...p, rollName, file: `Plate ${i + 1} - ${fileName(rollName, 'roll')}.3mf` };
   });
 }

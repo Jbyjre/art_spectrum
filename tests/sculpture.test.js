@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openEdges, triangles } from '../site/js/files3d.js';
 import { layPlates, PRINTERS } from '../site/js/plates.js';
-import { partsToPrint, sortPlates } from '../site/js/print-set.js';
+import { fileName, partsToPrint, sortPlates } from '../site/js/print-set.js';
 import { quick, sculpt, START } from '../site/js/sculpture.js';
 import { BLACK, SPOOLS } from '../site/js/spools.js';
 import { drooping, library, middleOf, painting, paintingMap, PAINTS, placed, readingsFor, thinLines } from './helpers.js';
@@ -115,3 +115,10 @@ test('a part that is too big for the bed is reported', () => {
 });
 
 test('the painting helper has the size it says', () => assert.equal(painting().data.length, 4 * 240 * 180));
+
+test('names of any kind become names every computer accepts', () => {
+  const names = { 'Sun: 50% <red>': 'Sun 50% red', '../../etc': 'etc', '...': 'sculpture', '': 'sculpture', '🎨 sun. ': '🎨 sun', CON: 'CON_', 'a\nb\u0000': 'ab' };
+  for (const [from, to] of Object.entries(names)) assert.equal(fileName(from), to);
+  assert.equal([...fileName('🌞'.repeat(200))].length, 60);
+  assert.equal(fileName('..', 'roll'), 'roll');
+});

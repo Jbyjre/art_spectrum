@@ -10,7 +10,7 @@ import { shaded, shadedSkin } from './mesh.js';
 import { toDXF, toSVG } from './outlines.js';
 import { partsList } from './parts-list.js';
 import { PRINTERS } from './plates.js';
-import { namePlates, partsToPrint, printSet, sortPlates } from './print-set.js';
+import { fileName, namePlates, partsToPrint, printSet, sortPlates } from './print-set.js';
 import { fine, quick, sculpt } from './sculpture.js';
 import { fullName } from './spools.js';
 
@@ -87,7 +87,7 @@ export async function files(K, plan) {
   if (project) extras.push(['project.json', project]);
   const flat = made.parts.map((p) => ({ ...p, outline: p.color >= 0 && p.side !== 'back' ? p.solid.slice(1).simplify(0.05).toPolygons() : null }));
   if (project) extras.push(['outlines.svg', toSVG(flat, (p) => rolls[p.color].hex)], ['outlines.dxf', toDXF(flat)]);
-  return { name: `${title || 'sculpture'}.zip`, bytes: await printSet({ title, plates: named, extras }) };
+  return { name: `${fileName(title)}.zip`, bytes: await printSet({ title, plates: named, extras }) };
 }
 
 if (typeof WorkerGlobalScope !== 'undefined') {
