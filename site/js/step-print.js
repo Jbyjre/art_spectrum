@@ -8,6 +8,8 @@ import { fullName } from './spools.js';
 import { drawRolls, setUpRolls } from './step-rolls.js';
 import { toFile } from './store.js';
 
+let making = false;     // one download at a time
+
 export function setUpPrint(app) {
   setUpRolls(app);
   $('printer').append(...Object.entries(PRINTERS).map(([id, p]) => make('option', { value: id, textContent: `${p.name}, ${p.bed.join(' × ')} mm` })));
@@ -17,8 +19,10 @@ export function setUpPrint(app) {
   $('pins').onchange = (e) => { app.work.set.pin = { ...app.work.set.pin, diameter: +e.target.value }; app.changed(); };
 
   const download = async (button, job) => {
+    if (making) return;
     const words = button.textContent;
-    button.disabled = true;
+    making = true;
+    $('download').disabled = $('download-practice').disabled = true;
     button.textContent = 'Making the files';
     $('print-note').textContent = '';
     try {
@@ -28,14 +32,15 @@ export function setUpPrint(app) {
     } catch (problem) {
       app.explain($('print-note'), problem);
     }
-    button.disabled = false;
+    making = $('download-practice').disabled = false;
     button.textContent = words;
+    app.draw();
   };
   const plan = () => {
     const { work, derived } = app;
     return { ...app.plan(), printer: work.printer, rolls: derived.colors.map((c) => c.roll), baseRoll: derived.baseRoll, names: derived.colors.map((c) => c.name), guessed: derived.colors.filter((c) => c.guessed).map((c) => c.name) };
   };
-  $('download').onclick = () => download($('download'), () => app.ask('files', { ...plan(), title: app.work.title || 'sculpture', picture: app.portrait(), project: toFile(app.work, app.rolls) }));
+  $('download').onclick = () => download($('download'), async () => app.ask('files', { ...plan(), title: app.work.title || 'sculpture', picture: app.portrait(), project: toFile(app.work, app.rolls, await app.readings.of(app.work.piece)) }));
   $('download-practice').onclick = () => download($('download-practice'), () => {
     // One round blob of the first color, on a small base of its own.
     const n = 60, labels = Uint8Array.from({ length: n * n }, (_, k) => (Math.hypot((k % n) - 29.5, Math.floor(k / n) - 29.5) < 26 ? 0 : 255));
@@ -52,7 +57,7 @@ export function drawPrintStep(app) {
   $('one-color').checked = work.oneColor;
   $('base-words').textContent = work.oneColor ? 'Filament' : 'Filament for the plate, base and pins';
   $('base-roll').replaceChildren(...derived.every.map((r) => make('option', { value: r.id, textContent: fullName(r), selected: r === derived.baseRoll })));
-  $('download').disabled = !made;
+  $('download').disabled = making || !made;
   if (!made) { $('plates').replaceChildren(); $('total').textContent = 'Shaping the sculpture'; return; }
 
   const rollOf = (p) => (p.color < 0 ? derived.baseRoll : derived.colors[p.color]?.roll), printed = work.set.pin.diameter > 2;
@@ -70,7 +75,7 @@ export function drawPrintStep(app) {
   $('total').textContent = `${plates.length === 1 ? 'One plate' : `${plates.length} plates, one filament each`}, no supports. About ${clock(minutes)} in all and ${Math.round(grams / 5) * 5} g.`;
   $('too-big').hidden = !tooBig.length;
   $('too-big').textContent = `${tooBig.map((t) => t.name).join(', ')} won't fit on this printer. Make the sculpture smaller in step 4.`;
-  $('download').disabled = !!tooBig.length;
+  $('download').disabled = making || !!tooBig.length;
   $('number-map').innerHTML = numberMap(made.parts, (p) => rollOf(p)?.hex || '#888888');
   $('assembly').replaceChildren(...steps({ shape: work.set.shape, backs: work.set.backs, pinCount: made.pins.count, pinLong: made.pins.long, printed }).map((s) => make('li', { textContent: s })));
   $('own-base').hidden = !made.slot;
