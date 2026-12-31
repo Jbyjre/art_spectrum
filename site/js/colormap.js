@@ -1,10 +1,11 @@
-// Which tapped color does each pixel belong to?
+// Which tapped color does each pixel belong to? Only projects from before the shape
+// map, and the example, still have taps.
 
-import { toHex, toLab, toLinearByte } from './color.js';
+import { toLab } from './color.js';
 import { blur } from './grid.js';
+import { NONE } from './shapemap.js';
 
 export const MAP_WIDTH = 320;
-export const NONE = 255;
 export const ROUGH = 3;         // how much roughness counts next to color
 const TOO_FAR = 48;             // a pixel this unlike every tap is left out
 
@@ -47,34 +48,4 @@ export function colorMap(picture, taps, smooth = 2) {
     }
   });
   return { width: w, height: h, labels };
-}
-
-// The color of the lamp, as gains that would make it white. Something close to
-// white is usually among the brightest parts of a photo.
-export function lampGains({ data }) {
-  const sum = [0, 0, 0];
-  for (let k = 0; k < data.length; k += 4) for (let c = 0; c < 3; c++) sum[c] += toLinearByte(data[k + c]) ** 6;
-  const lamp = sum.map((v) => (v / (data.length / 4)) ** (1 / 6)), bright = 0.3 * lamp[0] + 0.6 * lamp[1] + 0.1 * lamp[2];
-  return lamp.map((v) => Math.min(1.7, Math.max(0.65, bright / (v || bright || 1))));
-}
-
-// The paint in each area, as it would look in good light. Shadows, glare and
-// bare paper between brush strokes all dull a color, so the stronger half counts.
-export function paintColors(picture, map, count) {
-  const { data } = picture, gains = lampGains(picture), areas = Array.from({ length: count }, () => []);
-  map.labels.forEach((v, k) => { if (v !== NONE) areas[v].push(k); });
-  const topPart = (list, score, from, to) => {
-    const scored = list.map((k) => [score(k), k]).sort((a, b) => a[0] - b[0]);
-    return scored.slice(Math.floor(from * list.length), Math.max(1, Math.ceil(to * list.length))).map(([, k]) => k);
-  };
-  const light = (k) => 2 * data[4 * k] + 5 * data[4 * k + 1] + data[4 * k + 2];
-  const strength = (k) => {
-    const [r, g, b] = gains.map((gain, c) => Math.sqrt(gain) * data[4 * k + c]);
-    return Math.max(r, g, b) - Math.min(r, g, b);
-  };
-  return areas.map((area) => {
-    if (!area.length) return null;
-    const good = topPart(topPart(area, strength, 0.5, 1), light, 0.4, 0.95);
-    return toHex(gains.map((gain, c) => (gain * good.reduce((sum, k) => sum + toLinearByte(data[4 * k + c]), 0)) / good.length));
-  });
 }

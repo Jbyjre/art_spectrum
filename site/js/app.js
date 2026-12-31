@@ -2,13 +2,14 @@
 // worker that shapes the sculpture.
 
 import { Problem } from './bands.js';
-import { Derived } from './derive.js';
+import { Derived, fromTaps } from './derive.js';
 import { $, give, say } from './page.js';
-import { pictureFrom } from './photo.js';
+import { cut, mapHeight, pictureFrom } from './photo.js';
 import { Readings } from './readings.js';
 import { PhotoStage } from './stage-photo.js';
-import { drawBlobsStep, setUpBlobs, tapped } from './step-blobs.js';
-import { drawPhotoStep, exampleWork, setUpPhoto } from './step-photo.js';
+import { moved, pack, unpack } from './shapemap.js';
+import { blobStage, drawBlobsStep, edited, forget, setUpBlobs } from './step-blobs.js';
+import { circled, drawPhotoStep, exampleWork, photoStage, setUpPhoto } from './step-photo.js';
 import { drawPrintStep, setUpPrint } from './step-print.js';
 import { drawRubStep, painted, pickedOnPhoto, restSensor, rubStage, setUpRub } from './step-rub.js';
 import { drawShapeStep, setUpShape } from './step-shape.js';
@@ -39,7 +40,7 @@ const app = {
   },
   plan() {
     const { work, derived } = app;
-    return { map: derived.map, readings: derived.colors.map((c) => c.shares), outlines: derived.colors.map((c) => c.outline), marks: derived.marks, set: work.set, must: work.colors.flatMap((c, i) => (c.mine ? [i] : [])) };
+    return { map: derived.map, readings: derived.colors.map((c) => c.shares), marks: derived.marks, set: work.set, must: work.colors.flatMap((c, i) => (c.mine ? [i] : [])) };
   },
 
   // `coming` is a project or the promise of one. Only the newest counts, so a big
@@ -49,8 +50,9 @@ const app = {
     try {
       const work = await coming, same = work.photo === app.work.photo, picture = !work.photo ? null : same && image ? image : await pictureFrom(work.photo);
       if (turn !== turns) return false;
-      if (!same) app.made = null;
+      if (!same) { app.made = null; forget(); }
       image = picture;
+      if (work.photo && !work.map && work.colors.length) Object.assign(work, fromTaps(work, cut(image, work.crop)));
       app.work = work;
     } catch (problem) {
       if (turn !== turns) return false;
@@ -79,29 +81,37 @@ const app = {
     $('panel').scrollTop = 0;
     if (window.matchMedia('(max-width: 56rem)').matches) $('work').scrollIntoView();
   },
-  allowed: (step) => step === 'photo' || (!!app.work.photo && (step === 'blobs' || app.work.colors.length > 0)),
+  allowed: (step) => step === 'photo' || (!!app.work.photo && (step === 'blobs' || (app.work.colors.length > 0 && !!app.derived?.map))),
 
-  // Finds the blobs in a new photo, and again after a new crop, but never over
-  // taps someone made. `again` is for the button.
+  // Finds the shapes in a new photo, and again after a new crop, but never over
+  // changes someone made. `again` is for the buttons.
   async findBlobs(again = false) {
-    const key = JSON.stringify(app.work.crop), { photo } = app.work, search = key + photo;
+    const { photo } = app.work, key = seeking(app.work), search = key + photo?.length;
     if (!photo || (!again && (app.work.found === 'by hand' || app.work.found === key || app.finding === search))) return;
     app.finding = search;
     app.draw();
     try {
-      const { width, height, data } = app.derived.picture, found = await app.ask('find', { picture: { width, height, data } }), { left, top, right, bottom } = app.work.crop;
-      if (photo !== app.work.photo || key !== JSON.stringify(app.work.crop)) return;
-      const whole = ({ x, y }) => ({ x: left + x * (right - left), y: top + y * (bottom - top) });
-      Object.assign(app.work, { colors: found.colors.map((places) => freshColor(...places.map(whole))), outs: found.outs.map(whole), smooth: found.smooth, found: key });
+      const { width, height, data } = app.derived.picture, { how, ring, set, crop: { left, top, right, bottom } } = app.work;
+      const found = await app.ask('find', { picture: { width, height, data }, how, ring: ring && ring.map(({ x, y }) => ({ x: (x - left) / (right - left), y: (y - top) / (bottom - top) })), most: set.blobs });
+      if (photo !== app.work.photo || key !== seeking(app.work)) return;
+      Object.assign(app.work, { map: pack(found), colors: found.shapes.map(() => freshColor()), lost: found.lost, found: key, kind: found.how, sure: found.sure });
       app.finding = false;
       app.changed('found', !again);
-      say($('blobs-note'), found.note);
+      const words = found.blind ? "The part that spots the art didn't load, so the page used everything in the photo. Circle your piece, or check the internet and press Find them again." : found.trouble;
+      for (const id of ['blobs-note', 'photo-note']) say($(id), words, !!words);
     } catch (problem) {
       app.explain($('blobs-note'), problem);
     } finally {
       if (app.finding === search) app.finding = false;
     }
     app.draw();
+  },
+  // After a new crop. Shapes someone changed by hand move along with it.
+  recropped(old) {
+    const { work } = app, map = work.found === 'by hand' && unpack(work.map);
+    if (map) { work.map = pack(moved(map, old, work.crop, mapHeight(image, work.crop))); work.lost = []; }
+    app.changed();
+    if (!map) app.findBlobs();
   },
 
   draw() {
@@ -136,7 +146,7 @@ const app = {
       drawFlat($('flat'), picture, app.fitting, derived.colors);
     }
     if (solid) app.view.draw();
-    if (photo) stage.show(image, work, derived, { photo: 'crop', blobs: 'tap', rub: 'rub' }[step], step === 'rub' ? rubStage(app) : { areas: shaping === wanted && !app.finding ? app.fitting?.areas : null });
+    if (photo) stage.show(image, work, derived, { photo: 'crop', blobs: 'tap', rub: 'rub' }[step], step === 'rub' ? rubStage(app) : step === 'photo' ? { ...photoStage(), finding: app.finding } : { ...blobStage(), areas: shaping === wanted && !app.finding ? app.fitting?.areas : null });
   },
 
   // Shape it again when something that matters has changed, a moment after the
@@ -186,7 +196,7 @@ const app = {
     app.made = made;
     app.view.show(app.colored(made));
     const left = app.derived.colors.filter((_, i) => !made.parts.some((part) => part.color === i)).map((c) => c.name);
-    say($('shape-note'), left.length && app.step !== 'rub' ? `No blob for ${left.join(', ')}: too small, or not touching the rest. To have it anyway, pick its color in step 2 and tap it on the photo.` : '');
+    say($('shape-note'), left.length && app.step !== 'rub' ? `Too small to print at this width: ${left.join(', ')}. Make the sculpture wider in step 4, or draw it bigger in step 2.` : '');
     STEPS[app.step](app);
     app.drawStage();
   },
@@ -237,7 +247,9 @@ const app = {
 };
 
 // What a shape has to have in common with the work for its blobs to mean the same colors.
-const ground = ({ photo, crop, colors }) => JSON.stringify([photo?.length, crop, colors.map((c) => c.taps)]);
+const ground = ({ photo, crop, map }) => JSON.stringify([photo?.length, crop, map?.runs]);
+// What the search for shapes depends on.
+const seeking = ({ crop, how, ring, set }) => JSON.stringify([crop, how, ring, set.blobs]);
 
 // The blobs as flat colored shapes, between the photo and the sculpture.
 function drawFlat(canvas, { width, height }, made, colors) {
@@ -253,7 +265,7 @@ function drawFlat(canvas, { width, height }, made, colors) {
 }
 
 const stage = new PhotoStage($('photo-view'), {
-  tap: (at, known) => tapped(app, at, known), cropped: () => { app.changed(); app.findBlobs(); }, pick: (u, v) => pickedOnPhoto(app, u, v), paint: (points, done) => painted(app, points, done),
+  edit: (line) => edited(app, line), circled: (line) => circled(app, line), cropped: (old) => app.recropped(old), pick: (u, v) => pickedOnPhoto(app, u, v), paint: (points, done) => painted(app, points, done),
 });
 
 const hear = ({ data: { id, answer, problem, known } }) => {
@@ -318,7 +330,7 @@ window.addEventListener('pagehide', () => history.saveNow());
 // Until someone picks a photo, the stage shows what the example turns into.
 async function showExample() {
   const work = await exampleWork(), made = new Derived().from(work, { mine: [], off: [] }, await pictureFrom(work.photo));
-  const plan = { map: made.map, readings: made.colors.map((c) => c.shares), outlines: made.colors.map((c) => c.outline), marks: [], must: [], set: work.set };
+  const plan = { map: made.map, readings: made.colors.map((c) => c.shares), marks: [], must: [], set: work.set };
   for (const who of [worker, sharpener].filter(Boolean)) {
     const { parts } = await app.ask('look', { ...plan, sharp: who === sharpener }, who);
     if (app.work.photo) return;

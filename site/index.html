@@ -29,7 +29,7 @@
 <section id="work" class="work" aria-label="Make a sculpture">
   <div class="tabs" role="tablist" aria-label="Steps">
     <button role="tab" data-step="photo" id="tab-photo" aria-controls="step-photo"><b>1</b> Photo</button>
-    <button role="tab" data-step="blobs" id="tab-blobs" aria-controls="step-blobs"><b>2</b> Blobs</button>
+    <button role="tab" data-step="blobs" id="tab-blobs" aria-controls="step-blobs"><b>2</b> Shapes</button>
     <button role="tab" data-step="rub" id="tab-rub" aria-controls="step-rub"><b>3</b> Rub</button>
     <button role="tab" data-step="shape" id="tab-shape" aria-controls="step-shape"><b>4</b> Shape</button>
     <button role="tab" data-step="print" id="tab-print" aria-controls="step-print"><b>5</b> Print</button>
@@ -38,7 +38,7 @@
   <div class="panel" id="panel">
     <div role="tabpanel" id="step-photo" aria-labelledby="tab-photo" class="step">
       <h1>Turn your art into a sculpture</h1>
-      <p>Take a photo of a painting, a drawing or a clay piece. Its shapes become puffy blobs. Then slide a light sensor over the real thing, and lace sinks into the blobs wherever the surface dips.</p>
+      <p>Take a photo of any art: a painting, a drawing, clay, cloth. Its shapes become puffy blobs with layers of lace inside. Then slide a light sensor over the real thing: blobs stay plain where it is smooth and open up where it is rough.</p>
       <div class="row">
         <label class="button" for="photo" id="photo-label">Choose a photo</label><input class="hidden-file" type="file" id="photo" accept="image/*">
         <button class="button quiet" type="button" id="try-example">Try the example</button>
@@ -46,33 +46,48 @@
       <p class="small">The photo stays on this device.</p>
       <p class="note" id="photo-note" role="status"></p>
       <div id="photo-tools" class="group" hidden>
-        <h2>Crop it to the art</h2>
-        <p>Drag the corners of the frame on the photo. The page finds the blobs by itself.</p>
+        <h2>What goes into the sculpture?</h2>
+        <div class="chips" role="group" aria-label="What goes into the sculpture">
+          <button type="button" class="chip" id="take-piece">Just the piece</button>
+          <button type="button" class="chip" id="take-whole">The whole photo</button>
+          <button type="button" class="chip" id="take-ring">Circle it</button>
+        </div>
+        <p id="take-now" class="now" role="status"></p>
+        <p class="small">You can also drag the corners of the frame on the photo.</p>
         <details><summary>Crop with sliders</summary>
           <label class="slider">Left <input type="range" id="crop-left" min="0" max="100"></label>
           <label class="slider">Right <input type="range" id="crop-right" min="0" max="100"></label>
           <label class="slider">Top <input type="range" id="crop-top" min="0" max="100"></label>
           <label class="slider">Bottom <input type="range" id="crop-bottom" min="0" max="100"></label>
-          <button class="link" type="button" id="whole">Use the whole photo</button>
+          <button class="link" type="button" id="whole">Take the crop off</button>
         </details>
         <label class="field">Name of the piece <input type="text" id="title" maxlength="40" autocomplete="off"></label>
-        <button class="button" type="button" id="to-blobs">Next: blobs</button>
+        <button class="button" type="button" id="to-blobs">Next: shapes</button>
       </div>
     </div>
 
     <div role="tabpanel" id="step-blobs" aria-labelledby="tab-blobs" class="step" hidden>
-      <h2>Check the blobs</h2>
+      <h2>Check the shapes</h2>
       <p id="blob-count" class="now" role="status"></p>
       <p class="note" id="blobs-note" role="status"></p>
+      <div class="chips" id="edit-tools" role="group" aria-label="What a tap on the photo does"></div>
       <p id="holding"></p>
-      <div class="chips" id="chips"></div>
+      <label class="slider" id="brush-row" hidden>Brush size <input type="range" id="brush" min="0.006" max="0.07" step="0.002"></label>
+      <div class="chips" id="chips" role="group" aria-label="Shapes"></div>
+      <div id="one-shape" class="group" hidden>
+        <label class="field">Name of this shape <input type="text" id="shape-name" maxlength="30" autocomplete="off"></label>
+        <button class="link" type="button" id="leave-out">Leave this shape out</button>
+      </div>
+      <div id="lost" class="group" hidden>
+        <h3>Left out or joined</h3>
+        <p class="small">These colors went into the shape next to them. Tap one to bring it back.</p>
+        <div class="chips" id="lost-chips"></div>
+      </div>
+      <label class="slider">Most shapes <output id="out-most"></output><input type="range" id="most" min="3" max="20" step="1"></label>
       <div class="row">
         <button class="button quiet" type="button" id="find-again">Find them again</button>
         <button class="link" type="button" id="clear-colors">Clear all</button>
       </div>
-      <label class="slider">Most blobs <output id="out-most"></output><input type="range" id="most" min="3" max="14" step="1"></label>
-      <label class="slider">Ignore small marks <input type="range" id="smooth" min="0" max="8" step="0.5"></label>
-      <p class="small">Turn this up for dots, brush strokes or rough clay.</p>
       <button class="button" type="button" id="to-rub">Next: rub the surface</button>
     </div>
 
@@ -241,7 +256,7 @@
 </main>
 
 <footer class="foot">
-  <p>A high school art project. The code is free to use under the MIT license.</p>
+  <p>The code is free to use under the MIT license. The art finder is <a href="vendor/art-LICENSE.txt">U2-Net-p</a>, run by <a href="vendor/ort-LICENSE.txt">ONNX Runtime Web</a>, and the 3D shapes come from <a href="vendor/manifold-LICENSE.txt">Manifold</a>.</p>
 </footer>
 <script type="module" src="js/app.js"></script>
 </body>

@@ -1,165 +1,123 @@
-// Finds 5 to 8 blobs in any picture. It groups the colors, tries many ways of
-// using the groups, shapes a rough version of each and keeps the closest one.
+// Finds the shapes in a picture of art: which part is the art at all, and which
+// color areas in it are worth a blob of their own.
 
-import { layOut } from './areas.js';
-import { toLab } from './color.js';
-import { colorMap, NONE, ROUGH, roughness } from './colormap.js';
-import { blur, distanceTo, islands, opened } from './grid.js';
+import { toHex, toLinearByte } from './color.js';
+import { islands } from './grid.js';
+import { NONE, pack } from './shapemap.js';
+import { calm, labOf, patches, shapesFrom, unlike } from './regions.js';
 
-const FEWEST = 5, MOST = 8;
-const WIDE = 170;               // mm, a full-size sculpture
-const away = (a, b) => { let sum = 0; for (let i = 0; i < a.length; i++) sum += (a[i] - b[i]) ** 2; return Math.sqrt(sum); };
+const OUT = NONE;
+export const MOST = 12;         // shapes, unless someone asks for more or fewer
+const SURE = 0.42, MAYBE = 0.1;   // how much the network has to see art in a patch, by itself or next to a sure one
 
-// A smaller copy. The blobs are far bigger than its pixels.
-function smaller({ width, height, data }, wide = 160) {
-  const by = Math.max(1, Math.max(width / wide, height / (1.6 * wide))), w = Math.round(width / by), h = Math.max(6, Math.round(height / by)), out = new Uint8ClampedArray(4 * w * h);
-  for (let j = 0; j < h; j++) {
-    for (let i = 0; i < w; i++) {
-      const sum = [0, 0, 0];
-      let n = 0;
-      for (let y = Math.floor((j * height) / h); y < Math.max(Math.floor((j * height) / h) + 1, Math.floor(((j + 1) * height) / h)); y++) {
-        for (let x = Math.floor((i * width) / w); x < Math.max(Math.floor((i * width) / w) + 1, Math.floor(((i + 1) * width) / w)); x++) { const k = 4 * (y * width + x); sum[0] += data[k]; sum[1] += data[k + 1]; sum[2] += data[k + 2]; n++; }
-      }
-      out.set([...sum.map((v) => v / n), 255], 4 * (j * w + i));
-    }
-  }
-  return { width: w, height: h, data: out };
+// `seen` is how much each spot of the picture looks like the thing the photo is of,
+// from 0 to 1 on a 320 by 320 grid, or null when that isn't known.
+const lookup = ({ width: w, height: h }, seen, size = 320) => Float32Array.from({ length: w * h }, (_, k) => {
+  const x = k % w, y = (k - x) / w;
+  return seen[Math.min(size - 1, Math.floor(((y + 0.5) / h) * size)) * size + Math.min(size - 1, Math.floor(((x + 0.5) / w) * size))];
+});
+
+const averages = (labels, count, values) => {
+  const sum = new Float64Array(count), n = new Float64Array(count);
+  labels.forEach((v, k) => { sum[v] += values[k]; n[v]++; });
+  return sum.map((v, i) => v / (n[i] || 1));
+};
+
+export function prepare(picture) {
+  const { width: w, height: h } = picture, raw = labOf(picture), lab = calm(raw, w, h), { labels, count } = patches(lab, w, h);
+  return { w, h, raw, lab, labels, count };
 }
 
-// Groups of like places: many at first, then the two closest join, again and again.
-function groupings(looks, w, h) {
-  const at = (k) => looks.map((v) => v[k]), some = [];
-  for (let k = 0; k < w * h; k += 3) some.push(at(k));
-  let centers = [some[some.length >> 1]];
-  while (centers.length < 14) centers.push(some.reduce((best, p) => { const d = Math.min(...centers.map((c) => away(p, c))); return d > best.d ? { d, p } : best; }, { d: -1 }).p);
-  const nearest = (p) => { let best = 0, d = Infinity; centers.forEach((c, i) => { const e = away(p, c); if (e < d) { d = e; best = i; } }); return best; };
-  let sums;
-  for (let turn = 0; turn < 8; turn++) {
-    sums = centers.map((c) => ({ all: c.map(() => 0), n: 0 }));
-    for (const p of some) { const s = sums[nearest(p)]; p.forEach((v, c) => { s.all[c] += v; }); s.n++; }
-    centers = centers.map((c, i) => (sums[i].n ? sums[i].all.map((v) => v / sums[i].n) : c));
+// The patches that belong to the piece, by what the network saw. Specks go, small gaps close.
+export function pieceOf({ w, h, labels, count }, look) {
+  const much = averages(labels, count, look), mask = Uint8Array.from(labels, (v) => (much[v] > SURE ? 1 : 0)), maybe = new Set();
+  // The far end of a piece is often seen less clearly. It counts when it touches the rest.
+  for (const p of islands(Uint8Array.from(labels, (v) => (much[v] > MAYBE ? 1 : 0)), w, h)) if (p.mask.some((v, k) => v && mask[k])) p.mask.forEach((v, k) => { if (v) maybe.add(k); });
+  for (const k of maybe) mask[k] = 1;
+  const parts = islands(mask, w, h), least = parts.length ? Math.max(0.0015 * w * h, 0.02 * parts[0].size) : 0;
+  for (const p of parts) if (p.size < least) p.mask.forEach((v, k) => { if (v) mask[k] = 0; });
+  for (const gap of islands(mask.map((v) => 1 - v), w, h)) {
+    if (gap.size > 0.004 * w * h) continue;
+    gap.mask.forEach((v, k) => { if (v) mask[k] = 1; });
   }
-  const first = Uint8Array.from({ length: w * h }, (_, k) => nearest(at(k)));
-  let groups = centers.map((c, i) => ({ c, n: sums[i].n, of: [i] })).filter((g) => g.n);
-  const all = [];
-  while (groups.length > 2) {
-    if (groups.length <= 7) all.push({ groups, labels: first.map((v) => groups.findIndex((g) => g.of.includes(v))) });
-    let best = null;
-    groups.forEach((a, i) => groups.slice(0, i).forEach((b) => { const cost = ((a.n * b.n) / (a.n + b.n)) * away(a.c, b.c) ** 2; if (!best || cost < best.cost) best = { cost, a, b }; }));
-    const { a, b } = best, n = a.n + b.n;
-    groups = [...groups.filter((g) => g !== a && g !== b), { c: a.c.map((v, c) => (v * a.n + b.c[c] * b.n) / n), n, of: [...a.of, ...b.of] }];
-  }
-  return all;
+  return mask;
 }
 
-// The roomiest spot in each of a group's biggest islands.
-function middles(mask, w, h, count = 3) {
-  const found = islands(mask, w, h);
-  return found.slice(0, count).filter((f) => f.size > 0.2 * found[0].size && f.size > 0.004 * w * h).map((f) => {
-    const deep = distanceTo(f.mask.map((v, k) => (v && k % w && k % w < w - 1 && k >= w && k < w * (h - 1) ? 0 : 1)), w, h);
-    let best = f.mask.indexOf(1);
-    f.mask.forEach((v, k) => { if (v && deep[k] > deep[best]) best = k; });
-    return { x: (best % w) / (w - 1), y: Math.floor(best / w) / (h - 1) };
+// Bare paper, a wall or a table behind a drawing: plain, pale or gray, and all around.
+function backdrop({ w, h, lab }, map, shapes, look) {
+  const rim = new Float64Array(shapes.length), sides = shapes.map(() => [0, 0, 0, 0]);
+  let long = 0;
+  const count = (k, s, n) => { long++; if (map[k] !== OUT) { rim[map[k]]++; sides[map[k]][s] += 1 / n; } };
+  for (let i = 0; i < w; i++) { count(i, 0, w); count((h - 1) * w + i, 1, w); }
+  for (let j = 0; j < h; j++) { count(j * w, 2, h); count(j * w + w - 1, 3, h); }
+  return shapes.flatMap((s, i) => {
+    const [l, a, b] = s.color, strong = Math.hypot(a, b), around = rim[i] / long, touching = sides[i].filter((v) => v > 0.2).length;
+    return s.share > 0.15 && strong < 17 && l > 45 && touching >= 3 && around > 0.45 && (!look || s.look < 0.45) ? [i] : [];
   });
 }
 
-// How far the rough blobs are from the picture, from 0 up. Lower is better.
-function rate(picture, looks, { width: w0, height: h0 }, colors, outs, smooth, sharp = false) {
-  const { width: w, height: h } = picture, taps = [...colors.flatMap((places, color) => places.map((p) => ({ ...p, color }))), ...outs.map((p) => ({ ...p, color: null }))];
-  const map = colorMap(picture, taps, smooth), wide = Math.min(WIDE, (1.03 * WIDE * w) / h), tall = (wide * h) / w;
-  const frame = layOut(map, colors.map(() => null), { width: wide, tall, round: 0.021, spacing: WIDE / (sharp ? 230 : 95), most: MOST });
-  if (!frame) return { cost: 9, blobs: 0 };
-  const { nx, ny, spacing: s, x0, y0, areas } = frame, seen = areas.map(() => ({ all: looks.map(() => 0), n: 0 })), cells = [];
-  for (let k = 0; k < nx * ny; k++) {
-    const u = (x0 + (k % nx) * s) / wide, v = 1 - (y0 + Math.floor(k / nx) * s) / tall;
-    if (u < 0 || v < 0 || u > 1 || v > 1) continue;
-    const area = areas.findIndex((a) => a.mask[k]), at = Math.min(h - 1, Math.floor(v * h)) * w + Math.min(w - 1, Math.floor(u * w)), from = Math.min(h0 - 1, Math.floor(v * h0)) * w0 + Math.min(w0 - 1, Math.floor(u * w0)), color = looks.map((v) => v[from]);
-    cells.push({ area, color, out: map.labels[at] === NONE });
-    if (area >= 0) { color.forEach((c, i) => { seen[area].all[i] += c; }); seen[area].n++; }
-  }
-  // Shapes that float apart from the rest get left out, so a try that loses one costs more.
-  const covered = (k) => { const i = Math.round((((k % w0) / w0) * wide - x0) / s), j = Math.round(((1 - Math.floor(k / w0) / h0) * tall - y0) / s); return areas.some((a) => a.mask[j * nx + i]); };
-  const labels = Uint8Array.from({ length: w0 * h0 }, (_, k) => map.labels[Math.floor((Math.floor(k / w0) * h) / h0) * w + Math.floor(((k % w0) * w) / w0)]);
-  let lost = 0;
-  const gone = new Set();
-  colors.forEach((_, c) => islands(opened(labels.map((v) => (v === c ? 1 : 0)), w0, h0, 0.02 * w0), w0, h0).forEach(({ size, mask }) => {
-    if (size < 0.007 * w0 * h0) return;
-    let kept = 0;
-    mask.forEach((v, k) => { if (v && covered(k)) kept++; });
-    if (kept < 0.3 * size) { lost += 0.1 + (2 * size) / (w0 * h0); gone.add(c); }
-  }));
-  const mean = seen.map(({ all, n }) => all.map((v) => v / (n || 1)));
-  // Whatever is left out should look like the places marked as not the art.
-  const behind = outs.map(({ x, y }) => { const k = Math.round(y * (h0 - 1)) * w0 + Math.round(x * (w0 - 1)); return looks.map((v) => v[k]); });
-  let wrong = 0;
-  for (const { area, color, out } of cells) wrong += area < 0 ? (out ? Math.min(0.5, Math.max(0, Math.min(...behind.map((b) => away(color, b))) - 5) / 22) : 0.5) : Math.min(1, away(color, mean[area]) / 40) + (out ? 0.12 : 0);
-  return { cost: wrong / cells.length + lost + 0.07 * Math.max(0, FEWEST - areas.length) + 0.006 * areas.length, blobs: areas.length, areas, frame, gone };
+// The paint of a shape as it would look in good light. Shade and glare both dull
+// a color, so the clearer half of it counts.
+export function paintOf({ data }, spots) {
+  const strength = (k) => Math.max(data[4 * k], data[4 * k + 1], data[4 * k + 2]) - Math.min(data[4 * k], data[4 * k + 1], data[4 * k + 2]), light = (k) => 2 * data[4 * k] + 5 * data[4 * k + 1] + data[4 * k + 2];
+  const part = (list, score, from, to) => list.map((k) => [score(k), k]).sort((a, b) => a[0] - b[0]).slice(Math.floor(from * list.length), Math.max(1, Math.ceil(to * list.length))).map(([, k]) => k);
+  const good = part(part(spots, strength, 0.35, 0.97), light, 0.3, 0.9);
+  return toHex([0, 1, 2].map((c) => good.reduce((sum, k) => sum + toLinearByte(data[4 * k + c]), 0) / good.length));
 }
 
-export function find(picture) {
-  const small = smaller(picture), { width: w, height: h, data } = small, raw = [0, 1, 2].map(() => new Float32Array(w * h));
-  for (let k = 0; k < w * h; k++) toLab(data[4 * k], data[4 * k + 1], data[4 * k + 2]).forEach((v, c) => { raw[c][k] = c ? v : 0.6 * v; });
-  const lab = raw.map((c) => blur(c, w, h, 1.6)), spread = Math.hypot(...lab.map((c) => { const mean = c.reduce((a, b) => a + b, 0) / c.length; return Math.sqrt(c.reduce((sum, v) => sum + (v - mean) ** 2, 0) / c.length); }));
-  const sides = [(i) => i, (i) => (h - 1) * w + i, (j) => j * w, (j) => j * w + w - 1], long = [w, w, h, h];
+// Colors that went into a bigger neighbor or were taken for the background, the
+// most different first. The page offers each one back.
+function gone({ w, h, labels }, { joins, all, total }, behind, picture) {
+  const up = new Map(), chain = (id) => { let list = up.get(id); if (!list) { list = [id]; while (all[id].gone) { id = all[id].into; list.push(id); } up.set(list[0], list); } return list; };
+  const lost = joins.filter((j) => j.n > 0.0012 * total && j.n > 40 && unlike(j.color, j.next) > 7.5).sort((a, b) => b.cost - a.cost).slice(0, 6).map((j) => ({ inside: (v) => all[v].in && chain(v).includes(j.from) }));
+  return [...behind.map((id) => ({ inside: (v) => all[v].in && chain(v).includes(id), back: true })), ...lost].map(({ inside, back = false }) => {
+    const spots = [], mask = new Uint8Array(w * h).fill(NONE), is = new Map();
+    labels.forEach((v, k) => { if (!is.has(v)) is.set(v, inside(v)); if (is.get(v)) { mask[k] = 0; spots.push(k); } });
+    return { hex: paintOf(picture, spots), back, ...pack({ width: w, height: h, labels: mask }) };
+  }).map(({ hex, back, runs }) => ({ hex, back, runs }));
+}
 
-  const looks = [...lab, roughness(raw[0].map((v) => v / 0.6), w, h).map((v) => ROUGH * v)], tries = [];
-  const attempt = (colors, outs, smooth, extra = 0) => {
-    if (!colors.length) return;
-    const { cost, blobs } = rate(small, looks, small, colors, outs, smooth / 2);
-    tries.push({ cost: cost + extra, blobs, colors, outs, smooth, extra });
+// The shape at a spot someone tapped: the same color as far as it reaches.
+export function shapeAt({ w, h, lab }, { x, y }) {
+  const ci = Math.min(w - 1, Math.floor(x * w)), cj = Math.min(h - 1, Math.floor(y * h)), seed = [0, 0, 0], start = cj * w + ci;
+  let n = 0;
+  for (let j = Math.max(0, cj - 1); j <= Math.min(h - 1, cj + 1); j++) for (let i = Math.max(0, ci - 1); i <= Math.min(w - 1, ci + 1); i++) { lab.forEach((c, at) => { seed[at] += c[j * w + i]; }); n++; }
+  const want = seed.map((v) => v / n), far = Float32Array.from({ length: w * h }, (_, k) => unlike(want, [lab[0][k], lab[1][k], lab[2][k]]));
+  const reach = (limit) => {
+    const mask = new Uint8Array(w * h), stack = [start];
+    let size = 0;
+    mask[start] = 1;
+    while (stack.length) { const k = stack.pop(), i = k % w; size++; for (const [ok, q] of [[i > 0, k - 1], [i < w - 1, k + 1], [k >= w, k - w], [k + w < w * h, k + w]]) if (ok && !mask[q] && far[q] < limit) { mask[q] = 1; stack.push(q); } }
+    return { mask, size };
   };
-  // Once with roughness counting a lot, and once by color alone.
-  for (const { groups, labels } of [...groupings([...lab, looks[3].map((v) => 2.5 * v)], w, h), ...groupings(lab, w, h)]) {
-    const parts = groups.map((_, g) => {
-      const mask = labels.map((v) => (v === g ? 1 : 0)), along = sides.map((at, i) => { let n = 0; for (let q = 0; q < long[i]; q++) n += mask[at(q)]; return n / long[i]; });
-      return { places: middles(mask, w, h), rim: (along[0] * w + along[1] * w + along[2] * h + along[3] * h) / (2 * w + 2 * h), least: Math.min(...along) };
-    });
-    const everything = parts.filter((p) => p.places.length);
-    attempt(everything.map((p) => p.places), [], 2, everything.some((p) => p.least > 0.25) ? 0.04 : 0);
-    // Something on all four sides is probably the table, the wall or bare paper.
-    const behind = everything.filter((p) => p.least > 0.25 || p.rim > 0.75);
-    if (spread < 5 || !behind.length || behind.length === everything.length) continue;
-    const without = (list) => attempt(everything.filter((p) => !list.includes(p)).map((p) => p.places), list.flatMap((p) => p.places), 2);
-    without(behind);
-    if (behind.length > 1) without([behind.reduce((a, b) => (b.rim > a.rim ? b : a))]);
-  }
-  if (!tries.length) attempt([[{ x: 0.5, y: 0.5 }]], [], 2);
-  const cheapest = () => tries.sort((a, b) => a.cost - b.cost)[0], first = cheapest();
-  attempt(first.colors, first.outs, 5, first.extra);
-
-  // The best few again at full size, without the colors that ended up with no blob.
-  const look = (one) => { const got = rate(picture, looks, small, one.colors, one.outs, one.smooth, true); return { ...one, ...got, cost: got.cost + one.extra }; };
-  cheapest();
-  let best = tries.filter((t, i) => !i || t.cost > tries[i - 1].cost + 5e-4).slice(0, 4).map((one) => {
-    const full = look(one), used = one.colors.filter((_, c) => full.gone?.has(c) || full.areas?.some((a) => a.color === c));
-    return used.length && used.length < one.colors.length ? look({ ...one, colors: used }) : full;
-  }).reduce((a, b) => (b.cost < a.cost ? b : a));
-
-  // While there are too few blobs, split a big one in two along its longer side.
-  const size = (a) => a.mask.reduce((x, y) => x + y, 0);
-  for (let turn = 0; turn < 6 && best.blobs && best.blobs < FEWEST; turn++) {
-    const { frame, areas, colors, blobs } = best;
-    for (const big of [...areas].sort((a, b) => size(b) - size(a)).slice(0, 3)) {
-      const inside = ({ x, y }) => { const i = Math.round((x * frame.width - frame.x0) / frame.spacing), j = Math.round(((1 - y) * frame.tall - frame.y0) / frame.spacing); return !!big.mask[j * frame.nx + i]; };
-      const next = look({ ...best, colors: [...colors.map((places, c) => (c === big.color ? places.filter((p) => !inside(p)) : places)).filter((p) => p.length), ...halves(frame, big).map((p) => [p])] });
-      if (next.blobs > blobs) { best = next; break; }
-    }
-    if (best.blobs === blobs) break;
-  }
-
-  const fine = Math.hypot(...raw.map((c, i) => Math.sqrt(c.reduce((sum, v, k) => sum + (v - lab[i][k]) ** 2, 0) / c.length)));
-  const note = spread < 5 && fine > 2.2 ? 'The lines in this photo are too thin to print, so the page made pebbles from the space around them. Color the shapes in and take another photo, or tap the places you want as blobs.'
-    : spread < 5 ? 'This photo is nearly all one color, so the page split it into pebbles. For blobs that follow your art, use a photo with a few clear shapes in it.' : '';
-  return { colors: best.colors, outs: best.outs, smooth: best.smooth, blobs: best.blobs, note };
+  // Reach further while the shape only fills out, and stop before it spills into its neighbor.
+  let best = reach(5);
+  for (const limit of [7, 9.5, 12.5]) { const next = reach(limit); if (next.size > 1.6 * best.size && next.size > 0.02 * w * h) break; best = next; }
+  if (best.size < 30) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (Math.hypot(i - ci, j - cj) < 0.016 * w) best.mask[j * w + i] = 1;
+  return pack({ width: w, height: h, labels: best.mask.map((v) => (v ? 0 : NONE)) }).runs;
 }
 
-function halves({ nx, spacing: s, x0, y0, width, tall }, { mask }) {
-  let n = 0, mx = 0, my = 0, xx = 0, yy = 0, xy = 0;
-  const each = (use) => mask.forEach((v, k) => { if (v) use(x0 + (k % nx) * s, y0 + Math.floor(k / nx) * s); });
-  each((x, y) => { n++; mx += x; my += y; });
-  mx /= n; my /= n;
-  each((x, y) => { xx += (x - mx) ** 2; yy += (y - my) ** 2; xy += (x - mx) * (y - my); });
-  const angle = 0.5 * Math.atan2(2 * xy, xx - yy), dx = Math.cos(angle), dy = Math.sin(angle), ends = [[0, 0, 0], [0, 0, 0]];
-  each((x, y) => { const e = ends[(x - mx) * dx + (y - my) * dy > 0 ? 1 : 0]; e[0] += x; e[1] += y; e[2]++; });
-  return ends.map(([x, y, count]) => ({ x: x / count / width, y: 1 - y / count / tall }));
+// how: 'piece' keeps what the network saw, 'whole' keeps the whole picture. `ring` is a
+// mask of what someone drew a line around. More shapes means smaller differences count.
+export function find(picture, { seen = null, how = 'whole', ring = null, most = MOST, stop = 15 * Math.min(2, Math.max(0.5, (MOST / most) ** 1.3)), ready = prepare(picture) } = {}) {
+  const { w, h, lab, labels, count } = ready, look = seen && lookup(picture, seen);
+  let mask = how === 'piece' && look ? pieceOf(ready, look) : null;
+  if (ring) {
+    // The line is drawn loosely. Inside it the network finds the edge, unless it sees next to nothing there.
+    const both = mask?.map((v, k) => v & ring[k]), much = (m) => m.reduce((a, b) => a + b, 0);
+    mask = both && much(both) > 0.3 * much(ring) ? both : ring;
+  }
+  let keep = null;
+  if (mask) { const much = averages(labels, count, mask); keep = Array.from(much, (v) => v > 0.5); if (!keep.some(Boolean)) keep = null; }
+  const cut = shapesFrom(lab, w, h, labels, count, { keep, most, stop }), { top, left, total } = cut;
+  left.sort((a, b) => b.n - a.n);
+  const place = new Map(left.map((s, i) => [s.id, i])), map = Uint8Array.from(labels, (v) => (!keep || keep[v] ? place.get(top(v)) : OUT));
+  if (look) { const much = averages(map.map((v) => (v === OUT ? left.length : v)), left.length + 1, look); left.forEach((s, i) => { s.look = much[i]; }); }
+  const behind = keep ? [] : backdrop(ready, map, left, look);
+  if (behind.length && behind.length < left.length) for (let k = 0; k < map.length; k++) if (behind.includes(map[k])) map[k] = OUT;
+  const used = left.map((_, i) => i).filter((i) => behind.length === left.length || !behind.includes(i)), at = new Map(used.map((v, i) => [v, i]));
+  for (let k = 0; k < map.length; k++) if (map[k] !== OUT) map[k] = at.get(map[k]);
+  const spots = used.map(() => []);
+  map.forEach((v, k) => { if (v !== OUT) spots[v].push(k); });
+  return { width: w, height: h, labels: map, shapes: used.map((i, n) => ({ hex: paintOf(picture, spots[n]), n: left[i].n, share: left[i].n / total, color: left[i].color })), lost: gone(ready, cut, left.filter((_, i) => !used.includes(i)).map((r) => r.id), picture), how: keep ? 'piece' : 'whole' };
 }

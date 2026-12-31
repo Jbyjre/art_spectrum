@@ -1,12 +1,14 @@
 // Works out everything that follows from the saved work: the color map, the
 // colors, what the sensor said about them and the roll for each one.
 
-import { colorMap, NONE, paintColors } from './colormap.js';
+import { colorMap } from './colormap.js';
+import { paintOf } from './find.js';
 import { inCrop } from './marks.js';
 import { closestByColor, closestByReading, guess, pickRolls, shares } from './match.js';
 import { nameAll } from './names.js';
 import { cut } from './photo.js';
 import { median } from './rub.js';
+import { moved, NONE, pack, tidy, unpack } from './shapemap.js';
 import { BLACK, SPOOLS } from './spools.js';
 
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -35,6 +37,15 @@ export function whiteFrom(paper, slides, guesses) {
 }
 export const levelOf = (light, white, black) => light.map((v, b) => Math.max(0, (v - (black?.[b] ?? 0)) / Math.max(1e-6, white[b] - (black?.[b] ?? 0))));
 
+// Projects from before kept taps on colors instead of a map of the shapes. This
+// makes the map they stood for.
+export function fromTaps(work, picture) {
+  const { left, top, right, bottom } = work.crop, near = (t) => ({ x: (t.x - left) / (right - left), y: (t.y - top) / (bottom - top) });
+  const taps = [...work.colors.flatMap((c, color) => (c.taps || []).map((t) => ({ ...near(t), color }))), ...(work.outs || []).map((t) => ({ ...near(t), color: null }))].filter(inside);
+  const { map, order } = tidy(colorMap(picture, taps, work.smooth ?? 2));
+  return { map: pack(map), colors: order.map((i) => { const { taps: _, ...c } = work.colors[i]; return c; }), outs: undefined, smooth: undefined, found: 'by hand' };
+}
+
 export class Derived {
   constructor() { this.seen = {}; }
 
@@ -52,15 +63,18 @@ export class Derived {
     const every = [...all, BLACK], findRoll = (id) => every.find((r) => r.id === id);
     const out = { all, usable, every, baseRoll: findRoll(work.baseRoll) || BLACK, picture: null, map: null, colors: [], marks: [] };
     if (!image) return out;
-    const { left, top, right, bottom } = work.crop, near = (t) => ({ x: (t.x - left) / (right - left), y: (t.y - top) / (bottom - top) });
     out.picture = this.step('cut', [image, JSON.stringify(work.crop)], () => cut(image, work.crop));
-    const taps = [...work.colors.flatMap((c, color) => c.taps.map((t) => ({ ...near(t), color }))), ...work.outs.map((t) => ({ ...near(t), color: null }))].filter(inside);
-    out.taps = taps;
     if (!work.colors.length) return out;
-    [out.map, out.hexes] = this.step('map', [out.picture, JSON.stringify(taps), work.smooth], () => {
-      const map = colorMap(out.picture, taps, work.smooth);
-      return [map, paintColors(out.picture, map, work.colors.length)];
+    const { width, height } = out.picture;
+    [out.map, out.hexes] = this.step('map', [out.picture, work.map?.runs, work.colors.length], () => {
+      let map = unpack(work.map);
+      if (!map) return [null, []];
+      if (map.width !== width || map.height !== height) map = moved({ ...map, width: map.width }, work.crop, work.crop, height);
+      const spots = work.colors.map(() => []);
+      map.labels.forEach((v, k) => { if (v !== NONE) spots[v]?.push(k); });
+      return [map, spots.map((list) => (list.length ? paintOf(out.picture, list) : null))];
     });
+    if (!out.map) return out;
     const hexes = out.hexes.map((h) => h || '#808080'), names = nameAll(out.hexes), guesses = hexes.map((h) => guess(h, SPOOLS));
 
     out.marks = inCrop(work.marks, work.crop);
@@ -72,9 +86,9 @@ export class Derived {
     });
     // Only paper says how bright a paint really is, so without it the photo picks the roll.
     const lists = work.colors.map((c, i) => (reads[i] && (work.paper.white || c.reads) ? closestByReading(reads[i], usable) : closestByColor(hexes[i], usable)));
-    const picks = pickRolls(lists);
+    const picks = pickRolls(lists, hexes);
     out.colors = work.colors.map((c, i) => ({
-      hex: hexes[i], name: names[i], guessed: !reads[i], shares: [shares(reads[i] || guesses[i])], outline: shares(guesses[i]), closest: lists[i],
+      hex: hexes[i], name: c.name || names[i], plain: names[i], guessed: !reads[i], shares: [shares(reads[i] || guesses[i])], closest: lists[i],
       roll: work.oneColor ? out.baseRoll : findRoll(c.roll) || picks[i], chosen: !!findRoll(c.roll),
     }));
     return out;

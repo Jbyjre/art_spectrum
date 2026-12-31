@@ -50,6 +50,12 @@ export function lace(readings) {
   };
 }
 
+// How close together a reading's lines run: about how many fit in the pattern's width.
+export function busy(readings) {
+  const each = readings.map((r) => { const strong = strengths(r); return Math.sqrt(MODES.reduce((sum, [p, q], b) => sum + strong[b] * (p * p + q * q), 0) / 2); });
+  return each.reduce((a, b) => a + b, 0) / each.length;
+}
+
 // The plain sum, squeezed to -1..1, for wobbling an outline.
 export function wobble(shares) {
   if (!shares) return () => 0;

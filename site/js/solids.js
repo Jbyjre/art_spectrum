@@ -1,10 +1,20 @@
 // Solid shapes, made with the Manifold library. `K` is that library, loaded.
 
 import { LETTERS } from './letters.js';
+import { skin } from './skin.js';
 
 const ROUND = 48;
 
 export const solidFrom = (K, { position, triangle }) => new K.Manifold(new K.Mesh({ numProp: 3, vertProperties: position, triVerts: triangle })).simplify(0.008);
+
+// Cuts the rooms of a geode out of a solid.
+export function hollow(K, solid, frame, rooms) {
+  const cuts = rooms.filter((r) => r.space.some((d) => d > 0)).map((r) => new K.Manifold(new K.Mesh((({ position, triangle }) => ({ numProp: 3, vertProperties: position, triVerts: triangle }))(skin(frame, r.space, r.ceiling, r.ceiling, null, r.floor)))));
+  if (!cuts.length) return solid;
+  const out = K.Manifold.difference([solid, ...cuts]), pieces = out.decompose();
+  // A crumb smaller than a nozzle can print may come loose at the edge of a room.
+  return pieces.length > 1 ? pieces.reduce((a, b) => (b.volume() > a.volume() ? b : a)) : out;
+}
 
 export const box = (K, w, d, h, x = 0, y = 0, z = 0) => K.Manifold.cube([w, d, h]).translate([x - w / 2, y - d / 2, z]);
 export const post = (K, x, y, z, h, r) => K.Manifold.cylinder(h, r, r, ROUND).translate([x, y, z]);

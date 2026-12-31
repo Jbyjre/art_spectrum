@@ -62,10 +62,12 @@ export function shrink(picture, width, height) {
   return canvas.toDataURL('image/jpeg', 0.85);
 }
 
-export function cut(picture, { left, top, right, bottom }) {
-  const w = picture.naturalWidth, h = picture.naturalHeight, canvas = document.createElement('canvas');
+export const mapHeight = ({ naturalWidth: w, naturalHeight: h }, { left, top, right, bottom }) => Math.max(8, Math.round((MAP_WIDTH * (bottom - top) * h) / ((right - left) * w)));
+
+export function cut(picture, crop) {
+  const { left, top, right, bottom } = crop, w = picture.naturalWidth, h = picture.naturalHeight, canvas = document.createElement('canvas');
   canvas.width = MAP_WIDTH;
-  canvas.height = Math.max(8, Math.round((MAP_WIDTH * (bottom - top) * h) / ((right - left) * w)));
+  canvas.height = mapHeight(picture, crop);
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(picture, left * w, top * h, (right - left) * w, (bottom - top) * h, 0, 0, canvas.width, canvas.height);

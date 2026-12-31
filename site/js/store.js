@@ -6,23 +6,27 @@ import { checkedRolls, checkedWork } from './checked.js';
 import { newId } from './readings.js';
 import { START } from './sculpture.js';
 
-const WORK = 'art-spectrum-work', PIECE = 'art-spectrum-piece', ROLLS = 'art-spectrum-rolls', VERSION = 2;
+const WORK = 'art-spectrum-work', PIECE = 'art-spectrum-piece', ROLLS = 'art-spectrum-rolls', VERSION = 3;
 const MOST = 80;                // steps back
 
-// Taps, marks and the crop go from 0 to 1 across the whole photo.
+// Marks, the crop and the line around a piece go from 0 to 1 across the whole photo.
+// `map` says which shape each spot of the crop belongs to, `lost` holds the colors
+// that went into another shape, and `how` what the photo shows: a 'piece' in a
+// room, the 'whole' picture, or '' to let the page decide.
 export const fresh = () => ({
-  version: VERSION, piece: newId(), title: '', photo: null, example: false, crop: { left: 0, top: 0, right: 1, bottom: 1 }, smooth: 2, found: '',
-  colors: [], outs: [], marks: [], paper: { white: null, black: null }, set: { ...START }, printer: 'u1', baseRoll: 'black', oneColor: false,
+  version: VERSION, piece: newId(), title: '', photo: null, example: false, crop: { left: 0, top: 0, right: 1, bottom: 1 }, how: '', ring: null, found: '', kind: '', sure: true,
+  map: null, colors: [], lost: [], marks: [], paper: { white: null, black: null }, set: { ...START }, printer: 'u1', baseRoll: 'black', oneColor: false,
 });
-export const freshColor = (...taps) => ({ taps, roll: null });
+export const freshColor = () => ({ roll: null });
 export const noRolls = () => ({ mine: [], off: [] });
 
-// Projects from the first version had touches where there are slides now.
+// Projects from the first version had touches where there are slides now, and the
+// second one had taps where there is a map of the shapes now.
 function upToDate(work) {
-  if (work.version === VERSION) return checkedWork({ ...fresh(), ...work });
+  if (work.version === VERSION || work.version === 2) return checkedWork({ ...fresh(), ...work, version: VERSION, set: work.version === 2 ? { ...work.set, laceDepth: START.laceDepth, blobs: START.blobs } : work.set });
   if (work.version !== 1) return null;
   const colors = work.colors.filter(Boolean).map(({ touches = [], ...c }) => ({ ...c, ...(touches.length ? { reads: touches.map((t) => t.level) } : {}) }));
-  return checkedWork({ ...fresh(), ...work, version: VERSION, colors, paper: fresh().paper, set: { ...START, blobs: 14, ...work.set } });
+  return checkedWork({ ...fresh(), ...work, version: VERSION, colors, paper: fresh().paper, set: { ...START, ...work.set, laceDepth: START.laceDepth, blobs: START.blobs } });
 }
 
 function kept(key) {
@@ -32,8 +36,8 @@ function keep(key, value) {
   try { localStorage.setItem(key, value); return true; } catch { return false; }
 }
 
-// Every change can be taken back, also after a reload. Photos are big, so the
-// steps only hold their number.
+// Every change can be taken back, also after a reload. Photos and maps are big, so
+// the steps only hold their number.
 export class History {
   constructor(saved = kept(PIECE)) {
     const fine = (packed) => { try { return !!JSON.parse(packed)?.version; } catch { return false; } }, steps = (list) => (Array.isArray(list) ? list.filter(fine) : []);
@@ -44,13 +48,13 @@ export class History {
   }
 
   pack(work) {
-    let photo = work.photo ? this.photos.indexOf(work.photo) : -1;
-    if (work.photo && photo < 0) photo = this.photos.push(work.photo) - 1;
-    return JSON.stringify({ ...work, photo });
+    const number = (big) => { const at = this.photos.indexOf(big); return at < 0 ? this.photos.push(big) - 1 : at; };
+    return JSON.stringify({ ...work, photo: work.photo ? number(work.photo) : -1, map: work.map ? { ...work.map, runs: number(work.map.runs) } : null, lost: (work.lost || []).map((l) => ({ ...l, runs: number(l.runs) })) });
   }
   open(packed) {
     const work = JSON.parse(packed);
-    return upToDate({ ...work, photo: this.photos[work.photo] ?? null }) || fresh();
+    const whole = (one) => ({ ...one, runs: typeof one.runs === 'number' ? this.photos[one.runs] : one.runs });
+    return upToDate({ ...work, photo: this.photos[work.photo] ?? null, map: work.map ? whole(work.map) : null, lost: (work.lost || []).map(whole) }) || fresh();
   }
 
   // Call this after a change. Changes of one `kind` close together, like
@@ -84,7 +88,7 @@ export class History {
     clearTimeout(this.timer);
     let ok = false, { past, next } = this;
     for (;;) {
-      const all = [...past, this.now, ...next], used = [...new Set(all.map((p) => JSON.parse(p).photo))].filter((n) => n >= 0), photos = [];
+      const all = [...past, this.now, ...next], used = [...new Set(all.flatMap((p) => { const { photo, map, lost = [] } = JSON.parse(p); return [photo, map?.runs, ...lost.map((l) => l.runs)]; }))].filter((n) => n >= 0), photos = [];
       used.forEach((n) => { photos[n] = this.photos[n]; });
       ok = keep(PIECE, JSON.stringify({ photos: Array.from(photos, (p) => p ?? null), past, now: this.now, next }));
       if (ok || (!past.length && !next.length)) break;
