@@ -11,11 +11,24 @@ import { toDXF, toSVG } from './outlines.js';
 import { partsList } from './parts-list.js';
 import { PRINTERS } from './plates.js';
 import { namePlates, partsToPrint, printSet, sortPlates } from './print-set.js';
-import { quick, sculpt } from './sculpture.js';
+import { fine, quick, sculpt } from './sculpture.js';
 import { fullName } from './spools.js';
 
 const EMPTY = 'No area is big enough to print yet. In step 2, tap a color that covers more of the picture, or press Find them again.';
+const NARROW = 'That part of the photo is too long and narrow to print. In step 1, crop it to something closer to a square.';
+const STUCK = "This shape can't be cut into parts. Move one of the sliders in step 4 a little, or change the crop.";
 const facts = (solid) => ({ box: solid.boundingBox(), volume: solid.volume(), area: solid.surfaceArea() });
+
+// The 3D library never gives memory back, and after some sixty shapes it would
+// run out. So each shape gets a fresh copy, which takes a few milliseconds.
+let compiled = null;
+export async function engine(wasm = async () => (await fetch(new URL('../vendor/manifold.wasm', import.meta.url))).arrayBuffer()) {
+  compiled ||= wasm().then((bytes) => WebAssembly.compile(bytes));
+  compiled.catch(() => { compiled = null; });
+  const code = await compiled, K = await init({ instantiateWasm: (parts, done) => { WebAssembly.instantiate(code, parts).then((one) => done(one, code)); return {}; } });
+  K.setup();
+  return K;
+}
 
 let last = null;                // the shape on screen, for redoing one blob of it
 
@@ -23,10 +36,25 @@ let last = null;                // the shape on screen, for redoing one blob of 
 const area = (ring) => ring.reduce((sum, [x, y], i) => sum + x * ring[(i + 1) % ring.length][1] - ring[(i + 1) % ring.length][0] * y, 0) / 2;
 const shown = (solid) => solid.slice(1).simplify(0.2).toPolygons().filter((ring) => area(ring) > 0 || area(ring) < -40);
 
+// Once in a while a shape has a spot the 3D library can't close. A slightly
+// different grid gets around it.
+function shape(K, { map, readings, outlines, marks, must, set }, spacing) {
+  if (Math.max(map.width / map.height, map.height / map.width) > 5) throw new Problem(NARROW);
+  for (const stretch of [1, 1.05, 0.93]) {
+    try {
+      const made = sculpt(K, map, readings, set, spacing * stretch, { outlines, marks, must });
+      if (!made) throw new Problem(EMPTY);
+      if (made.parts.every((p) => p.solid.status() === 'NoError' && !p.solid.isEmpty())) return made;
+    } catch (problem) {
+      if (problem instanceof Problem) throw problem;
+    }
+  }
+  throw new Problem(STUCK);
+}
+
 // A quick shape by default, or with `sharp` the same detail as the print files.
-export function look(K, { map, readings, outlines, marks, set, sharp }) {
-  const made = sculpt(K, map, readings, set, sharp ? undefined : quick(set.size), { outlines, marks });
-  if (!made) throw new Problem(EMPTY);
+export function look(K, plan) {
+  const { set, sharp } = plan, made = shape(K, plan, sharp ? fine(set.size) : quick(set.size));
   const parts = made.parts.map(({ solid, ...part }) => ({
     ...part, ...facts(solid), mesh: shaded(triangles(solid)),
     outline: part.color >= 0 && part.side !== 'back' ? shown(solid) : null,
@@ -36,21 +64,22 @@ export function look(K, { map, readings, outlines, marks, set, sharp }) {
     const [middle] = roomiest(frame, one.edge, 1, 0, 0), ring = ({ outline }) => outline.map((o) => o.map(([x, y]) => [x / frame.width, 1 - y / frame.tall]));
     return { color: one.color, part: parts.findIndex((p) => p.blob === i && p.side !== 'back'), middle: [middle.x / frame.width, 1 - middle.y / frame.tall], rows: rowsFor(frame, one, middle), outline: ring(parts.find((p) => p.blob === i && p.outline)) };
   });
-  if (!sharp) last = made;
-  return { parts, areas, pins: solid ? { ...pins, ...facts(solid) } : pins, slot: made.slot };
+  if (!sharp) last = { frame, areas: made.areas };
+  // How much of the photo ended up in the sculpture.
+  const share = made.areas.reduce((sum, a) => sum + a.mask.reduce((n, v) => n + v, 0), 0) * frame.spacing ** 2 / (frame.width * frame.tall);
+  return { parts, areas, share, pins: solid ? { ...pins, ...facts(solid) } : pins, slot: made.slot };
 }
 
 // One blob again with new marks, for watching the lace appear under the sensor.
-export function blob(_, { area: which, marks, live }) {
+export function blob({ area: which, marks, live }) {
   const mine = last?.areas[which];
   if (!mine) return { mesh: null };
   const { frame, areas } = last, all = live ? [...marks, live] : marks, here = all.filter((m) => m === live || (m.kind !== 'paint' && owner(frame, areas, m) === which));
   return { mesh: shadedSkin(mine.face(dipsFor(frame, mine, here.filter((m) => m.kind !== 'paint'), all.filter((m) => m.kind === 'paint')))) };
 }
 
-export async function files(K, { map, readings, outlines, marks, set, printer, rolls, baseRoll, title, names, picture, project, guessed }) {
-  const made = sculpt(K, map, readings, set, undefined, { outlines, marks });
-  if (!made) throw new Problem(EMPTY);
+export async function files(K, plan) {
+  const { set, printer, rolls, baseRoll, title, names, picture, project, guessed } = plan, made = shape(K, plan, fine(set.size));
   const { plates, tooBig } = sortPlates(partsToPrint(made, rolls, baseRoll, { printed: set.pin.diameter > 2 }), PRINTERS[printer]);
   if (tooBig.length) throw new Problem(`${tooBig.map((t) => t.name).join(', ')} won't fit on that printer. Make the sculpture smaller.`);
   const named = namePlates(plates, fullName);
@@ -62,14 +91,18 @@ export async function files(K, { map, readings, outlines, marks, set, printer, r
 }
 
 if (typeof WorkerGlobalScope !== 'undefined') {
-  const ready = init().then((K) => { K.setup(); return K; });
-  self.onmessage = async ({ data: { id, job, plan } }) => {
+  const JOBS = { look: async (plan) => look(await engine(), plan), files: async (plan) => files(await engine(), plan), blob, find: ({ picture }) => find(picture) };
+  // Big answers move to the page instead of being copied.
+  const heavy = { look: ({ parts }) => parts.map((p) => p.mesh.buffer), files: ({ bytes }) => [bytes.buffer], blob: ({ mesh }) => (mesh ? [mesh.buffer] : []), find: () => [] };
+  const run = async ({ id, job, plan }) => {
     try {
-      const answer = await { look, blob, files, find: (_, { picture }) => find(picture) }[job](await ready, plan);
-      const heavy = { look: () => answer.parts.map((p) => p.mesh.buffer), blob: () => (answer.mesh ? [answer.mesh.buffer] : []), files: () => [answer.bytes.buffer], find: () => [] }[job]();
-      self.postMessage({ id, answer }, heavy);
+      const answer = await JOBS[job](plan);
+      self.postMessage({ id, answer }, heavy[job](answer));
     } catch (problem) {
       self.postMessage({ id, problem: problem.message, known: problem instanceof Problem });
     }
   };
+  engine().catch(() => {});     // have it ready, also for when the internet drops
+  let before = Promise.resolve();
+  self.onmessage = ({ data }) => { before = before.then(() => run(data)); };
 }

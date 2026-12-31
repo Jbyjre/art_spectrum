@@ -38,7 +38,7 @@ test('a slide only changes the blob it is on', async () => {
 
 test('the live blob is the same blob the next full look shows', async () => {
   const { areas } = await shape([]), which = areas.findIndex((a) => a.color === 1), { from, to } = areas[which].rows[0], slide = { kind: 'slide', from, to, dips: across };
-  const start = performance.now(), { mesh } = blob(null, { area: which, marks: [], live: slide }), took = performance.now() - start;
+  const start = performance.now(), { mesh } = blob({ area: which, marks: [], live: slide }), took = performance.now() - start;
   assert.ok(mesh.length > 1000 && took < 250, `${took.toFixed(0)} ms`);
 });
 

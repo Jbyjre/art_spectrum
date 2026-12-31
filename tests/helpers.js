@@ -1,9 +1,13 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import init from '../site/vendor/manifold.js';
 import { colorMap } from '../site/js/colormap.js';
-import { triangles } from '../site/js/files3d.js';
+import { openEdges, triangles } from '../site/js/files3d.js';
 import { opened, sample } from '../site/js/grid.js';
 import { guess, shares } from '../site/js/match.js';
+import { quick, sculpt, START } from '../site/js/sculpture.js';
 import { SPOOLS } from '../site/js/spools.js';
+import { engine } from '../site/js/worker.js';
 
 let kernel;
 export async function library() {
@@ -85,4 +89,24 @@ export function thinLines({ nx, ny, spacing }, { edge, mask, blob: { sunk } }, w
   let all = 0, thin = 0;
   lines.forEach((v, k) => { if (v) { all++; if (!kept[k]) thin++; } });
   return all ? thin / all : 0;
+}
+
+export const NONE = 255, SHARES = readingsFor(PAINTS)[0];
+export const wasm = () => readFile(new URL('../site/vendor/manifold.wasm', import.meta.url));
+// A color map from a rule: x and y from 0 to 1 in, the number of a color out.
+export const mapOf = (color, width = 320, height = 240) => ({ width, height, labels: Uint8Array.from({ length: width * height }, (_, k) => color((k % width) / width, Math.floor(k / width) / height)) });
+
+// Builds a sculpture and checks that every part is whole, closed and pinned.
+export async function sound(map, colors, set, must = []) {
+  const readings = Array.from({ length: colors }, () => SHARES), full = { ...START, ...set };
+  const made = sculpt(await engine(wasm), map, readings, full, quick(full.size), { outlines: readings.map(() => null), must });
+  if (!made) return null;
+  for (const p of made.parts) {
+    assert.equal(p.solid.status(), 'NoError', p.id);
+    assert.equal(openEdges(triangles(p.solid)), 0, `part ${p.id} is closed`);
+    assert.equal(p.solid.decompose().length, 1, `part ${p.id} is one piece`);
+  }
+  assert.ok(made.pins.count >= made.areas.length, `${made.pins.count} pins for ${made.areas.length} blobs`);
+  for (const color of must) assert.ok(made.areas.some((a) => a.color === color), `the tapped color ${color} has a blob`);
+  return made;
 }
