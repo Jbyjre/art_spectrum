@@ -20,7 +20,7 @@ const newWorker = () => new Worker('js/worker.js', { type: 'module' });
 const derive = new Derived(), worker = newWorker(), waiting = new Map(), history = new History();
 // A second one adds the fine detail, so it never holds up the next change.
 const sharpener = navigator.hardwareConcurrency >= 4 ? newWorker() : null;
-let image = null, shaping = '', wanted = '', asked = 0, timer = 0, sharpening = false, looking = false, later = null, wish = null, touching = false;
+let image = null, turns = 0, shaping = '', wanted = '', asked = 0, timer = 0, sharpening = false, looking = false, later = null, wish = null, touching = false;
 
 const app = {
   work: history.work, rolls: loadRolls(), readings: new Readings(), step: 'photo', derived: null, made: null, sliding: false, finding: false, view: new View($('view')),
@@ -42,11 +42,22 @@ const app = {
     return { map: derived.map, readings: derived.colors.map((c) => c.shares), outlines: derived.colors.map((c) => c.outline), marks: derived.marks, set: work.set, must: work.colors.flatMap((c, i) => (c.mine ? [i] : [])) };
   },
 
-  async start(work, noted = true) {
-    if (work.photo !== app.work.photo || !image) image = work.photo ? await pictureFrom(work.photo) : null;
-    if (work.photo !== app.work.photo) app.made = null;
-    app.work = work;
+  // `coming` is a project or the promise of one. Only the newest counts, so a big
+  // photo that opens slowly never lands on top of the one picked after it.
+  async start(coming, noted = true) {
+    const turn = ++turns;
+    try {
+      const work = await coming, same = work.photo === app.work.photo, picture = !work.photo ? null : same && image ? image : await pictureFrom(work.photo);
+      if (turn !== turns) return false;
+      if (!same) app.made = null;
+      image = picture;
+      app.work = work;
+    } catch (problem) {
+      if (turn !== turns) return false;
+      throw problem;
+    }
     if (noted) app.changed(); else app.draw();
+    return true;
   },
   // `kind` names a slider or a text box, so dragging it is one step to undo.
   changed(kind, join) {
@@ -73,9 +84,9 @@ const app = {
   // Finds the blobs in a new photo, and again after a new crop, but never over
   // taps someone made. `again` is for the button.
   async findBlobs(again = false) {
-    const key = JSON.stringify(app.work.crop), { photo } = app.work;
-    if (!photo || (!again && (app.work.found === 'by hand' || app.work.found === key || app.finding === key))) return;
-    app.finding = key;
+    const key = JSON.stringify(app.work.crop), { photo } = app.work, search = key + photo;
+    if (!photo || (!again && (app.work.found === 'by hand' || app.work.found === key || app.finding === search))) return;
+    app.finding = search;
     app.draw();
     try {
       const { width, height, data } = app.derived.picture, found = await app.ask('find', { picture: { width, height, data } }), { left, top, right, bottom } = app.work.crop;
@@ -88,7 +99,7 @@ const app = {
     } catch (problem) {
       app.explain($('blobs-note'), problem);
     } finally {
-      if (app.finding === key) app.finding = false;
+      if (app.finding === search) app.finding = false;
     }
     app.draw();
   },
@@ -276,18 +287,20 @@ $('open').onchange = async ({ target }) => {
   target.value = '';
   if (!file) return;
   try {
-    const { work, rolls, slides } = fromFile(await file.text(), file.name);
-    app.readings.add(...slides.map((s) => ({ ...s, piece: work.piece })));
-    app.rolls.mine = [...app.rolls.mine, ...rolls.filter((r) => !app.rolls.mine.some((m) => m.id === r.id))];
-    await app.start(work);
-    app.go('shape');
+    const opened = await app.start(file.text().then((words) => {
+      const { work, rolls, slides } = fromFile(words, file.name);
+      app.readings.add(...slides.map((s) => ({ ...s, piece: work.piece })));
+      app.rolls.mine = [...app.rolls.mine, ...rolls.filter((r) => !app.rolls.mine.some((m) => m.id === r.id))];
+      return work;
+    }));
+    if (opened) app.go('shape');
   } catch (problem) {
     app.explain($('photo-note'), problem);
     app.go('photo');
   }
 };
 $('start-over').onclick = async () => {
-  await app.start(fresh());
+  if (!(await app.start(fresh()))) return;
   app.go('photo');
   showExample();
 };

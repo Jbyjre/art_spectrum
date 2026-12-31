@@ -11,10 +11,15 @@ export function setUpPhoto(app) {
     if (!file) return;
     say($('photo-note'), 'Opening the photo');
     try {
-      const { photo, note } = await openPhoto(file), { printer, baseRoll, paper } = app.work;
-      await app.start({ ...fresh(), photo, printer, baseRoll, paper });
+      let about = '';
+      const opened = await app.start(openPhoto(file).then(({ photo, note }) => {
+        const { printer, baseRoll, paper } = app.work;
+        about = note;
+        return { ...fresh(), photo, printer, baseRoll, paper };
+      }));
+      if (!opened) return;
       if (app.step !== 'photo') app.go('photo');
-      say($('photo-note'), note);
+      say($('photo-note'), about);
       app.findBlobs();
     } catch (problem) {
       app.explain($('photo-note'), problem);
@@ -26,8 +31,7 @@ export function setUpPhoto(app) {
   drop.addEventListener('drop', (e) => { e.preventDefault(); open(e.dataTransfer.files[0]); });
   $('try-example').onclick = async () => {
     try {
-      await app.start(await exampleWork());
-      app.go('blobs');
+      if (await app.start(exampleWork())) app.go('blobs');
     } catch (problem) {
       app.explain($('photo-note'), problem);
     }
