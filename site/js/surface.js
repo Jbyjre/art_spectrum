@@ -5,6 +5,7 @@ import { connectBox } from './connect.js';
 import { $, give, lightLine, make, say } from './page.js';
 import { slideOf, toCsv } from './readings.js';
 import { judge, Watcher } from './rub.js';
+import { play } from './sounds.js';
 
 const ENOUGH = 0.15, SOME = 0.07;       // how much less light the dips have to send back
 const KINDS = { smooth: 'Smooth', rough: 'Rough' };
@@ -12,11 +13,12 @@ const slides = [], readings = [];
 let kind = 'smooth', now = null, shown = [];
 
 const watcher = new Watcher({
-  landed: () => { now = []; draw(); },
-  cut: (samples) => { now = null; readings.push(slideOf(samples, { ok: false, words: 'It got cut off.' }, link, { name: kind })); say($('said'), 'That slide got cut off, so it was not used. Slide there again.', true); draw(); },
+  landed: () => { now = []; play('down'); draw(); },
+  cut: (samples) => { now = null; readings.push(slideOf(samples, { ok: false, words: 'It got cut off.' }, link, { name: kind })); play('again'); say($('said'), 'That slide got cut off, so it was not used. Slide there again.', true); draw(); },
   lifted: (samples) => {
     const said = judge(samples), id = slides.length + 1;
     readings.push(slideOf(samples, said, link, { name: kind }));
+    play(said.ok ? 'kept' : 'again');
     slides.push({ id, kind, ...said });
     now = null;
     say($('said'), said.ok ? `Kept slide ${id}. ${said.words}` : said.words, !said.ok);

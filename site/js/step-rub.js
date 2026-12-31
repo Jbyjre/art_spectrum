@@ -10,6 +10,7 @@ import { openPhoto, pictureFrom } from './photo.js';
 import { slideOf, toCsv } from './readings.js';
 import { judge, soFar, swapped, Watcher } from './rub.js';
 import { readRubbing, SIZE } from './rubbing.js';
+import { play, sounds } from './sounds.js';
 
 const TOOLS = { slide: 'Sensor', rubbing: 'Crayon rubbing', paint: 'Paint it' };
 let link = null, tool = 'slide', chosen = 0, row = 0, paper = null, usual = 3, stay = false, brush = { deep: true, size: 0.03 };
@@ -81,6 +82,7 @@ export function setUpRub(app) {
   watcher.landed = () => {
     levels = [];
     app.sliding = true;
+    play('down');
     say(note, paper ? 'Reading the paper.' : 'Reading. Lift the foot at the arrow.');
     app.draw();
   };
@@ -103,6 +105,7 @@ export function setUpRub(app) {
   function remember(samples, said, about) {
     const slide = slideOf(samples, said, link, { piece: app.work.piece, ...about });
     app.readings.add(slide).then(() => countReadings(app));
+    play(said.ok ? 'kept' : 'again');
     return slide.id;
   }
 
@@ -197,6 +200,7 @@ export function setUpRub(app) {
       app.explain(note, problem instanceof Problem ? problem : new Problem('That rubbing could not be read. Try another photo of it.'));
     }
   };
+  $('sounds').onchange = (e) => { sounds.on = e.target.checked; };
   $('kept-readings').ontoggle = () => countReadings(app);
   $('csv').onclick = async () => give(`${app.work.title || 'sculpture'} readings.csv`, toCsv(await app.readings.of(app.work.piece)), 'text/csv');
   $('to-shape').onclick = () => app.go('shape');
@@ -264,6 +268,7 @@ export function drawRubStep(app) {
   $('first-time').hidden = on;
   $('hold').textContent = watcher.byHand ? 'Stop' : 'Start by hand';
   $('stay').checked = stay;
+  $('sounds').checked = sounds.on;
   $('skip').hidden = list.length < 2;
   for (const which of ['white', 'black']) {
     $(`paper-${which}`).textContent = paper === which ? `Cancel the ${which} paper` : `Read the ${which} paper${work.paper[which] ? ' again' : ''}`;
