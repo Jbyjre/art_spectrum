@@ -9,7 +9,7 @@ const SMOOTH = 0.03, ROUGH = 0.12;      // swings below the first are flat, abov
 const LONGEST = 150000, HOP = 200;      // ms: the longest slide, and a bounce that still belongs to it
 const GLARE = 0.75, HOLE = -1.1;        // brighter than any bump, darker than any dip
 const SHAKY = 0.2;                       // how much the room may jump between readings, next to the light from the art
-const OTHER_PAINT = 9;                  // percent of the light in other bands: a new color
+const OTHER_PAINT = 11;                  // percent of the light in other bands: a new color
 
 const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
 const sorted = (list) => Float64Array.from(list).sort();
@@ -69,7 +69,7 @@ function paints(net) {
   mix.forEach((m, i) => {
     if (!m) { which[i] = Math.max(0, now); return; }
     if (now >= 0 && apart(m, groups[now].mix) <= OTHER_PAINT) away = 0;
-    else if (now < 0 || ++away >= 5) {
+    else if (now < 0 || ++away >= 14) {
       now = groups.findIndex((g) => apart(m, g.mix) <= 0.8 * OTHER_PAINT);
       if (now < 0) now = groups.push({ mix: m, count: 0 }) - 1;
       for (let j = Math.max(0, i - away + 1); j < i; j++) which[j] = now;
@@ -192,7 +192,7 @@ function alike(a, b) {
 // bumps look like that too, so those don't count.
 function turnIn(dips) {
   const spread = (list) => Array.from({ length: 24 }, (_, i) => { const x = (i / 23) * (list.length - 1), a = Math.floor(x); return list[a] + ((list[a + 1] ?? list[a]) - list[a]) * (x - a); });
-  let best = 0.93, turn = 0;
+  let best = 0.97, turn = 0;
   for (let m = Math.round(0.3 * dips.length); m <= 0.7 * dips.length; m++) {
     const there = spread(dips.slice(0, m)), like = alike(there, spread(dips.slice(m)).reverse());
     if (like > best && there.filter((v, i) => i && v > 50 !== there[i - 1] > 50).length >= 2) { best = like; turn = m; }
