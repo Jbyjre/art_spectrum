@@ -44,15 +44,16 @@ before(async () => {
 });
 after(async () => { await browser.close(); server.close(); });
 
-async function open() {
-  const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: true });
-  await context.addInitScript({ content: `(() => { ${pretend}; const { serial, world } = pretendSerial(); Object.defineProperty(Navigator.prototype, 'serial', { get: () => serial, configurable: true }); Object.assign(window, { pico: world, waves }); })()` });
+// The page with a pretend Pico. `before` runs in the page ahead of everything else.
+async function open({ before: first = '', ...how } = {}) {
+  const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: true, ...how });
+  await context.addInitScript({ content: `(() => { ${pretend}; const { serial, world } = pretendSerial(); Object.defineProperty(Navigator.prototype, 'serial', { get: () => serial, configurable: true }); Object.assign(window, { pico: world, waves }); })(); ${first}` });
   const page = await context.newPage(), errors = [];
   page.setDefaultTimeout(20000);
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(address);
   const words = (id) => page.textContent(`#${id}`), pick = (name, buffer, mimeType = 'image/png') => page.setInputFiles('#photo', { name, mimeType, buffer });
-  return { page, words, pick, errors, done: async () => { await context.close(); assert.deepEqual(errors, []); } };
+  return { page, context, words, pick, errors, done: async () => { await context.close(); assert.deepEqual(errors, []); } };
 }
 const kid = photo('a kid’s crayon drawing');
 
@@ -100,7 +101,7 @@ describe('the page', { concurrency: 3 }, () => {
 
   test('from a picture to print files, with the cable pulled on the way', async () => {
     const { page, words, pick, done } = await open(), marks = () => page.locator('.mark-row').count();
-    const slide = async (deep, seconds = 1.6, paint = 'gray') => { await page.evaluate(([d, s, p]) => pico.slide({ seconds: s, bumps: waves(3, d), paint: () => p }), [deep, seconds, paint]); await page.waitForTimeout(250); };
+    const slide = async (deep, seconds = 1.6, paint = 'gray') => { await page.evaluate(([d, s, p]) => pico.slide({ seconds: s, bumps: waves(3, d), paint: () => p }), [deep, seconds, paint]); await page.waitForFunction(() => !/^Reading/.test(document.getElementById('rub-note').textContent)); };
     await pick('art.png', png(kid));
     await page.waitForSelector('#tab-rub:not([disabled])');
     await page.click('#tab-rub');
@@ -143,10 +144,95 @@ describe('the page', { concurrency: 3 }, () => {
     await page.click('#redo');
     assert.equal(await marks(), 2);
 
+    await page.click('#kept-readings summary');
+    await page.waitForFunction(() => /from 6 slides/.test(document.getElementById('reading-count').textContent));
+    const [table] = await Promise.all([page.waitForEvent('download'), page.click('#csv')]), rows = (await readFile(await table.path(), 'utf8')).split('\r\n');
+    assert.ok(rows.length > 600 && /^slide,name,part/.test(rows[0]), `${rows.length} rows`);
+
     await page.click('#tab-print');
     await page.waitForFunction(() => /plates/.test(document.getElementById('total').textContent));
     const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#download')]), zip = await readFile(await file.path());
     for (const name of ['Plate 1', 'parts-list.html', 'project.json', 'outlines.svg', 'outlines.dxf']) assert.ok(zip.includes(name), name);
     await done();
   });
+
+  test('blocked storage, a private window: everything works, and the page says it is not saved', async () => {
+    const { page, words, pick, done } = await open({ before: "Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('denied', 'SecurityError'); } }); Object.defineProperty(window, 'indexedDB', { get() { throw new DOMException('denied', 'SecurityError'); } });" });
+    await pick('art.png', png(kid));
+    await page.click('#tab-shape:not([disabled])');
+    await page.waitForSelector('#not-saved:not([hidden])');
+    await page.waitForFunction(() => !document.getElementById('svg').disabled);
+    assert.equal(await words('shape-note'), '');
+    await page.click('#undo');
+    assert.ok(await page.isEnabled('#redo'));
+    await done();
+  });
+
+  test('no internet once the page is open: photo, slide and print files all still work', async () => {
+    const { page, context, pick, done } = await open();
+    await page.click('#tab-photo');
+    await page.waitForLoadState('networkidle');
+    await context.setOffline(true);
+    await pick('art.png', png(kid));
+    await page.click('#tab-print:not([disabled])');
+    await page.waitForFunction(() => /plate/.test(document.getElementById('total').textContent));
+    await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#download')]);
+    await done();
+  });
+
+  test('the photo is changed, the page reloaded and the picker cancelled in the middle of a slide', async () => {
+    const { page, words, pick, done } = await open();
+    await pick('art.png', png(kid));
+    await page.click('#tab-rub:not([disabled])');
+    await page.evaluate(() => { const real = navigator.serial.requestPort; let no = 1; navigator.serial.requestPort = () => (no-- > 0 ? Promise.reject(new DOMException('cancelled', 'NotFoundError')) : real()); });
+    await page.click('#sensor-box button');
+    await page.waitForFunction(() => /No Pico was picked/.test(document.getElementById('sensor-box').textContent));
+    await page.click('#sensor-box button');
+    await page.waitForSelector('#while-on:not([hidden])');
+    await page.waitForTimeout(700);
+    page.evaluate(() => pico.slide({ seconds: 3, bumps: waves(3, 2) })).catch(() => {});
+    await page.waitForFunction(() => /^Reading/.test(document.getElementById('rub-note').textContent));
+    await pick('other.png', png(photo('a pet')));
+    await page.waitForFunction(() => document.querySelector('[data-step=photo]').getAttribute('aria-selected') === 'true');
+    await page.click('#tab-rub:not([disabled])');
+    assert.equal(await page.locator('.mark-row').count(), 0, 'half a slide never lands on another picture');
+    await page.waitForTimeout(3500);
+    page.evaluate(() => pico.slide({ seconds: 3, bumps: waves(3, 2) })).catch(() => {});
+    await page.waitForFunction(() => /^Reading/.test(document.getElementById('rub-note').textContent));
+    await page.reload();
+    await page.waitForSelector('#tab-rub:not([disabled])');
+    await page.click('#tab-rub');
+    assert.equal(await page.locator('.mark-row').count(), 0);
+    assert.doesNotMatch(await words('rub-note'), /wrong/);
+    await done();
+  });
+
+  for (const seed of [1, 2, 3, 4]) {
+    test(`150 random clicks, taps, drags and keys, round ${seed}`, async () => {
+      const { page, pick, done } = await open();
+      let s = seed * 7919;
+      const random = (n) => { s = (s * 48271) % 2147483647; return s % n; }, trail = [];
+      await pick('art.png', png(kid));
+      await page.waitForSelector('#tab-rub:not([disabled])');
+      page.on('dialog', (d) => d.dismiss().catch(() => {}));
+      await page.evaluate(() => { HTMLAnchorElement.prototype.click = () => {}; setInterval(() => { if (Math.random() < 0.3) pico.slide({ seconds: 0.4 + 1.5 * Math.random(), bumps: waves(3, 2) }); }, 1500); });
+      for (let i = 0; i < 150; i++) {
+        trail.push(await page.evaluate(([pickOne, a, b]) => {
+          const seen = [...document.querySelectorAll('button, input:not([type=file]), select, canvas, summary, [role=tab]')].filter((e) => !e.disabled && e.offsetParent);
+          const el = seen[pickOne % seen.length], name = el.id || el.textContent.slice(0, 20), box = el.getBoundingClientRect();
+          if (el.type === 'range' || el.type === 'color' || el.type === 'text') { el.value = el.type === 'range' ? +el.min + ((+el.max - el.min) * (a % 5)) / 4 : el.type === 'color' ? '#12ab9f' : ['', '🎨 sun', '../..', '<b>"x"</b>', 'ä'.repeat(40)][a % 5].slice(0, el.maxLength > 0 ? el.maxLength : 99); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
+          else if (el.tagName === 'SELECT') { el.selectedIndex = a % el.options.length; el.dispatchEvent(new Event('change', { bubbles: true })); }
+          else if (el.tagName === 'CANVAS') { const at = (x, y) => ({ bubbles: true, pointerId: 1, clientX: box.x + (box.width * x) / 100, clientY: box.y + (box.height * y) / 100, button: 0, buttons: 1 }); el.dispatchEvent(new PointerEvent('pointerdown', at(a % 100, b % 100))); el.dispatchEvent(new PointerEvent('pointermove', at(b % 100, a % 100))); el.dispatchEvent(new PointerEvent('pointerup', at(b % 100, a % 100))); }
+          else el.click();
+          if (b % 9 === 0) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, shiftKey: b % 2 === 0, bubbles: true }));
+          return name;
+        }, [random(100000), random(100000), random(100000)]));
+        if (random(6) === 0) await page.waitForTimeout(random(400));
+      }
+      await page.waitForTimeout(1500);
+      const wrong = await page.evaluate(() => [...document.querySelectorAll('.note, .small')].map((e) => e.textContent).filter((t) => /went wrong/.test(t)));
+      assert.deepEqual(wrong, [], trail.slice(-12).join(' > '));
+      await done();
+    });
+  }
 });
