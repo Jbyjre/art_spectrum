@@ -7,7 +7,7 @@ import { inCrop } from './marks.js';
 import { closestByColor, closestByReading, guess, pickRolls, shares } from './match.js';
 import { nameAll } from './names.js';
 import { cut } from './photo.js';
-import { median } from './rub.js';
+import { laceFrom, median } from './rub.js';
 import { moved, NONE, pack, tidy, unpack } from './shapemap.js';
 import { BLACK, SPOOLS } from './spools.js';
 
@@ -77,7 +77,8 @@ export class Derived {
     if (!out.map) return out;
     const hexes = out.hexes.map((h) => h || '#808080'), names = nameAll(out.hexes), guesses = hexes.map((h) => guess(h, SPOOLS));
 
-    out.marks = inCrop(work.marks, work.crop);
+    // The slides are saved as they were felt. What counts as rough can change later.
+    out.marks = this.step('marks', [work.marks, JSON.stringify(work.crop), work.set.sense], () => inCrop(work.marks.map((m) => (m.kind === 'slide' ? { ...m, dips: laceFrom(m, work.set.sense) } : m)), work.crop));
     const slides = out.marks.filter((m) => m.kind === 'slide').map((m) => ({ light: m.light, color: colorUnder(out.map, m) })).filter((s) => s.color >= 0);
     out.white = whiteFrom(work.paper, slides, guesses);
     const reads = work.colors.map((c, i) => {
@@ -88,7 +89,7 @@ export class Derived {
     const lists = work.colors.map((c, i) => (reads[i] && (work.paper.white || c.reads) ? closestByReading(reads[i], usable) : closestByColor(hexes[i], usable)));
     const picks = pickRolls(lists, hexes);
     out.colors = work.colors.map((c, i) => ({
-      hex: hexes[i], name: c.name || names[i], plain: names[i], guessed: !reads[i], shares: [shares(reads[i] || guesses[i])], closest: lists[i],
+      hex: hexes[i], name: c.name || names[i], plain: names[i], guessed: !reads[i], shares: [shares(reads[i] || guesses[i])], photo: shares(guesses[i]), closest: lists[i],
       roll: work.oneColor ? out.baseRoll : findRoll(c.roll) || picks[i], chosen: !!findRoll(c.roll),
     }));
     return out;

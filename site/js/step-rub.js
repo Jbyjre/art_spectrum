@@ -127,7 +127,7 @@ export function setUpRub(app) {
   }
 
   function keepSlide(samples) {
-    const said = judge(samples), { work, derived } = app, r = rowNow(), blob = chosen, name = blobNames(app)[blob], from = whole(app, r.from), to = whole(app, r.to), readings = remember(samples, said, { name, from, to });
+    const said = judge(samples, { usual }), { work, derived } = app, r = rowNow(), blob = chosen, name = blobNames(app)[blob], from = whole(app, r.from), to = whole(app, r.to), readings = remember(samples, said, { name, from, to });
     if (!said.ok) {
       say(note, `${said.words} Nothing was changed.`, true);
       app.touch(blob);
@@ -135,7 +135,7 @@ export function setUpRub(app) {
     }
     usual = Math.min(8, Math.max(1.5, said.long));
     const before = derived.marks.findIndex((m) => sameRow(m, r)), light = said.light.map((v) => +v.toPrecision(5));
-    const mark = { kind: 'slide', name, readings, from, to, dips: said.dips, light, swing: +said.swing.toFixed(3) };
+    const mark = { kind: 'slide', name, readings, from, to, dips: said.dips, rough: said.rough, light, swing: +said.swing.toFixed(3) };
     work.marks = [...work.marks.filter((_, i) => i !== before), mark];
     const other = looksLike(app, light, areas(app)[blob].color);
     app.changed();
@@ -146,7 +146,7 @@ export function setUpRub(app) {
   }
 
   function live() {
-    const r = aimed && rowNow(), said = r && soFar(watcher.slide, usual);
+    const r = aimed && rowNow(), said = r && soFar(watcher.slide, usual, app.work.set.sense);
     if (!said) return;
     app.touch(chosen, { kind: 'slide', from: r.from, to: r.to, dips: said.dips.map((d) => d ?? 0) });
     app.drawStage();
@@ -206,6 +206,8 @@ export function setUpRub(app) {
       app.explain(note, problem instanceof Problem ? problem : new Problem('That rubbing could not be read. Try another photo of it.'));
     }
   };
+  // Every slide so far is read again with this, so nothing has to be done over.
+  $('sense').oninput = (e) => { app.work.set.sense = +(3 ** -e.target.value).toFixed(3); app.changed('sense'); if (areas(app)[chosen]) app.touch(chosen); };
   $('sounds').onchange = (e) => { sounds.on = e.target.checked; };
   $('kept-readings').ontoggle = () => countReadings(app);
   $('csv').onclick = async () => give(`${app.work.title || 'sculpture'} readings.csv`, toCsv(await app.readings.of(app.work.piece)), 'text/csv');
@@ -223,7 +225,7 @@ async function countReadings(app) {
 function looksLike(app, light, color) {
   const { colors, white } = app.derived, { paper: { white: sheet, black } } = app.work;
   if (!sheet && placed(app).filter((p) => p.mark.kind === 'slide').length < 3) return '';
-  const mine = shares(levelOf(light, white, black)), off = colors.map((c) => apart(mine, c.outline)), best = off.indexOf(Math.min(...off));
+  const mine = shares(levelOf(light, white, black)), off = colors.map((c) => apart(mine, c.photo)), best = off.indexOf(Math.min(...off));
   return best !== color && off[color] - off[best] > 14 ? colors[best].name : '';
 }
 
@@ -285,6 +287,8 @@ export function drawRubStep(app) {
   $('brush-lace').setAttribute('aria-pressed', brush.deep);
   $('brush-smooth').setAttribute('aria-pressed', !brush.deep);
   $('brush-size').value = brush.size;
+  $('sense-row').hidden = !work.marks.some((m) => m.kind === 'slide');
+  $('sense').value = -Math.log(work.set.sense) / Math.log(3);
 
   $('blob-rows').replaceChildren(...list.map((area, i) => blobRow(app, area, i, names, all.filter((p) => p.blob === i))));
   const off = all.filter((p) => p.blob < 0 && p.mark.kind !== 'paint');
@@ -304,7 +308,13 @@ function blobRow(app, area, i, names, mine) {
     make('div', { className: 'marks' }, ...slides.map((p) => markRow(app, p, names))));
 }
 
-function markRow(app, { saved, blob }, names) {
+// What a slide felt, from the dot to the arrow: pale is smooth, dark is lace.
+function strip(dips) {
+  const much = dips.filter((v) => v >= 50).length / dips.length, words = !much ? 'smooth, stays plain' : `lace on ${Math.max(5, 5 * Math.round(20 * much))}% of the way`;
+  return make('span', { className: 'strip', role: 'img', ariaLabel: words, title: words, style: `background:linear-gradient(90deg,${dips.filter((_, i) => i % 2 === 0).map((v) => `rgb(32 48 56 / ${(0.06 + 0.009 * v).toFixed(2)})`).join(',')})` });
+}
+
+function markRow(app, { mark, saved, blob }, names) {
   const change = (next) => { app.work.marks = app.work.marks.map((m) => (m === saved ? next : m)).filter(Boolean); app.changed(); if (blob >= 0) app.touch(blob); };
   const move = make('select', { ariaLabel: `Blob for ${saved.name}`, onchange: (e) => {
     const to = +e.target.value, area = areas(app)[to], r = area.rows[freeRow(app, to)];
@@ -314,7 +324,7 @@ function markRow(app, { saved, blob }, names) {
   } }, ...(blob < 0 ? [make('option', { value: '', textContent: 'Put it on' })] : []), ...names.map((n, i) => make('option', { value: i, textContent: n, selected: i === blob })));
   return make('div', { className: 'mark-row' },
     make('input', { type: 'text', className: 'name', value: saved.name || 'slide', maxLength: 30, ariaLabel: 'Name of this row', onchange: (e) => change({ ...saved, name: e.target.value.trim() || saved.name }) }),
-    make('span', { className: 'small', textContent: saved.kind === 'slide' ? `${Math.round(100 * saved.swing)}% dips` : 'crayon' }),
+    saved.kind === 'slide' ? strip(mark.dips) : make('span', { className: 'small', textContent: 'crayon' }),
     move,
     saved.kind === 'slide' ? make('button', { type: 'button', className: 'link', textContent: 'Flip', title: 'If you slid from the arrow to the dot', onclick: () => change({ ...saved, dips: [...saved.dips].reverse() }) }) : null,
     make('button', { type: 'button', className: 'link', textContent: 'Remove', onclick: () => change(null) }));

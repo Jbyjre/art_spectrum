@@ -45,7 +45,7 @@ export function setUpPrint(app) {
     // One round blob of the first color, on a small base of its own.
     const n = 60, labels = Uint8Array.from({ length: n * n }, (_, k) => (Math.hypot((k % n) - 29.5, Math.floor(k / n) - 29.5) < 26 ? 0 : 255));
     const all = plan(), one = (list) => list.slice(0, 1);
-    return app.ask('files', { ...all, map: { width: n, height: n, labels }, marks: [], must: [], readings: one(all.readings), outlines: one(all.outlines), rolls: one(all.rolls), names: one(all.names), guessed: one(all.names).filter((x) => all.guessed.includes(x)), set: { ...all.set, shape: 'puffy', size: 52, puff: 1.7, title: '', step: 0 }, title: 'practice blob', picture: null, project: null });
+    return app.ask('files', { ...all, map: { width: n, height: n, labels }, marks: [], must: [], readings: one(all.readings), rolls: one(all.rolls), names: one(all.names), guessed: one(all.names).filter((x) => all.guessed.includes(x)), set: { ...all.set, shape: 'puffy', size: 52, puff: 1.7, title: '', step: 0 }, title: 'practice blob', picture: null, project: null });
   });
 }
 
@@ -77,7 +77,7 @@ export function drawPrintStep(app) {
   $('too-big').textContent = `${tooBig.map((t) => t.name).join(', ')} won't fit on this printer. Make the sculpture smaller in step 4.`;
   $('download').disabled = making || !!tooBig.length;
   $('number-map').innerHTML = numberMap(made.parts, (p) => rollOf(p)?.hex || '#888888');
-  $('assembly').replaceChildren(...steps({ shape: work.set.shape, backs: work.set.backs, pinCount: made.pins.count, pinLong: made.pins.long, printed }).map((s) => make('li', { textContent: s })));
+  $('assembly').replaceChildren(...steps({ shape: work.set.shape, backs: work.set.backs, pins: made.pins }).map((s) => make('li', { textContent: s })));
   $('own-base').hidden = !made.slot;
   if (made.slot) $('slot').textContent = `${made.slot.wide.toFixed(1)} mm wide, ${made.slot.thick.toFixed(1)} mm thick and at least ${made.slot.deep.toFixed(1)} mm deep`;
 }

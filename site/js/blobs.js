@@ -35,22 +35,24 @@ export function blobTop(frame, area, readings, { puff, most, laceSize, laceDepth
     const wide = p.wide / 2 + ROOF, reach = Math.ceil(wide / s), ci = Math.round((p.x - x0) / s), cj = Math.round((p.y - y0) / s);
     for (let j = Math.max(0, cj - reach); j <= Math.min(ny - 1, cj + reach); j++) for (let i = Math.max(0, ci - reach); i <= Math.min(nx - 1, ci + reach); i++) if (Math.hypot(i - ci, j - cj) * s <= wide) need[j * nx + i] = PIN_DEPTH + ROOF;
   }
+  // How far lace may sink into an upright side: more in a wide blob, less in a slim one.
+  const side = Math.min(clamp(0.2 * middle.room, 1.4, 5), 0.45 * laceDepth);
   // The blob above a wall this high, with its lace and the rooms inside.
-  const carved = (wall, low = dip, layers) => {
+  const carved = (wall, { low = dip, laced = false } = {}) => {
     const tops = round.map((u, k) => (edge[k] > 0 ? u + wall(k) : 0)), floors = tops.map((z, k) => Math.min(z, Math.max(need[k], z - laceDepth)));
     if (!laceDepth) return { rooms: [], surface: tops, seen: tops, tops };
     const calm = low && blur(low, nx, ny, 0.6 / s);
-    return { tops, ...geode(frame, area, { tops, floors, draw, cell, middle, along, low: calm, layers }) };
+    return { tops, ...geode(frame, area, { tops, floors, draw, cell, middle, along, low: calm, ...(laced ? { rim: side + 1.3 } : {}) }) };
   };
-  return { carved, round, tall, cell, middle, draw, along };
+  return { carved, round, tall, cell, middle, draw, along, side };
 }
 
-// The same lace on an upright wall. It fades out near the floor and the rim, and a
+// The same lace on an upright wall. It starts above the pins, fades out near the rim, and a
 // whole number of repeats fits around, so it closes on itself. Going up, the wall
 // may only come back out 1 mm for every mm of height, so every opening gets a
 // sloping roof and nothing hangs.
-export function wallLace({ cell, draw, along }, laceDepth, deepest = 5) {
-  const deep = Math.min(deepest, 0.45 * laceDepth), step = 0.4, columns = new Map();
+export function wallLace({ cell, draw, along, side: deep }) {
+  const step = 0.4, columns = new Map();
   return (around, z, p, long) => {
     const id = Math.round(around * long * 4);
     let column = columns.get(id);
@@ -58,7 +60,7 @@ export function wallLace({ cell, draw, along }, laceDepth, deepest = 5) {
       const repeats = Math.max(1, Math.round(long / cell)), count = Math.ceil(p.z / step) + 2, u = 2 * repeats * around;
       column = new Float32Array(count);
       for (let i = 0; i < count; i++) {
-        const h = i * step, fade = clamp((h - 2.5) / 3, 0, 1) * clamp((p.z - 2 - h) / 3, 0, 1);
+        const h = i * step, fade = clamp((h - PIN_DEPTH - ROOF) / 3, 0, 1) * clamp((p.z - 2 - h) / 3, 0, 1);
         if (!fade) continue;
         const away = (draw(u, (2 * h) / cell, along(p.x))[1] * cell) / 2, fine = (draw(1.6 * u + 0.4, (3.2 * h) / cell, along(p.x))[1] * cell) / 3.2;
         // Two ledges, then the back of the opening with a finer lace of its own.

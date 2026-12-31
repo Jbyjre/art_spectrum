@@ -94,7 +94,7 @@ const app = {
       const { width, height, data } = app.derived.picture, { how, ring, set, crop: { left, top, right, bottom } } = app.work;
       const found = await app.ask('find', { picture: { width, height, data }, how, ring: ring && ring.map(({ x, y }) => ({ x: (x - left) / (right - left), y: (y - top) / (bottom - top) })), most: set.blobs });
       if (photo !== app.work.photo || key !== seeking(app.work)) return;
-      Object.assign(app.work, { map: pack(found), colors: found.shapes.map(() => freshColor()), lost: found.lost, found: key, kind: found.how, sure: found.sure });
+      Object.assign(app.work, { map: pack(found), colors: found.shapes.map(() => freshColor()), lost: found.lost, found: key, kept: found.how, sure: found.sure });
       app.finding = false;
       app.changed('found', !again);
       const words = found.blind ? "The part that spots the art didn't load, so the page used everything in the photo. Circle your piece, or check the internet and press Find them again." : found.trouble;
@@ -203,11 +203,12 @@ const app = {
   // Once things are quiet, swap in the shape at full detail. A small part can
   // show up only there, so the plates on the page follow it too.
   async sharpen() {
-    if (!sharpener || sharpening || shaping !== wanted || !app.made || app.step === 'blobs' || app.step === 'rub') return;
+    // With few cores there is one worker for everything, so it waits until someone wants to print.
+    if ((!sharpener && app.step !== 'print') || sharpening || shaping !== wanted || !app.made || app.step === 'blobs' || app.step === 'rub') return;
     const key = shaping, under = ground(app.work);
     sharpening = true;
     try {
-      const made = await app.ask('look', { ...app.plan(), sharp: true }, sharpener);
+      const made = await app.ask('look', { ...app.plan(), sharp: true }, sharpener || worker);
       if (key === shaping && key === wanted && app.step !== 'rub') app.use({ ...made, ground: under });
     } catch (problem) {
       console.error(problem);       // the quick shape stays up

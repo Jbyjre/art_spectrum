@@ -14,7 +14,7 @@ const BASE_TALL = 13, SLOT_FLOOR = 2.6;
 const FRONT = [[1, 0, 0], [0, 0, -1], [0, 1, 0]];
 const BACK = [[-1, 0, 0], [0, 0, 1], [0, 1, 0]];
 
-export function puffy(K, map, readings, set, spacing, { marks, must }) {
+export function puffy(K, map, readings, set, spacing, { marks, must, hint }) {
   let width = set.size, tall = (set.size * map.height) / map.width;
   if (tall > 1.03 * set.size) { width *= (1.03 * set.size) / tall; tall = 1.03 * set.size; }
   const frame = layOut(map, { width, tall, soft: set.soft, spacing, must });
@@ -34,13 +34,13 @@ export function puffy(K, map, readings, set, spacing, { marks, must }) {
     if (spots.number) numbers.push({ text: String(i + 1), ...spots.number });
     const [center] = roomiest(frame, area.edge, 1, 0, 0);
     const make = (side) => {
-      const wall = SIDE + side, made = round.carved(() => wall), rim = new Float32Array(made.surface.length).fill(wall);
+      const wall = SIDE + side, laced = wall > 12 && set.laceDepth > 0, made = round.carved(() => wall, { laced }), rim = new Float32Array(made.surface.length).fill(wall);
       area.carved ||= made;
       made.tops.forEach((h, k) => { if (area.edge[k] > 0) { weight += h; pullX += h * X(k); } });
-      return drill(K, hollow(K, solidFrom(K, skin(frame, area.edge, made.surface, rim, wall > 9 && set.laceDepth ? wallLace(round, set.laceDepth) : null)), frame, made.rooms), spots, set, `${i + 1}`);
+      return drill(K, hollow(K, solidFrom(K, skin(frame, area.edge, hint ? made.seen : made.surface, rim, laced ? wallLace(round) : null)), frame, hint ? [] : made.rooms), spots, set, `${i + 1}`);
     };
     const step = set.step * Math.max(0, 1 - center.y / tall), front = make(step);
-    area.face = (dip) => { const wall = SIDE + step; return skin(frame, area.edge, round.carved(() => wall, dip).seen, new Float32Array(area.edge.length).fill(wall)); };
+    area.face = (dip) => { const wall = SIDE + step; return skin(frame, area.edge, round.carved(() => wall, { low: dip }).seen, new Float32Array(area.edge.length).fill(wall)); };
     reach = Math.max(reach, front.boundingBox().max[2]);
     parts.push({ id: `${i + 1}F`, blob: i, color: area.color, side: 'front', label: center, solid: front, turn: FRONT, move: [-middle, -HALF, lift], pull: [0, -1, 0] });
     if (set.backs) parts.push({ id: `${i + 1}B`, blob: i, color: area.color, side: 'back', solid: (step ? make(0) : front).mirror([1, 0, 0]), turn: BACK, move: [-middle, HALF, lift], pull: [0, 1, 0] });
@@ -66,6 +66,7 @@ export function puffy(K, map, readings, set, spacing, { marks, must }) {
 function drill(K, solid, { pins, number }, set, text) {
   const holes = pins.map((p) => post(K, p.x, p.y, -1, PIN_DEPTH + 1, (p.wide + set.fit) / 2));
   const out = holes.length ? solid.subtract(K.Manifold.union(holes)) : solid;
+  if (out !== solid) solid.delete();
   return number ? stampBelow(out, [{ section: word(K, text, numberTall(number.room)).section, x: number.x, y: number.y }]) : out;
 }
 

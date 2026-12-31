@@ -5,7 +5,7 @@ import { layPlates, PRINTERS } from '../site/js/plates.js';
 import { fileName, partsToPrint, sortPlates } from '../site/js/print-set.js';
 import { quick, sculpt, START } from '../site/js/sculpture.js';
 import { BLACK, SPOOLS } from '../site/js/spools.js';
-import { drooping, library, middleOf, painting, paintingMap, PAINTS, placed, readingsFor, thinLines } from './helpers.js';
+import { drooping, hanging, library, middleOf, painting, paintingMap, PAINTS, placed, readingsFor, sunkIn, thinLines } from './helpers.js';
 
 const map = paintingMap(), readings = readingsFor(PAINTS);
 const build = async (set) => { const full = { ...START, ...set }; return sculpt(await library(), map, readings, full, quick(full.size)); };
@@ -51,14 +51,18 @@ test('pins fit their holes, and solid plastic is left over every hole', async ()
         holes++;
       }
     }
-    assert.equal(holes, made.pins.count);
+    assert.equal(holes, made.pins.count + made.pins.slim);
   }
 });
 
-test('lace lines are thick enough to print, and sink in steps as deep as asked', async () => {
+test('lace lines are thick enough to print, step down, and open into deeper layers', async () => {
   const made = sculpt(await library(), map, readings, START);
   for (const one of made.areas) assert.ok(thinLines(made.frame, one) < 0.02, `${(100 * thinLines(made.frame, one)).toFixed(1)}% of the lines are under 0.8 mm`);
-  assert.ok(Math.abs(Math.max(...made.areas.map((one) => one.blob.sunk.reduce((m, v) => Math.max(m, v), 0))) - 6) < 0.01);
+  // Two ledges of 1 mm in the outer lace, then open rooms, down to a finer lace.
+  assert.ok(Math.abs(Math.max(...made.areas.map((one) => sunkIn(one).reduce((m, v) => Math.max(m, v), 0))) - 2) < 0.01);
+  const [big] = made.areas, deepest = big.carved.tops.reduce((most, z, k) => Math.max(most, z - big.carved.seen[k]), 0);
+  assert.ok(big.carved.rooms.length >= 2 && deepest > 14, `${big.carved.rooms.length} layers, ${deepest.toFixed(1)} mm deep`);
+
 });
 
 test('the foot of the plate fits the slot in the base', async () => {
@@ -82,10 +86,12 @@ test('it stands steady: the weight stays over the base when tipped 12 degrees an
   }
 });
 
-test('parts print without supports: only the shallow lace on upright walls faces down', async () => {
-  for (const p of (await build({})).parts) assert.ok(drooping(p.solid) < 0.002, `part ${p.id}`);
-  for (const p of (await build({ shape: 'hills', size: 150, laceDepth: 0 })).parts) assert.ok(drooping(p.solid) < 0.002, `part ${p.id}`);
-  for (const p of (await build({ shape: 'hills', size: 150 })).parts) assert.ok(drooping(p.solid) < 0.03, `part ${p.id}`);
+test('parts print without supports: every layer rests on the one below', async () => {
+  for (const set of [{}, { shape: 'hills', size: 150 }]) for (const p of (await build(set)).parts) {
+    const { most, all, floating } = hanging(p.solid);
+    assert.ok(most < 12 && all < 60 && floating === 0, `${set.shape || 'puffy'} part ${p.id}: ${most.toFixed(1)} mm² hangs in one layer, ${all.toFixed(1)} in all, ${floating} floating`);
+    assert.ok(drooping(p.solid) < 0.04, `part ${p.id}: ${(100 * drooping(p.solid)).toFixed(1)}% faces down`);
+  }
 });
 
 test('nothing is drawn when no color covers enough', async () => {

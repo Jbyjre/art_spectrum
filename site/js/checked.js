@@ -19,7 +19,7 @@ const MARKS = {
   paint: (m) => number(m.r) && list(m.points).length > 0 && m.points.every(point),
 };
 
-export function checkedWork(work) {
+export function checkedWork({ smooth, outs, ...work }) {
   const { left, top, right, bottom } = work.crop || {}, crop = [left, top, right, bottom].every((v) => v >= 0 && v <= 1) && right - left > 0.05 && bottom - top > 0.05;
   const set = { ...START };
   for (const [key, other] of Object.entries(START)) {
@@ -38,10 +38,10 @@ export function checkedWork(work) {
   return {
     ...work, piece: words(work.piece, 60) || newId(), set: { ...set, shape: Object.hasOwn(SHAPES, set.shape) ? set.shape : START.shape, title: words(set.title, 18), pin: { ...START.pin, diameter: work.set?.pin?.diameter === 1.75 ? 1.75 : 4 } },
     title: words(work.title, 60), photo: /^data:image\//.test(work.photo) ? work.photo : null, crop: crop ? { left, top, right, bottom } : { left: 0, top: 0, right: 1, bottom: 1 },
-    found: words(work.found, 20000), how: ['piece', 'whole'].includes(work.how) ? work.how : '', kind: words(work.kind, 10), sure: work.sure !== false, ring: ring.length > 2 ? ring : null,
-    ...(old ? { smooth: between(work.smooth, [0, 8], 2), outs: taps(work.outs) } : { smooth: undefined, outs: undefined }),
+    found: words(work.found, 20000), how: ['piece', 'whole'].includes(work.how) ? work.how : '', kept: ['piece', 'whole', 'ring'].includes(work.kept) ? work.kept : '', sure: work.sure !== false, ring: ring.length > 2 ? ring : null,
+    ...(old ? { smooth: between(smooth, [0, 8], 2), outs: taps(outs) } : {}),
     map: map ? { width: map.width, height: map.height, runs: work.map.runs } : null, colors: map || old ? colors : [], lost,
-    marks: list(work.marks).filter((m) => Object.hasOwn(MARKS, m?.kind) && MARKS[m.kind](m)),
+    marks: list(work.marks).filter((m) => Object.hasOwn(MARKS, m?.kind) && MARKS[m.kind](m)).map((m) => (m.rough && !numbers(m.rough, m.dips?.length) ? { ...m, rough: undefined } : m)),
     paper: Object.fromEntries(['white', 'black'].map((k) => [k, numbers(work.paper?.[k], 8) ? work.paper[k] : null])),
     printer: Object.hasOwn(PRINTERS, work.printer) ? work.printer : 'u1', baseRoll: words(work.baseRoll, 60) || 'black', oneColor: work.oneColor === true, example: work.example === true,
   };

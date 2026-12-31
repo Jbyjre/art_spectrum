@@ -40,11 +40,12 @@ class Heap {
 // tops: the height of the smooth blob at every grid point. floors: how low the
 // lace may reach there. draw: the blob's lace. low: 0 where the art is smooth to 1
 // where it dips, or null for lace everywhere. The answer holds the surface seen
-// from above, the rooms to cut out, and how far down it all goes.
-export function geode({ nx, ny, spacing: s, x0, y0 }, { edge, mask }, { tops, floors, draw, cell, middle, along, low = null, layers = LAYERS.length }) {
+// from above, the rooms to cut out, and how far down it all goes. `rim` is how
+// much wall the rooms leave, which is more where the wall has lace of its own.
+export function geode({ nx, ny, spacing: s, x0, y0 }, { edge, mask }, { tops, floors, draw, cell, middle, along, low = null, layers = LAYERS.length, rim = RIM }) {
   const n = nx * ny, around = [-1, 1, -nx, nx, -nx - 1, -nx + 1, nx - 1, nx + 1], far = around.map((_, i) => (i < 4 ? s : s * Math.SQRT2));
   const rooms = [];
-  let top = Float32Array.from(tops), held = null, seen = null, shares = null, first = null;
+  let top = Float32Array.from(tops), held = null, seen = null, shares = null, first = null, sunk = 0;
   for (let level = 0; level < layers; level++) {
     const L = LAYERS[level], size = cell * L.size, cos = Math.cos(L.turn), sin = Math.sin(L.turn), reach = L.half + L.ledges * L.wide;
     // Where this lace is open.
@@ -73,7 +74,7 @@ export function geode({ nx, ny, spacing: s, x0, y0 }, { edge, mask }, { tops, fl
     for (let k = 0; k < n; k++) {
       if (!mask[k] || into[k] > 0) continue;
       solid[k] = 1;
-      if (edge[k] < RIM || into[k] < -reach - SOLID || top[k] - thick - below[k] < LOW || (held && held[k])) rest[k] = 1;
+      if (edge[k] < rim || into[k] < -reach - SOLID || top[k] - thick - below[k] < LOW || (held && held[k])) rest[k] = 1;
     }
     const roof = new Float32Array(n).fill(Infinity), heap = new Heap();
     const spread = () => {
@@ -111,7 +112,7 @@ export function geode({ nx, ny, spacing: s, x0, y0 }, { edge, mask }, { tops, fl
     // The room itself: under the lines up to their arches, and open to above between them.
     const { from } = nearestTo(solid, nx, ny), space = new Uint8Array(n), ceiling = new Float32Array(n);
     for (let k = 0; k < n; k++) {
-      if (!mask[k] || edge[k] < RIM || rest[k]) continue;
+      if (!mask[k] || edge[k] < rim || rest[k]) continue;
       if (into[k] > 0 && top[k] - below[k] < 0.6) continue;
       space[k] = 1;
     }
@@ -119,7 +120,9 @@ export function geode({ nx, ny, spacing: s, x0, y0 }, { edge, mask }, { tops, fl
       const under = from[k] >= 0 && roof[from[k]] < Infinity ? Math.min(roof[from[k]], top[k] - L.under) : top[k];
       ceiling[k] = under + (top[k] + (level ? 0.55 : 3) - under) * share[k];
     }
-    rooms.push({ space: blur(depth(space, nx, ny), nx, ny, Math.min(1, 0.45 / s)).map((d) => d * s), ceiling, floor: below, solid, share, rest });
+    const bottom = into.reduce((most, d, k) => (d > 0 ? Math.max(most, tops[k] - below[k]) : most), 0);
+    rooms.push({ space: blur(depth(space, nx, ny), nx, ny, Math.min(1, 0.45 / s)).map((d) => d * s), ceiling, floor: below, share, into, cuts: [...Array.from({ length: L.ledges }, (_, i) => ({ reach: (L.ledges - i) * L.wide, depth: sunk + (i + 1) * L.step })), { reach: 0, depth: bottom }] });
+    sunk = bottom;
     if (seen) seen.forEach((_, k) => { seen[k] += (surface[k] - top[k]) * shares[k]; }); else { seen = Float32Array.from(surface); first = surface; }
     shares = shares ? shares.map((v, k) => v * share[k]) : share;
     for (let k = 0; k < n; k++) seen[k] += (below[k] - surface[k]) * shares[k];

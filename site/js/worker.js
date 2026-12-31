@@ -8,7 +8,7 @@ import { artIn } from './eye.js';
 import { find, prepare, shapeAt } from './find.js';
 import { dipsFor, owner, rowsFor } from './marks.js';
 import { shaded, shadedSkin } from './mesh.js';
-import { toDXF, toSVG } from './outlines.js';
+import { flatLayers, toDXF, toSVG } from './outlines.js';
 import { partsList } from './parts-list.js';
 import { PRINTERS } from './plates.js';
 import { fileName, namePlates, partsToPrint, printSet, sortPlates } from './print-set.js';
@@ -41,11 +41,11 @@ const shown = (solid) => solid.slice(1).simplify(0.2).toPolygons().filter((ring)
 
 // Once in a while a shape has a spot the 3D library can't close. A slightly
 // different grid gets around it.
-function shape(K, { map, readings, marks, must, set }, spacing) {
+function shape(K, { map, readings, marks, must, set }, spacing, hint = false) {
   if (Math.max(map.width / map.height, map.height / map.width) > 5) throw new Problem(NARROW);
   for (const stretch of [1, 1.05, 0.93]) {
     try {
-      const made = sculpt(K, map, readings, set, spacing * stretch, { marks, must });
+      const made = sculpt(K, map, readings, set, spacing * stretch, { marks, must, hint });
       if (!made) throw new Problem(EMPTY);
       if (made.parts.every((p) => p.solid.status() === 'NoError' && !p.solid.isEmpty())) return made;
     } catch (problem) {
@@ -55,9 +55,10 @@ function shape(K, { map, readings, marks, must, set }, spacing) {
   throw new Problem(STUCK);
 }
 
-// A quick shape by default, or with `sharp` the same detail as the print files.
+// A quick shape by default, or with `sharp` the same detail as the print files,
+// with all the rooms inside.
 export function look(K, plan) {
-  const { set, sharp } = plan, made = shape(K, plan, sharp ? fine(set.size) : quick(set.size));
+  const { set, sharp } = plan, made = shape(K, plan, sharp ? fine(set.size) : quick(set.size), !sharp);
   const parts = made.parts.map(({ solid, ...part }) => ({
     ...part, ...facts(solid), mesh: shaded(triangles(solid)),
     outline: part.color >= 0 && part.side !== 'back' ? shown(solid) : null,
@@ -102,15 +103,20 @@ export async function files(K, plan) {
   const named = namePlates(plates, fullName);
   const extras = [['parts-list.html', partsList({ title, made, plates: named, names, rolls, baseRoll, printer, picture, set, guessed })]];
   if (project) extras.push(['project.json', project]);
-  const flat = made.parts.map((p) => ({ ...p, outline: p.color >= 0 && p.side !== 'back' ? p.solid.slice(1).simplify(0.05).toPolygons() : null }));
-  if (project) extras.push(['outlines.svg', toSVG(flat, (p) => rolls[p.color].hex)], ['outlines.dxf', toDXF(flat)]);
+  if (project) { const layers = flatLayers(made); extras.push(['outlines.svg', toSVG(layers, (l) => rolls[l.color].hex)], ['outlines.dxf', toDXF(layers)]); }
   return { name: `${fileName(title)}.zip`, bytes: await printSet({ title, plates: named, extras }) };
 }
 
+// Only the flat outlines, in 'dxf' or 'svg'.
+export function flat(K, plan) {
+  const layers = flatLayers(shape(K, plan, fine(plan.set.size)));
+  return { words: plan.kind === 'dxf' ? toDXF(layers) : toSVG(layers, (l) => plan.hexes[l.color]) };
+}
+
 if (typeof WorkerGlobalScope !== 'undefined') {
-  const JOBS = { look: async (plan) => look(await engine(), plan), files: async (plan) => files(await engine(), plan), blob, find: seek, grow };
+  const JOBS = { look: async (plan) => look(await engine(), plan), files: async (plan) => files(await engine(), plan), flat: async (plan) => flat(await engine(), plan), blob, find: seek, grow };
   // Big answers move to the page instead of being copied.
-  const heavy = { look: ({ parts }) => parts.map((p) => p.mesh.buffer), files: ({ bytes }) => [bytes.buffer], blob: ({ mesh }) => (mesh ? [mesh.buffer] : []), find: ({ labels }) => [labels.buffer], grow: () => [] };
+  const heavy = { look: ({ parts }) => parts.map((p) => p.mesh.buffer), files: ({ bytes }) => [bytes.buffer], blob: ({ mesh }) => (mesh ? [mesh.buffer] : []), find: ({ labels }) => [labels.buffer], grow: () => [], flat: () => [] };
   const run = async ({ id, job, plan }) => {
     try {
       const answer = await JOBS[job](plan);

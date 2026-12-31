@@ -31,7 +31,7 @@
     <button role="tab" data-step="photo" id="tab-photo" aria-controls="step-photo"><b>1</b> Photo</button>
     <button role="tab" data-step="blobs" id="tab-blobs" aria-controls="step-blobs"><b>2</b> Shapes</button>
     <button role="tab" data-step="rub" id="tab-rub" aria-controls="step-rub"><b>3</b> Rub</button>
-    <button role="tab" data-step="shape" id="tab-shape" aria-controls="step-shape"><b>4</b> Shape</button>
+    <button role="tab" data-step="shape" id="tab-shape" aria-controls="step-shape"><b>4</b> Sculpture</button>
     <button role="tab" data-step="print" id="tab-print" aria-controls="step-print"><b>5</b> Print</button>
   </div>
 
@@ -93,7 +93,7 @@
 
     <div role="tabpanel" id="step-rub" aria-labelledby="tab-rub" class="step" hidden>
       <h2>Rub the surface</h2>
-      <p>It works like rubbing a crayon over a coin. Where your art dips, lace sinks into the blob. Bumps stay smooth.</p>
+      <p>It works like rubbing a crayon over a coin. Where your art is smooth, the blob stays plain. Where it is rough, the dips open up into lace.</p>
       <div class="chips" id="tools" role="group" aria-label="How to read the surface"></div>
       <p id="rub-now" class="now" role="status"></p>
       <p class="note" id="rub-note" role="status"></p>
@@ -115,6 +115,7 @@
         <div class="chips"><button type="button" class="chip" id="brush-lace">Lace</button><button type="button" class="chip" id="brush-smooth">Smooth</button></div>
         <label class="slider">Brush size <input type="range" id="brush-size" min="0.01" max="0.09" step="0.005"></label>
       </div>
+      <label class="slider" id="sense-row" hidden>What counts as rough <input type="range" id="sense" min="-1" max="1" step="0.1" aria-describedby="sense-words"><span class="small" id="sense-words">Left: only deep dips. Right: every small bump. It reads all your slides again, so there is nothing to redo.</span></label>
       <ul class="color-rows" id="blob-rows"></ul>
       <div id="off-art" class="group" hidden><h3>Not on a blob</h3><p class="small">These rows lie outside the blobs since you changed them. They are kept, and you can put them on one.</p><div id="off-rows" class="group"></div></div>
       <details><summary>White and black paper</summary>
@@ -126,11 +127,11 @@
         <p class="small">The page keeps the sensor's numbers exactly as they came in, and saves them in your project too. <span id="reading-count"></span></p>
         <button class="link" type="button" id="csv">Save them as a spreadsheet</button>
       </details>
-      <button class="button" type="button" id="to-shape">Next: shape</button>
+      <button class="button" type="button" id="to-shape">Next: sculpture</button>
     </div>
 
     <div role="tabpanel" id="step-shape" aria-labelledby="tab-shape" class="step" hidden>
-      <h2>Shape it</h2>
+      <h2>Set up the sculpture</h2>
       <fieldset class="choice"><legend>Sculpture</legend>
         <label><input type="radio" name="shape" value="puffy"> <span><b>Puffy blobs</b> Stands up on a small base</span></label>
         <label><input type="radio" name="shape" value="hills"> <span><b>Soft hills</b> Lies in a tray, tallest at the back</span></label>
@@ -151,7 +152,8 @@
       </div>
       <label class="slider">Room around pins <output id="out-fit"></output><input type="range" id="set-fit" step="0.05"></label>
       <p class="small">If pins won't go in, raise this by 0.05 mm. The practice blob in step 5 is a quick way to find out.</p>
-      <div class="row"><span class="small">Flat outlines, for Fusion or another drawing program:</span><button class="link" type="button" id="dxf">DXF</button><button class="link" type="button" id="svg">SVG</button></div>
+      <div class="row"><span class="small">Flat outlines for Fusion, with a layer for each depth of the lace:</span><button class="link" type="button" id="dxf">DXF</button><button class="link" type="button" id="svg">SVG</button></div>
+      <p class="small" id="flat-note" role="status"></p>
       <div class="row"><button class="button" type="button" id="to-print">Next: print</button><button class="link" type="button" id="start-values">Back to starting values</button></div>
     </div>
 

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Link } from '../site/js/link.js';
-import { judge, parseSample, swapped, Watcher } from '../site/js/rub.js';
+import { judge, laceFrom, parseSample, swapped, Watcher } from '../site/js/rub.js';
 import { follows, pretendSerial, slideLines, waves } from './pretend.js';
 
 const BUMPS = waves(3, 2.5);
@@ -62,9 +62,9 @@ test('a flooded sensor says to turn off the lamp', () => {
   assert.match(said.words, /too bright/);
 });
 
-test('a flat surface is called smooth, with even lace', () => {
+test('a flat surface is called smooth and gets no lace', () => {
   const [said] = hear(slideLines({ before: 1, after: 1 })).said;
-  assert.ok(said.ok && said.swing < 0.03 && Math.max(...said.dips) - Math.min(...said.dips) < 12, said.words);
+  assert.ok(said.ok && said.swing < 0.03 && /stays plain/.test(said.words) && Math.max(...laceFrom(said)) < 50, said.words);
 });
 
 test('nothing happens while the foot is held in the air, even when the room changes', () => {

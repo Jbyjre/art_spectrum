@@ -13,7 +13,7 @@ const FLOOR = 4.2, RIM = 3, WALL = 3.2;
 const PIN_IN_TRAY = 3.4;
 const UP = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
-export function hills(K, map, readings, set, spacing, { marks, must }) {
+export function hills(K, map, readings, set, spacing, { marks, must, hint }) {
   let width = set.size, deep = (SQUASH * set.size * map.height) / map.width;
   if (deep > 0.93 * set.size) { width *= (0.93 * set.size) / deep; deep = 0.93 * set.size; }
   const frame = layOut(map, { width, tall: deep, soft: set.soft, spacing, must });
@@ -33,10 +33,11 @@ export function hills(K, map, readings, set, spacing, { marks, must }) {
     area.mask.forEach((v, k) => { if (v) { cells++; rows += y0 + Math.floor(k / nx) * s; } });
     const place = rows / cells / deep;
     const rim = climb.map((f) => Math.max(10, low + (high - low) * (0.72 * place + 0.28 * f) - 0.04 * set.size));
-    area.face = (dip) => skin(frame, area.edge, round.carved((k) => rim[k], dip).seen, rim);
-    const made = round.carved((k) => rim[k]);
+    const laced = set.laceDepth > 0;
+    area.face = (dip) => skin(frame, area.edge, round.carved((k) => rim[k], { low: dip, laced }).seen, rim);
+    const made = round.carved((k) => rim[k], { laced });
     area.carved = made;
-    let solid = hollow(K, solidFrom(K, skin(frame, area.edge, made.surface, rim, set.laceDepth ? wallLace(round, set.laceDepth) : null)), frame, made.rooms);
+    let solid = hollow(K, solidFrom(K, skin(frame, area.edge, hint ? made.seen : made.surface, rim, laced ? wallLace(round) : null)), frame, hint ? [] : made.rooms);
     if (spots.pins.length) solid = solid.subtract(K.Manifold.union(spots.pins.map((p) => post(K, p.x, p.y, -1, PIN_DEPTH + 1, (p.wide + set.fit) / 2))));
     pins.push(...spots.pins);
     if (spots.number) {

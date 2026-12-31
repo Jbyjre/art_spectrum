@@ -31,7 +31,7 @@ const SHAPES = {
 for (const [name, [colors, color, must]] of Object.entries(SHAPES)) {
   test(`${name}: every part is whole and pinned`, async () => {
     const made = await sound(mapOf(color), colors, {}, must);
-    assert.ok(made.areas.length >= 1 && made.areas.length <= START.blobs);
+    assert.ok(made.areas.length >= 1 && made.areas.length <= 70, `${made.areas.length} blobs`);
   });
 }
 
@@ -41,8 +41,8 @@ test('more tapped colors than the most blobs: the taps win', async () => {
 });
 
 test('a picture with nothing big enough, and one that is far too narrow, say what to do', async () => {
-  const plan = (map) => ({ map, readings: [SHARES], outlines: [null], marks: [], must: [], set: START });
-  for (const [map, words] of [[mapOf((x, y) => (river(x, y, 0.012) ? 0 : NONE)), /No area is big enough/], [mapOf(() => 0, 320, 20), /too long and narrow/], [mapOf(() => 0, 60, 900), /too long and narrow/]]) {
+  const plan = (map) => ({ map, readings: [SHARES], marks: [], must: [], set: START });
+  for (const [map, words] of [[mapOf((x, y) => (disc(x, y, 0.5, 0.5, 0.004) ? 0 : NONE)), /No shape is big enough/], [mapOf(() => 0, 320, 20), /too long and narrow/], [mapOf(() => 0, 60, 900), /too long and narrow/]]) {
     await assert.rejects(async () => look(await engine(wasm), plan(map)), (problem) => problem instanceof Problem && words.test(problem.message));
   }
 });

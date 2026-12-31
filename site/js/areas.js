@@ -1,7 +1,7 @@
 // From a color map to outlines that print: one area for each shape, thin parts
 // made wide enough, corners left alone, and everything in one piece.
 
-import { blur, depth, distanceTo, nearestTo } from './grid.js';
+import { blur, depth, distanceTo, islands, nearestTo } from './grid.js';
 
 const PAD = 14;                 // empty mm around the picture
 const GAP = 0.3;                // mm taken off every edge, so neighbors don't touch
@@ -122,7 +122,11 @@ export function layOut(map, { width, tall, soft = 0.5, spacing: s, must = [] }) 
   list.forEach((p, i) => {
     if (p.name === NOBODY || p.size * area < 0.8 * LEAST) return;
     const mask = maskOf(id, (v) => v === i), edge = edgeOf(mask, nx, ny, s, GAP);
-    if (most(edge) > 0.7 * THIN) areas.push({ color: p.name, size: p.size, edge, mask: maskOf(edge, (v) => v > 0) });
+    // Two halves that only touch by a hair come apart here, and each is a blob of its own.
+    for (const { size, mask: own } of islands(maskOf(edge, (v) => v > 0), nx, ny)) {
+      const mine = edge.map((v, k) => (v > 0 && !own[k] ? -v : v));
+      if (size * area >= 0.5 * LEAST && most(mine) > 0.7 * THIN) areas.push({ color: p.name, size, edge: mine, mask: own });
+    }
   });
   if (!areas.length) return null;
   areas.sort((a, b) => a.color - b.color || b.size - a.size);

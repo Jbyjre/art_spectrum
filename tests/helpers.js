@@ -60,6 +60,22 @@ export function middleOf(solids) {
   return sum.slice(0, 3).map((v) => v / sum[3]);
 }
 
+// Goes up through a part the way a printer does. Each layer may lean out over the
+// one below by a little more than its own height, and nothing may start in the air.
+// Pin holes are short bridges, so counting starts above them.
+export function hanging(solid, layer = 0.2, from = 5.3) {
+  const top = solid.boundingBox().max[2];
+  let before = solid.slice(from - layer), most = 0, all = 0, floating = 0;
+  for (let z = from; z < top; z += layer) {
+    const now = solid.slice(z), over = now.subtract(before.offset(1.25 * layer, 'Round', 2, 12)).offset(-0.1, 'Round', 2, 8).area();
+    all += over;
+    most = Math.max(most, over);
+    for (const piece of now.decompose()) if (piece.area() > 0.4 && piece.intersect(before).area() < 0.02) floating++;
+    before = now;
+  }
+  return { most, all, floating };
+}
+
 // How much of the skin faces down steeply enough to droop, above the pin holes.
 export function drooping(solid) {
   const { points, faces } = triangles(solid);
@@ -75,7 +91,9 @@ export function drooping(solid) {
 
 // The share of a blob's standing lace that is under 0.8 mm wide, 1 mm below its
 // top. Measured between the grid points, because the grid is about that coarse.
-export function thinLines({ nx, ny, spacing }, { edge, mask, blob: { sunk } }, wide = 0.8, by = 3) {
+export const sunkIn = ({ carved: { tops, surface } }) => tops.map((v, k) => v - surface[k]);
+export function thinLines({ nx, ny, spacing }, one, wide = 0.8, by = 3) {
+  const { edge, mask } = one, sunk = sunkIn(one);
   let [l, r, t, b] = [nx, 0, ny, 0];
   mask.forEach((v, k) => { if (v) { l = Math.min(l, k % nx); r = Math.max(r, k % nx); t = Math.min(t, Math.floor(k / nx)); b = Math.max(b, Math.floor(k / nx)); } });
   const w = (r - l + 2) * by, h = (b - t + 2) * by, lines = new Uint8Array(w * h);
@@ -99,14 +117,14 @@ export const mapOf = (color, width = 320, height = 240) => ({ width, height, lab
 // Builds a sculpture and checks that every part is whole, closed and pinned.
 export async function sound(map, colors, set, must = []) {
   const readings = Array.from({ length: colors }, () => SHARES), full = { ...START, ...set };
-  const made = sculpt(await engine(wasm), map, readings, full, quick(full.size), { outlines: readings.map(() => null), must });
+  const made = sculpt(await engine(wasm), map, readings, full, quick(full.size), { must });
   if (!made) return null;
   for (const p of made.parts) {
     assert.equal(p.solid.status(), 'NoError', p.id);
     assert.equal(openEdges(triangles(p.solid)), 0, `part ${p.id} is closed`);
     assert.equal(p.solid.decompose().length, 1, `part ${p.id} is one piece`);
   }
-  assert.ok(made.pins.count >= made.areas.length, `${made.pins.count} pins for ${made.areas.length} blobs`);
+  assert.ok(made.pins.count + made.pins.slim >= made.areas.length, `${made.pins.count} pins for ${made.areas.length} blobs`);
   for (const color of must) assert.ok(made.areas.some((a) => a.color === color), `the tapped color ${color} has a blob`);
   return made;
 }

@@ -79,9 +79,9 @@ export function drawPhotoStep({ work, finding }) {
   $('photo-label').classList.toggle('quiet', !!work.photo);
   if (document.activeElement !== $('title')) $('title').value = work.title;
   for (const side of SIDES) $(`crop-${side}`).value = Math.round(100 * work.crop[side]);
-  for (const [id, on] of [['piece', work.kind === 'piece'], ['whole', work.kind === 'whole'], ['ring', work.kind === 'ring']]) $(`take-${id}`).ariaPressed = String(circling ? id === 'ring' : !finding && on);
+  for (const [id, on] of [['piece', work.kept === 'piece'], ['whole', work.kept === 'whole'], ['ring', work.kept === 'ring']]) $(`take-${id}`).ariaPressed = String(circling ? id === 'ring' : !finding && on);
   $('take-now').textContent = circling ? 'Draw a line around your piece on the photo.' : finding ? 'Looking for the art.'
-    : !work.map ? '' : work.kind === 'by hand' ? '' : work.sure ? 'The faded part stays out. If that is wrong, choose another one.' : "I'm not sure about this photo. If the faded part is wrong, choose another one or circle your piece.";
+    : !work.map || !work.kept ? '' : work.sure ? 'The faded part stays out. If that is wrong, choose another one.' : "I'm not sure about this photo. If the faded part is wrong, choose another one or circle your piece.";
 }
 
 // A drawing made for this page, with its shapes already found.
