@@ -2,14 +2,14 @@
 // back, standing in a shallow tray.
 
 import { layOut, roomiest } from './areas.js';
-import { blobTop, numberTall, pinsAndNumber, wallLace } from './blobs.js';
+import { blobTop, numberTall, PIN_DEPTH, pinsAndNumber, wallLace } from './blobs.js';
 import { blur } from './grid.js';
 import { skin } from './skin.js';
 import { post, solidFrom, stampBelow, word } from './solids.js';
 
 const SQUASH = 0.74;            // depth of the floor plan against the photo's height
 const FLOOR = 4.2, RIM = 3, WALL = 3.2;
-const PIN_DEPTH = 5, PIN_IN_TRAY = 3.4;
+const PIN_IN_TRAY = 3.4;
 const UP = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
 export function hills(K, map, readings, set, spacing) {
@@ -25,15 +25,14 @@ export function hills(K, map, readings, set, spacing) {
 
   const parts = [], pins = [], numbers = [], move = [-width / 2, -deep / 2, FLOOR];
   areas.forEach((area, i) => {
-    const touches = readings[area.color];
-    const round = blobTop(frame, area, touches, { puff: set.puff, most: 0.147 * width, laceSize: set.laceSize, laceDepth: set.laceDepth });
+    const spots = pinsAndNumber(frame, area, set.pin);
+    const round = blobTop(frame, area, readings[area.color], { ...set, most: 0.147 * width, pins: spots.pins, pin: set.pin.diameter });
+    area.blob = round;
     let rows = 0, cells = 0;
     area.mask.forEach((v, k) => { if (v) { cells++; rows += y0 + Math.floor(k / nx) * s; } });
     const place = rows / cells / deep;
     const rim = climb.map((f) => Math.max(10, low + (high - low) * (0.72 * place + 0.28 * f) - 0.04 * set.size));
-    const top = round.top.map((u, k) => u + rim[k]);
-    let solid = solidFrom(K, skin(frame, area.edge, top, rim, set.laceDepth ? wallLace(round, 0.38 * set.laceDepth) : null));
-    const spots = pinsAndNumber(frame, area, set.pin);
+    let solid = solidFrom(K, skin(frame, area.edge, round.top((k) => rim[k]), rim, set.laceDepth ? wallLace(round, set.laceDepth) : null));
     if (spots.pins.length) solid = solid.subtract(K.Manifold.union(spots.pins.map((p) => post(K, p.x, p.y, -1, PIN_DEPTH + 1, (set.pin.diameter + set.fit) / 2))));
     pins.push(...spots.pins);
     if (spots.number) {

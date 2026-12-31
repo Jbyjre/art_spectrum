@@ -69,11 +69,11 @@ test('lace repeats, stays between 0 and 1, and shifts from the left touch to the
   const [red, blue] = ['#c0392f', '#3583b8'].map((h) => shares(guess(h, SPOOLS))), draw = lace([red, blue]), onlyRed = lace([red]);
   let different = 0;
   for (let i = 0; i < 300; i++) {
-    const u = (i * 0.137) % 2, v = (i * 0.371) % 2, g = draw(u, v, 0.4);
+    const u = (i * 0.137) % 2, v = (i * 0.371) % 2, [g] = draw(u, v, 0.4);
     assert.ok(g >= 0 && g <= 1);
-    assert.ok(Math.abs(g - draw(u + 2, v - 2, 0.4)) < 1e-6);
-    if (Math.abs(draw(u, v, 0) - draw(u, v, 1)) > 0.2) different++;
-    assert.equal(onlyRed(u, v, 0), onlyRed(u, v, 1));
+    assert.ok(Math.abs(g - draw(u + 2, v - 2, 0.4)[0]) < 1e-6);
+    if (Math.abs(draw(u, v, 0)[0] - draw(u, v, 1)[0]) > 0.2) different++;
+    assert.equal(onlyRed(u, v, 0)[0], onlyRed(u, v, 1)[0]);
   }
   assert.ok(different > 60);
 });

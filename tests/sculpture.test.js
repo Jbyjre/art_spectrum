@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openEdges, triangles } from '../site/js/files3d.js';
+import { opened } from '../site/js/grid.js';
 import { layPlates, PRINTERS } from '../site/js/plates.js';
 import { partsToPrint, sortPlates } from '../site/js/print-set.js';
 import { quick, sculpt, START } from '../site/js/sculpture.js';
@@ -12,7 +13,7 @@ const build = async (set) => { const full = { ...START, ...set }; return sculpt(
 const SETS = {
   'puffy blobs': {}, 'puffy blobs, small': { size: 95 }, 'puffy blobs, large and stepped': { size: 240, step: 24, title: 'Lake & house' },
   'puffy blobs, front only': { backs: false, laceDepth: 0 }, 'puffy blobs, filament pins': { pin: { diameter: 1.75, most: 2 } },
-  'soft hills': { shape: 'hills', size: 150 }, 'soft hills, small and steep': { shape: 'hills', size: 95, rise: 1.3, laceDepth: 4.6 },
+  'soft hills': { shape: 'hills', size: 150 }, 'soft hills, small and steep': { shape: 'hills', size: 95, rise: 1.3, laceDepth: 7 },
 };
 
 for (const [name, set] of Object.entries(SETS)) {
@@ -35,16 +36,37 @@ for (const [name, set] of Object.entries(SETS)) {
   });
 }
 
-test('pins fit their holes, and no hole breaks through a blob', async () => {
-  const made = await build({}), flat = made.parts.filter((p) => p.side === 'front');
-  const pin = made.pins.solid.boundingBox(), long = pin.max[0] - pin.min[0], thick = pin.max[1] - pin.min[1];
-  assert.ok(Math.abs(long - made.pins.long) < 1e-3 && thick <= 4.001 && thick > 3.95);
-  // Closed at the top: a slice just above the holes has no gaps in it.
-  for (const p of flat) {
-    const holes = (z) => p.solid.slice(z).toPolygons().filter((ring) => ring.reduce((sum, [x, y], i) => { const [u, v] = ring[(i + 1) % ring.length]; return sum + x * v - u * y; }, 0) < 0).length;
-    assert.equal(holes(5.4), 0, `part ${p.id}`);
+const area = (ring) => ring.reduce((sum, [x, y], i) => { const [u, v] = ring[(i + 1) % ring.length]; return sum + x * v - u * y; }, 0) / 2;
+
+test('pins fit their holes, and solid plastic is left over every hole', async () => {
+  const K = await library();
+  for (const set of [{}, { size: 95 }, { shape: 'hills', size: 95 }]) {
+    const made = await build(set), pin = made.pins.solid.boundingBox(), long = pin.max[0] - pin.min[0], thick = pin.max[1] - pin.min[1];
+    assert.ok(Math.abs(long - made.pins.long) < 1e-3 && thick <= 4.001 && thick > 3.95);
+    let holes = 0;
+    for (const p of made.parts.filter((one) => one.color >= 0 && one.side !== 'back')) {
+      // Halfway up a pin hole there is no lace yet, so every gap is a hole.
+      for (const ring of p.solid.slice(1.5).toPolygons().filter((r) => area(r) < 0)) {
+        const plug = new K.CrossSection([[...ring].reverse()], 'NonZero').extrude(1.4).translate([0, 0, 5.05]);
+        assert.ok(plug.subtract(p.solid).volume() < 0.01 * plug.volume(), `part ${p.id}`);
+        holes++;
+      }
+    }
+    assert.equal(holes, made.pins.count);
   }
-  assert.ok(made.pins.count >= flat.length);
+});
+
+test('lace lines are thick enough to print, and sink in steps as deep as asked', async () => {
+  const made = await build({}), { frame } = made, s = frame.spacing;
+  let deepest = 0;
+  made.areas.forEach((one) => {
+    const { round, sunk } = one.blob, standing = one.mask.map((v, k) => (v && sunk[k] < 0.5 ? 1 : 0)), ink = standing.reduce((n, v) => n + v, 0);
+    const wide = opened(standing, frame.nx, frame.ny, 0.45 / s).reduce((n, v, k) => n + (v && standing[k] ? 1 : 0), 0);
+    assert.ok(wide / ink > 0.97, `${(100 * (1 - wide / ink)).toFixed(1)}% of the lines are under 0.9 mm`);
+    deepest = Math.max(deepest, ...sunk);
+    assert.ok(round.length === sunk.length);
+  });
+  assert.ok(Math.abs(deepest - 6) < 0.01);
 });
 
 test('the foot of the plate fits the slot in the base', async () => {

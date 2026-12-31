@@ -33,19 +33,20 @@ function loudest(strong) {
   return top || 1;
 }
 
-// Touches of one color, in order from left to right. The returned function
-// gives the line strength at u, v, from 0 in the open spots to 1 on a line. Its
-// `across`, 0 to 1, says how far to shift from the first touch to the last.
-export function lace(touches) {
-  const all = touches.map(strengths), top = all.reduce((sum, s) => sum + loudest(s), 0) / all.length;
+// Readings of one blob, in order from left to right. The returned function gives
+// two numbers at u, v: how strong the line is there, from 0 in the open spots to
+// 1 on a line, and how far away the middle of the nearest line is. Its `across`,
+// 0 to 1, says how far to shift from the first reading to the last.
+export function lace(readings) {
+  const all = readings.map(strengths), top = all.reduce((sum, s) => sum + loudest(s), 0) / all.length;
   const blended = Array.from({ length: 33 }, (_, k) => {
     const t = (k / 32) * (all.length - 1), i = Math.min(all.length - 1, Math.floor(t)), j = Math.min(all.length - 1, i + 1);
     return all[i].map((r, b) => r + (all[j][b] - r) * (t - i));
   });
   return (u, v, across = 0.5) => {
     const [f, fu, fv] = ringing(blended[Math.round(32 * Math.min(1, Math.max(0, across)))], u, v);
-    const s = f / top, slope = Math.hypot(fu, fv) / top / (4 * PI), d = Math.abs(s) / Math.sqrt(slope * slope + 0.0256);
-    return Math.exp(-(0.5 * (s / 0.16) ** 2 + 0.5 * (d / 0.42) ** 2));
+    const s = f / top, steep = Math.hypot(fu, fv) / top, slope = steep / (4 * PI), d = Math.abs(s) / Math.sqrt(slope * slope + 0.0256);
+    return [Math.exp(-(0.5 * (s / 0.16) ** 2 + 0.5 * (d / 0.42) ** 2)), Math.abs(s) / (steep + 1e-6)];
   };
 }
 

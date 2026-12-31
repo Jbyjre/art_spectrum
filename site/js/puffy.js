@@ -1,13 +1,12 @@
 // Puffy blobs: round halves pinned to the front and back of a thin standing plate.
 
 import { layOut, roomiest } from './areas.js';
-import { blobTop, numberTall, pinsAndNumber, wallLace } from './blobs.js';
+import { blobTop, numberTall, PIN_DEPTH, pinsAndNumber, wallLace } from './blobs.js';
 import { skin } from './skin.js';
 import { box, oval, post, solidFrom, stampBelow, word } from './solids.js';
 
 const PLATE = 3.2, HALF = PLATE / 2;
 const SIDE = 3.6;               // mm of upright edge under each round top
-const PIN_DEPTH = 5;
 const BASE_TALL = 13, SLOT_FLOOR = 2.6;
 
 // Picture x, y and height become across, up and towards you (or away).
@@ -27,15 +26,15 @@ export function puffy(K, map, readings, set, spacing) {
   const parts = [], pins = [], numbers = [];
   let reach = 0;
   areas.forEach((area, i) => {
-    const touches = readings[area.color];
-    const round = blobTop(frame, area, touches, { puff: set.puff, most: 0.176 * width, laceSize: set.laceSize, laceDepth: set.laceDepth });
     const spots = pinsAndNumber(frame, area, set.pin);
+    const round = blobTop(frame, area, readings[area.color], { ...set, most: 0.176 * width, pins: spots.pins, pin: set.pin.diameter });
+    area.blob = round;
     spots.pins.forEach((p) => pins.push(p));
     if (spots.number) numbers.push({ text: String(i + 1), ...spots.number });
     const [center] = roomiest(frame, area.edge, 1, 0, 0);
     const make = (side) => {
-      const wall = SIDE + side, top = round.top.map((u) => u + wall), rim = new Float32Array(top.length).fill(wall);
-      return drill(K, solidFrom(K, skin(frame, area.edge, top, rim, wall > 9 && set.laceDepth ? wallLace(round, 0.38 * set.laceDepth) : null)), spots, set, `${i + 1}`);
+      const wall = SIDE + side, top = round.top(() => wall), rim = new Float32Array(top.length).fill(wall);
+      return drill(K, solidFrom(K, skin(frame, area.edge, top, rim, wall > 9 && set.laceDepth ? wallLace(round, set.laceDepth) : null)), spots, set, `${i + 1}`);
     };
     const step = set.step * Math.max(0, 1 - center.y / tall), front = make(step);
     reach = Math.max(reach, front.boundingBox().max[2]);

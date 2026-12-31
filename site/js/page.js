@@ -41,7 +41,7 @@ export function bars(shares) {
 export function drawLace(canvas, touches, hex) {
   const n = canvas.width, ctx = canvas.getContext('2d'), picture = ctx.createImageData(n, n), draw = lace(touches);
   const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  const strong = Float32Array.from({ length: n * n }, (_, k) => draw((2 * (k % n)) / n - 1, 1 - (2 * Math.floor(k / n)) / n, (k % n) / n));
+  const strong = Float32Array.from({ length: n * n }, (_, k) => draw((2 * (k % n)) / n - 1, 1 - (2 * Math.floor(k / n)) / n, (k % n) / n)[0]);
   for (let k = 0; k < n * n; k++) {
     const slope = strong[k] - (strong[k - n - 1] ?? strong[k]), shade = 0.62 + 0.3 * strong[k] + 0.55 * slope;
     rgb.forEach((v, c) => { picture.data[4 * k + c] = Math.min(255, (v + 14) * shade); });
