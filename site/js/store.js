@@ -8,7 +8,7 @@ const WORK = 'art-spectrum-work', ROLLS = 'art-spectrum-rolls', VERSION = 1;
 // Taps and the crop go from 0 to 1 across the whole photo.
 export const fresh = () => ({
   version: VERSION, title: '', photo: null, example: false, crop: { left: 0, top: 0, right: 1, bottom: 1 }, smooth: 2,
-  colors: [], outs: [], paper: { white: [], black: [] }, set: { ...START }, printer: 'u1', baseRoll: 'black',
+  colors: [], outs: [], paper: { white: [], black: [] }, set: { ...START }, printer: 'u1', baseRoll: 'black', oneColor: false,
 });
 export const freshColor = (tap) => ({ taps: [tap], roll: null, touches: [] });
 export const noRolls = () => ({ mine: [], off: [] });

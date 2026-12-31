@@ -11,6 +11,7 @@ export function setUpPrint(app) {
   $('printer').append(...Object.entries(PRINTERS).map(([id, p]) => make('option', { value: id, textContent: `${p.name}, ${p.bed.join(' × ')} mm` })));
   $('printer').onchange = (e) => { app.work.printer = e.target.value; app.changed(); };
   $('base-roll').onchange = (e) => { app.work.baseRoll = e.target.value; app.changed(); };
+  $('one-color').onchange = (e) => { app.work.oneColor = e.target.checked; app.changed(); };
   $('pins').onchange = (e) => { app.work.set.pin = { ...app.work.set.pin, diameter: +e.target.value }; app.changed(); };
 
   const download = async (button, job) => {
@@ -37,13 +38,15 @@ export function setUpPrint(app) {
     // One round blob of the first color, on a small base of its own.
     const n = 60, labels = Uint8Array.from({ length: n * n }, (_, k) => (Math.hypot((k % n) - 29.5, Math.floor(k / n) - 29.5) < 26 ? 0 : 255));
     const all = plan(), one = (list) => list.slice(0, 1);
-    return app.ask('files', { ...all, map: { width: n, height: n, labels }, readings: one(all.readings), rolls: one(all.rolls), names: one(all.names), guessed: one(all.names).filter((x) => all.guessed.includes(x)), set: { ...all.set, shape: 'puffy', size: 48, title: '', step: 0 }, title: 'practice blob', picture: null, project: null });
+    return app.ask('files', { ...all, map: { width: n, height: n, labels }, readings: one(all.readings), rolls: one(all.rolls), names: one(all.names), guessed: one(all.names).filter((x) => all.guessed.includes(x)), set: { ...all.set, shape: 'puffy', size: 52, puff: 1.7, title: '', step: 0 }, title: 'practice blob', picture: null, project: null });
   });
 }
 
 export function drawPrintStep({ work, derived, made }) {
   $('printer').value = work.printer;
   $('pins').value = work.set.pin.diameter;
+  $('one-color').checked = work.oneColor;
+  $('base-words').textContent = work.oneColor ? 'Filament' : 'Filament for the plate, base and pins';
   $('base-roll').replaceChildren(...derived.every.map((r) => make('option', { value: r.id, textContent: fullName(r), selected: r === derived.baseRoll })));
   $('download').disabled = !made;
   if (!made) { $('plates').replaceChildren(); $('total').textContent = 'Shaping the sculpture'; return; }
@@ -60,7 +63,7 @@ export function drawPrintStep({ work, derived, made }) {
     return make('li', {}, make('b', {}, swatch(plate.roll.hex), fullName(plate.roll)), make('span', { textContent: `about ${clock(about.minutes)}, ${Math.round(about.grams)} g` }),
       make('small', { textContent: tally(plate.items) }));
   }));
-  $('total').textContent = `${plates.length} plates, one filament each, no supports. About ${clock(minutes)} in all and ${Math.round(grams / 5) * 5} g.`;
+  $('total').textContent = `${plates.length === 1 ? 'One plate' : `${plates.length} plates, one filament each`}, no supports. About ${clock(minutes)} in all and ${Math.round(grams / 5) * 5} g.`;
   $('too-big').hidden = !tooBig.length;
   $('too-big').textContent = `${tooBig.map((t) => t.name).join(', ')} won't fit on this printer. Make the sculpture smaller in step 4.`;
   $('download').disabled = !!tooBig.length;

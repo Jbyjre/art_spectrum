@@ -45,7 +45,7 @@ export class Derived {
     const picks = pickRolls(lists);
     out.colors = work.colors.map((c, i) => {
       const hex = out.hexes[i] || '#808080', levels = c.touches.length ? c.touches.map((t) => t.level) : [guess(hex, SPOOLS)];
-      return { hex, name: names[i], guessed: !c.touches.length, shares: levels.map(shares), closest: lists[i], roll: findRoll(c.roll) || picks[i], chosen: !!findRoll(c.roll) };
+      return { hex, name: names[i], guessed: !c.touches.length, shares: levels.map(shares), closest: lists[i], roll: work.oneColor ? out.baseRoll : findRoll(c.roll) || picks[i], chosen: !!findRoll(c.roll) };
     });
     return out;
   }
