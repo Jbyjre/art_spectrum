@@ -116,6 +116,28 @@ test('the cable is pulled in the middle of a slide, and the Pico comes back on a
   assert.ok(said[0].ok && said[0].swing > 0.2, said[0].words);
 });
 
+test('a sensor stuck on one number is noticed, and so is its recovery', async () => {
+  const { serial, world } = pretendSerial(), link = join(serial);
+  await link.connect();
+  await link.go();
+  world.stuck = true;
+  await wait(3600);
+  assert.match(link.trouble, /same number/);
+  world.stuck = false;
+  await wait(200);
+  assert.equal(link.trouble, '');
+  await link.close();
+});
+
+test('two Picos plugged in: when the first one is busy, the other is used', async () => {
+  const one = pretendSerial({ busy: 99, known: true }), two = pretendSerial({ known: true });
+  const link = join({ ...two.serial, getPorts: async () => [...await one.serial.getPorts(), ...await two.serial.getPorts()] });
+  assert.equal(await link.known(), true);
+  assert.equal(link.state, 'ready');
+  assert.ok(two.world.opened === 1);
+  await link.close();
+});
+
 test('two tabs: the second one is told to close the first, and connects once it does', async () => {
   const { serial, world } = pretendSerial({ busy: 99 }), link = join(serial);
   await assert.rejects(link.connect(), /other page/);

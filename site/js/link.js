@@ -19,6 +19,7 @@ export function wiring({ trouble, live = [] }) {
   if (trouble === 'dark') return `The Pico is fine, but the sensor has no power. Push in the ${RED}. If that doesn't help, check the ${BLUE}, and the ${YELLOW}.`;
   if (trouble === 'one') return `One signal wire is loose. ${live[0] === 5 ? `Push in the ${BLUE}` : live[0] === 4 ? `Push in the ${YELLOW}` : `Check the ${BLUE}, and the ${YELLOW}`}, at both ends.`;
   if (trouble === 'silent') return `The sensor has power but doesn't answer. Most likely it's the ${BLACK}. Push it in at both ends.`;
+  if (trouble === 'stuck') return "The sensor sends the same number over and over. Unplug the Pico, plug it back in, and check that the sensor's two small lights come on.";
   if (trouble === 'lost') return 'The sensor stopped answering. A wire may have moved. Push all four in at both ends.';
   return '';
 }
@@ -41,6 +42,7 @@ export class Link {
     this.heard = '';
     this.streaming = false;
     this.arrived = [];
+    this.same = 0;
     this.exposure = 8.33;       // ms for one reading, a whole number of blinks of the room's lamps
     if (!serial) return;
     serial.addEventListener('connect', () => this.comeBack());
@@ -72,10 +74,13 @@ export class Link {
   // A Pico this browser already knows, without asking again.
   async known() {
     if (!this.serial || this.port || this.state === 'opening') return false;
-    const [port] = await this.serial.getPorts();
-    if (!port) return false;
-    await this.open(port);
-    return true;
+    let problem = null;
+    for (const port of await this.serial.getPorts()) {
+      try { await this.open(port); } catch (e) { problem = e; continue; }
+      return true;
+    }
+    if (problem) throw problem;
+    return false;
   }
 
   async open(port) {
@@ -254,11 +259,15 @@ export class Link {
     if (line.startsWith('S ')) {
       const s = parseSample(line, this.exposure);
       if (!s) return;
-      const at = performance.now();
-      if (this.trouble) { this.trouble = ''; this.changed(); }
+      // A working sensor never sends the very same counts for three seconds.
+      const at = performance.now(), counts = line.split(' ').slice(6).join(' ');
+      this.same = counts === this.last?.[s.half] ? this.same + 1 : 0;
+      this.last = { ...this.last, [s.half]: counts };
+      const trouble = this.same > 270 ? wiring({ trouble: 'stuck' }) : '';
+      if (this.trouble !== trouble) { this.trouble = trouble; this.changed(); }
       this.arrived.push({ n: s.n, at });
       if (this.arrived.length > 180) this.arrived.shift();
-      this.sample(s, line);
+      this.sample(s);
       return;
     }
     const found = line.indexOf('AS {');
