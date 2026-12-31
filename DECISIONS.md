@@ -4,7 +4,7 @@
 - One filament on each plate. It takes more plates than a four-color print, but there is no waste tower and any printer can do it.
 - Blobs come from the photo alone. Nobody has to trace or model anything, and a slide with the sensor never moves an outline.
 - Five to eight blobs. More of them get too small to look puffy, and fewer don't look like the art.
-- A blob whose widest spot is under about 9 mm joins its neighbor, because a pin wouldn't fit.
+- A blob whose widest spot is under about 9 mm joins its neighbor, because a pin wouldn't fit. A color someone tapped is different: it grows until a pin fits, and gets a short neck if it stands alone.
 - The photo gives the shapes and the sensor gives the surface.
 - Outlines are smoothed by about 2 percent of the width. More than that and mountains lose their peaks.
 - The top of a blob is a soap film with a square root taken, because the plain film has pointed edges like a tent.
@@ -13,10 +13,15 @@
 - Pins are 4 mm with a flat side, printed lying down so they don't snap along a layer.
 - Parts have 0.3 mm shaved off each side, so neighbors don't rub.
 - Numbers go on the flat undersides, where they can't be seen once it's together.
-- Every eighth reading is taken with the LEDs off. That is the room's light, and it is taken out of the readings around it, so a lamp can change in the middle of a slide.
+- Every ninth reading is taken with the LEDs off. That is the room's light, and it is taken out of the readings around it, so a lamp can change in the middle of a slide. Nine is odd, so the room gets measured in all eight colors. With every eighth it was always the same four.
 - The gain stays the same for a whole slide. If it changed on the way, that would look like a bump.
 - A new slide only replaces an old one if it came out well.
+- Every slide is kept as the raw numbers from the Pico, also the ones that weren't used. The dips are worked out from those, so a better way to do it later won't need new slides.
+- A hand that goes there and back leaves the same bumps twice, in reverse. The page notices and uses the way there.
+- A foot that comes off for less than 0.2 seconds was a bounce, not the end of a slide.
 - Marks are saved by their place in the photo, so changing the blobs or the crop later doesn't lose them.
+- Each new shape starts the 3D library fresh. It never gives memory back, and the page used to stop after about sixty changes.
+- Everything in a project file is checked before it's used, because it may come from someone else.
 - The page sends the Pico its program at every connection. The two can't be different versions, and the files on the Pico stay as they were.
 - The LEDs run at 10 mA. Waveshare doesn't publish a limit, so the program refuses more than 20.
 - Filaments are matched by how they look, with hue counting most, so a pale green prints green.

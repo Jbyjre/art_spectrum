@@ -8,19 +8,21 @@ Turn a photo of your art into a sculpture you can 3D print in parts.
 
 Take a photo of your art, and its shapes become five to eight puffy blobs. Then slide a small light sensor over the real thing, the way you'd rub a crayon on paper over a coin. Where the surface dips, lace sinks into the blob. Where it's high, the blob stays smooth. You print one filament at a time and pin the parts together.
 
-It's a high school art project. Everything you need to make one is in here.
+It's a high school art project. Everything you need to make one is in here: the [page](site/index.html), the [Pico's program](site/pico/sensor.py), the [sensor foot](site/parts) and an [example picture](site/example.svg).
 
 ## Make one
 
 You can go through all five steps without a sensor. Rub a crayon over thin paper on your art and photograph that, or paint the lace on with the mouse. A blob you leave alone gets lace all over.
 
 1. **Photo.** Open a photo of a painting, a drawing or a clay piece and crop it to the art.
-2. **Blobs.** The page finds them by itself. Tap the photo to add one, tap a dot to remove one, or mark the table and wall as not the art.
-3. **Rub.** Connect the sensor. The page shows a dot and an arrow on one blob at a time: set the foot down on the dot, slide to the arrow in about 3 seconds, and lift. The lace appears while your hand moves. One slide for each blob is enough, more rows give more detail, and you can do them in any order or skip some.
+2. **Blobs.** The page finds them by itself. Tap the photo to add one, tap a dot to remove one, or mark the table and wall as not the art. Anything you tap gets its own blob, even a tiny sun in an empty sky.
+3. **Rub.** Connect the sensor. The page shows a dot and an arrow on one blob at a time: set the foot down on the dot, slide to the arrow in about 3 seconds, and lift. The lace appears while your hand moves, and a short sound tells you it was kept, so you can watch the art. One slide for each blob is enough, more rows give more detail, and you can do them in any order or skip some.
 4. **Shape.** Choose puffy blobs or soft hills, look at it from all sides, and change the size, the roundness and the lace. You can also save the flat outlines as DXF or SVG for Fusion.
 5. **Print.** Download one 3MF file for each filament, every part as an STL, and a parts list with the order to put it together. Any filament works. The page suggests the rolls closest to your paint.
 
 Everything can be undone, also after you close the page. The photo and the readings stay in your browser. Use Save project to keep a copy or move it to another computer.
+
+The page also keeps every number the sensor sent, exactly as it came in. Under "Every reading" in step 3 you can save them as a spreadsheet, with the time, the lights, all eight colors, and what your hand was doing.
 
 The sensor connects in Chrome and Edge on a computer, Firefox 151 or newer on a computer, and Chrome 148 or newer on an Android phone. iPhones and iPads can't connect to it. Everything else works in any current browser.
 
@@ -73,19 +75,25 @@ Dark paint also reads darker, so brightness alone would fool it. Paint changes t
 
 Sand on a humming metal plate slides away from the parts that shake and settles in lines where the plate is still. These are Chladni figures, and every pitch has its own.
 
-I gave each of the sensor's eight colors one figure, busy for violet and simple for deep red. A reading says how strong each color is, and that sets how loud its figure is. All eight are added up, and the lace cuts deepest between the lines, and the lines go where the sum is zero, so the same reading always draws the same lace. The math is in [`pattern.js`](site/js/pattern.js).
+I gave each of the sensor's eight colors one figure, busy for violet and simple for deep red. A reading says how strong each color is, and that sets how loud its figure is. All eight are added up. The lines go where the sum is zero and the lace cuts deepest between them, so the same reading always draws the same lace. The math is in [`pattern.js`](site/js/pattern.js).
 
 The round tops come from soap films. A film stretched over a hole and blown up from below has the same curve everywhere, and the page solves for that height over each blob's outline ([`balloon.js`](site/js/balloon.js)).
 
 ## What the sensor can and can't do
 
-It looks through a 14 mm opening, or 5 mm with the narrow insert, and feels dips about that wide. It doesn't see fine brush marks or gloss. Two paints of the same hue, one light and one dark, look like a bump and a dip to it. The page takes the room's light out of every reading by blinking the LEDs off every eighth time.
+It looks through a 14 mm opening, or 5 mm with the narrow insert, and feels dips about that wide. It doesn't see fine brush marks or gloss. Two paints of the same hue, one light and one dark, look like a bump and a dip to it. The page takes the room's light out of every reading by blinking the LEDs off every ninth time.
 
 The list starts with 15 rolls I read with this sensor. Another sensor, or another batch of the same filament, will read a little differently.
 
 ## What was tested, and what wasn't
 
-`npm test` takes 18 test pictures from photo to print files, from a kid's crayon drawing to a nearly blank page. All of them come out as 5 to 8 blobs (one has 4 when it's made as soft hills), with every part closed, pinned, inside the bed of both printers, and printable without supports. It also runs slides through a pretend sensor that is slow, noisy, flooded with light, or unplugged halfway.
+`npm test` takes 18 test pictures from photo to print files, from a kid's crayon drawing to a nearly blank page. All of them come out as 5 to 8 blobs (one has 4 when it's made as soft hills), with every part closed, pinned, inside the bed of both printers, and printable without supports. It also makes:
+
+- Hundreds of slides with a pretend sensor: too fast, there and back, bouncing over a ridge, running off the edge, on black paint or glitter, under a flickering lamp or a passing cloud, stuck on one number, or unplugged halfway. Each one has to put the dips in the right places or say what went wrong.
+- Sculptures from awkward shapes, like thirty colors, a bridge on two feet or a single tapped dot, and with every slider pushed to its ends.
+- A thousand damaged project files, which have to open safely or say why they can't.
+
+`npm run test:browser` opens the page in a real browser, goes from a picture to print files, and clicks around at random.
 
 Not tried yet:
 
