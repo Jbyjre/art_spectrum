@@ -8,6 +8,13 @@ export const PRINTERS = {
   other: { name: 'Another printer', bed: [220, 220], tall: 240 },
 };
 
+function beside(row, item) {
+  const column = { x: row.x, y: row.y, w: item.w, end: row.y + row.d };
+  row.columns.push(column);
+  row.x += item.w + GAP;
+  return column;
+}
+
 // items: [{ roll, box: { min, max }, ... }], where roll names the filament.
 // Returns [{ roll, items: [{ ...item, at, turned }] }], and `tooBig` for parts
 // that don't fit the bed at all.
@@ -26,19 +33,22 @@ export function layPlates(items, { bed, tall }) {
       // in columns beside the big ones.
       const rows = [], placed = [], waiting = [];
       let used = 0;
-      for (const item of left) {
-        let column = rows.flatMap((r) => r.columns).find((c) => item.w <= c.w && c.y + item.d <= c.end);
+      for (const upright of left) {
+        // Beside the others if there's room, turned a quarter if that helps.
+        const ways = [upright, { ...upright, w: upright.d, d: upright.w, turned: !upright.turned }].filter((i) => i.w <= wide && i.d <= deep);
+        let item = upright, column = null;
+        for (const way of ways) {
+          column = rows.flatMap((r) => r.columns).find((c) => way.w <= c.w && c.y + way.d <= c.end);
+          const row = !column && rows.find((r) => r.x + way.w <= wide && way.d <= r.d);
+          if (row) column = beside(row, way);
+          if (column) { item = way; break; }
+        }
         if (!column) {
-          let row = rows.find((r) => r.x + item.w <= wide && item.d <= r.d);
-          if (!row && used + item.d <= deep) {
-            row = { x: 0, y: used, d: item.d, columns: [] };
-            rows.push(row);
-            used += item.d + GAP;
-          }
-          if (!row) { waiting.push(item); continue; }
-          column = { x: row.x, y: row.y, w: item.w, end: row.y + row.d };
-          row.columns.push(column);
-          row.x += item.w + GAP;
+          if (used + item.d > deep) { waiting.push(upright); continue; }
+          const row = { x: 0, y: used, d: item.d, columns: [] };
+          rows.push(row);
+          used += item.d + GAP;
+          column = beside(row, item);
         }
         placed.push({ ...item, x: column.x, y: column.y });
         column.y += item.d + GAP;
