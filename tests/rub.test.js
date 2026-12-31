@@ -1,16 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { judge, parseSample, PLACES, soFar, Watcher } from '../site/js/rub.js';
-import { slideLines } from './pretend.js';
+import { follows, slideLines, waves } from './pretend.js';
 
 const slidesIn = (lines) => { const found = [], w = new Watcher({ lifted: (s) => found.push(s) }); lines.map((l) => parseSample(l)).filter(Boolean).forEach((s) => w.hear(s)); return found; };
 const only = (set) => { const found = slidesIn(slideLines(set)); assert.equal(found.length, 1, `${found.length} slides`); return judge(found[0]); };
-const waves = (n, deep) => (x) => deep * (0.5 - 0.5 * Math.cos(2 * Math.PI * n * x));
-// How well the dips follow the real bumps, from -1 to 1.
-function follows(dips, bumps) {
-  const a = dips, b = dips.map((_, i) => bumps(i / (PLACES - 1))), mean = (v) => v.reduce((x, y) => x + y, 0) / v.length, ma = mean(a), mb = mean(b);
-  return a.reduce((s, v, i) => s + (v - ma) * (b[i] - mb), 0) / Math.sqrt(a.reduce((s, v) => s + (v - ma) ** 2, 0) * b.reduce((s, v) => s + (v - mb) ** 2, 0));
-}
 
 test('a slide over bumps comes back as dips in the right places', () => {
   const got = only({ bumps: waves(4, 1.5) });

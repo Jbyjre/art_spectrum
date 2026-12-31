@@ -75,12 +75,13 @@ function paints(net) {
   return { which, groups };
 }
 
-// Leaves out the landing and the lifting, while the light is still changing fast.
+// Leaves out the landing and the lifting, while the light still changes fast or
+// the room shines in under the foot.
 function onTheArt(net) {
-  const level = net.map((s) => s.level);
+  const level = net.map((s) => s.level), most = 1.4 * median(net.map((s) => s.room)) + 0.1 * median(level), open = (i) => net[i].room > most;
   let from = 0, to = net.length;
-  while (from < to - 10 && level[from] < 0.6 * median(level.slice(from + 4, from + 34))) from++;
-  while (to > from + 10 && level[to - 1] < 0.6 * median(level.slice(Math.max(from, to - 34), to - 4))) to--;
+  while (from < to - 10 && (open(from) || level[from] < 0.6 * median(level.slice(from + 4, from + 34)))) from++;
+  while (to > from + 10 && (open(to - 1) || level[to - 1] < 0.6 * median(level.slice(Math.max(from, to - 34), to - 4)))) to--;
   return net.slice(from, to);
 }
 
@@ -110,7 +111,9 @@ export function judge(samples) {
 
   const { which, groups } = paints(net);
   const logs = net.map((s) => Math.log(s.level));
-  const usual = groups.map((_, g) => { const mine = logs.filter((_, i) => which[i] === g); return mine.length >= 12 ? median(mine) : null; });
+  // Each paint is measured against the middle of its own range, so it doesn't
+  // matter how many of its bumps the slide went over.
+  const usual = groups.map((_, g) => { const mine = sorted(logs.filter((_, i) => which[i] === g)); return mine.length >= 12 ? (at(mine, 0.08) + at(mine, 0.92)) / 2 : null; });
   const steps = logs.map((v, i) => (usual[which[i]] === null ? 0 : v - usual[which[i]]));
   // The middle one of three takes out single bad readings.
   let calm = steps.map((v, i) => (i && i < steps.length - 1 ? Math.max(Math.min(steps[i - 1], v), Math.min(Math.max(steps[i - 1], v), steps[i + 1])) : v));
@@ -146,11 +149,18 @@ export function judge(samples) {
   return { ok: true, words: notes.join(' '), dips, swing, light, room, lost, colors, long };
 }
 
+// White paper that comes out darker than black paper means they were swapped.
+export function swapped({ white, black }) {
+  const sum = (light) => light.reduce((a, b) => a + b, 0);
+  return !!white && !!black && sum(white) < 2 * sum(black);
+}
+
 // Watches the stream and tells when the sensor lands on the art and when it lifts.
 export class Watcher {
-  constructor({ landed, lifted } = {}) {
+  constructor({ landed, lifted, cut } = {}) {
     this.landed = landed || (() => {});
     this.lifted = lifted || (() => {});
+    this.cut = cut || (() => {});
     this.reset();
   }
 
@@ -185,8 +195,15 @@ export class Watcher {
     this.lifted(slide);
   }
 
+  // The cable came out or the computer slept. Half a slide is worth nothing.
+  drop() {
+    const open = !!this.slide;
+    this.reset();
+    if (open) this.cut();
+  }
+
   hear(s) {
-    if (this.recent.length && s.n <= this.recent.at(-1).n) this.recent = [];       // the Pico started over
+    if (this.recent.length && s.n <= this.recent.at(-1).n) this.drop();       // the Pico started over
     this.recent.push(s);
     if (this.recent.length > 40) this.recent.shift();
     if (this.slide) this.slide.push(s);

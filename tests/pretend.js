@@ -32,6 +32,14 @@ export function slideLines({ seconds = 3, before = 0.5, after = 0.5, bumps = () 
   return lines;
 }
 
+// A surface with `n` dips, each `deep` mm.
+export const waves = (n, deep) => (x) => deep * (0.5 - 0.5 * Math.cos(2 * Math.PI * n * x));
+// How well the dips follow the real bumps, from -1 to 1.
+export function follows(dips, bumps) {
+  const a = dips, b = dips.map((_, i) => bumps(i / (dips.length - 1))), mean = (v) => v.reduce((x, y) => x + y, 0) / v.length, ma = mean(a), mb = mean(b);
+  return a.reduce((s, v, i) => s + (v - ma) * (b[i] - mb), 0) / Math.sqrt(a.reduce((s, v) => s + (v - ma) ** 2, 0) * b.reduce((s, v) => s + (v - mb) ** 2, 0));
+}
+
 // A Pico on a USB cable, for a browser's navigator.serial. `now` is what it is
 // doing when it's plugged in: 'repl', 'program' (somebody's code.py), 'stubborn'
 // (ignores the first Ctrl-C), or 'silent' (no Python on it).
