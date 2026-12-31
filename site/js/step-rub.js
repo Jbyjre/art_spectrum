@@ -78,18 +78,24 @@ const watcher = new Watcher();
 
 export function setUpRub(app) {
   const note = $('rub-note'), rowNow = () => areas(app)[chosen]?.rows[row];
+  let aimed = false;          // the arrow was on screen when the foot came down
 
   watcher.landed = () => {
     levels = [];
+    aimed = !paper && !!rowNow();
     app.sliding = true;
     play('down');
-    say(note, paper ? 'Reading the paper.' : 'Reading. Lift the foot at the arrow.');
+    say(note, paper ? 'Reading the paper.' : aimed ? 'Reading. Lift the foot at the arrow.' : 'The blobs are still being shaped. Lift the foot and wait for the arrow.');
     app.draw();
   };
   watcher.lifted = (samples) => {
     app.sliding = false;
     if (paper) readPaper(samples);
-    else if (rowNow()) keepSlide(samples);
+    else if (aimed && rowNow()) keepSlide(samples);
+    else {
+      remember(samples, { ok: false, words: 'There was no arrow yet.' }, { name: '' });
+      say(note, 'There was no arrow yet, so that slide was not used. Slide again when the arrow shows.', true);
+    }
     app.draw();
   };
 
@@ -140,7 +146,7 @@ export function setUpRub(app) {
   }
 
   function live() {
-    const r = rowNow(), said = r && soFar(watcher.slide, usual);
+    const r = aimed && rowNow(), said = r && soFar(watcher.slide, usual);
     if (!said) return;
     app.touch(chosen, { kind: 'slide', from: r.from, to: r.to, dips: said.dips.map((d) => d ?? 0) });
     app.drawStage();
