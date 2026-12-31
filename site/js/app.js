@@ -176,8 +176,10 @@ const app = {
     if (key === shaping) {
       $('shaping').hidden = true;
       app.paint();
+      if (!app.made?.sharp) setTimeout(app.sharpen, 500);
       return;
     }
+    if (app.made) app.made.sharp = false;       // its print times are for the old shape
     const calm = app.step === 'rub' && !!app.fitting;
     $('shaping').hidden = calm;
     const work = async () => {
@@ -224,9 +226,10 @@ const app = {
     sharpening = true;
     try {
       const made = await app.ask('look', { ...app.plan(), sharp: true }, sharpener || worker);
-      if (key === shaping && key === wanted && app.step !== 'rub') app.use({ ...made, ground: under });
+      if (key === shaping && key === wanted && app.step !== 'rub') app.use({ ...made, ground: under, sharp: true });
     } catch (problem) {
       console.error(problem);       // the quick shape stays up
+      if (key === shaping) app.use({ ...app.made, sharp: true });
     }
     sharpening = false;
     if (key !== shaping) app.sharpen();

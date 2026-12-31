@@ -34,14 +34,16 @@ The sensor connects in Chrome and Edge on a computer, Firefox 151 or newer on a 
 
 Nothing needs supports or a filament change in the middle of a print. Each part has a number underneath, and the plate or tray has the same number where that part goes.
 
-Slicer times for my first piece, a clay landscape in four filaments plus black. These come from OrcaSlicer with each printer's standard 0.2 mm settings.
+Slicer times for a clay landscape with a river, in five filaments plus black. The MK4 times come from PrusaSlicer at its standard 0.2 mm speed setting. I had no U1 profile there, so its column is the page's own estimate.
 
 | Print | Size | Plates | Snapmaker U1 | Prusa MK4 | Filament |
 |---|---|---|---|---|---|
-| Practice blob | 52 mm wide | 2 | 1 h 21 | 1 h 49 | 33 g |
-| Puffy blobs, small, one color, fronts only | 100 mm wide | 1 | 2 h 25 | 3 h 04 | 62 g |
-| Soft hills | 150 mm wide | 5 | 7 h 24 | 9 h 49 | 225 g |
-| Puffy blobs | 170 mm wide | 5 | 9 h 47 | 12 h 13 | 268 g |
+| Practice blob | 52 mm wide | 2 | 1 h 25 | 1 h 50 | 35 g |
+| Puffy blobs, small, one color, fronts only | 100 mm wide | 1 | 1 h 30 | 1 h 57 | 37 g |
+| Soft hills | 150 mm wide | 6 | 5 h 55 | 7 h 33 | 123 g |
+| Puffy blobs | 170 mm wide | 6 | 6 h 20 | 8 h 06 | 152 g |
+
+Small parts that stand tall can tip over while they print. If the slicer warns about low bed adhesion, turn on a 4 mm brim for that plate, a thin flat rim that peels off by hand. In PrusaSlicer that cleared the warning on everything except the river and one narrow strip of the soft hills, which needed 8 mm.
 
 Print the practice blob first. It has two blob halves, pins, a plate and a base, so it shows whether pins fit on your printer. If they're too tight, raise "Room around pins" by 0.05 mm.
 
@@ -97,11 +99,15 @@ The list starts with 15 rolls I read with this sensor. Another sensor, or anothe
 
 ## What was tested, and what wasn't
 
-`npm test` takes 18 test pictures from photo to print files, from a kid's crayon drawing to a nearly blank page. All of them come out as 5 to 8 blobs (one has 4 when it's made as soft hills), with every part closed, pinned, inside the bed of both printers, and printable without supports. It also makes:
+`npm test` scores the page on 61 pictures: clay, pottery, folded paper, crayon, watercolor, cloth, walls and more, with hands, shadows and messy tables around them. 55 are real photos and 6 are drawn views of a clay landscape on a desk. For each one I wrote down which shapes have to be there and which things belong to the room. The last run kept 86.4 percent of the shapes, let in 2 percent of the room, and gave the same answer 93.7 percent of the time when the crop, the size or the light changed. A change to the code that makes one of these much worse fails the test.
+
+It also takes 18 drawn pictures all the way to print files, from a kid's crayon drawing to a nearly blank page. Every part has to be closed, pinned, inside the bed of both printers, and printable without supports. Then it makes:
 
 - Hundreds of slides with a pretend sensor: too fast, there and back, bouncing over a ridge, running off the edge, on black paint or glitter, under a flickering lamp or a passing cloud, stuck on one number, or unplugged halfway. Each one has to put the dips in the right places or say what went wrong.
 - Sculptures from awkward shapes, like thirty colors, a bridge on two feet or a single tapped dot, and with every slider pushed to its ends.
 - A thousand damaged project files, which have to open safely or say why they can't.
+
+What still goes wrong: quilts and other art with many small patches come out simpler than they are, and in a crowded photo a bit of the room can get in. Circling your piece in step 1 fixes the second problem.
 
 `npm run test:browser` opens the page in a real browser, goes from a picture to print files, and clicks around at random.
 
@@ -116,6 +122,6 @@ Not tried yet:
 
 The page is plain JavaScript with no build step. `npm start` serves it, `npm test` runs the checks, `npm run test:browser` clicks through the whole page with a pretend Pico, and `python -m unittest tests/test_pico.py` checks the Pico's program. [DECISIONS.md](DECISIONS.md) says why some things are the way they are.
 
-The solid shapes are made with [Manifold](https://github.com/elalish/manifold). The lettering is [Archivo](https://github.com/Omnibus-Type/Archivo).
+The solid shapes are made with [Manifold](https://github.com/elalish/manifold). The art finder is [U2-Net-p](https://github.com/xuebinqin/U-2-Net) with a small part I trained on top, run by [ONNX Runtime](https://github.com/microsoft/onnxruntime). The lettering is [Archivo](https://github.com/Omnibus-Type/Archivo). The test photos have [their own credits](tests/real/CREDITS.md).
 
 [MIT license](LICENSE)

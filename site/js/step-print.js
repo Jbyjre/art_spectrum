@@ -69,10 +69,10 @@ export function drawPrintStep(app) {
     const about = estimate(plate.items, work.printer);
     minutes += about.minutes;
     grams += about.grams;
-    return make('li', {}, make('b', {}, swatch(plate.roll.hex), fullName(plate.roll)), make('span', { textContent: `about ${clock(about.minutes)}, ${Math.round(about.grams)} g` }),
+    return make('li', {}, make('b', {}, swatch(plate.roll.hex), fullName(plate.roll)), make('span', { textContent: made.sharp ? `about ${clock(about.minutes)}, ${Math.round(about.grams)} g` : 'adding up the time' }),
       make('small', { textContent: tally(plate.items) }));
   }));
-  $('total').textContent = `${plates.length === 1 ? 'One plate' : `${plates.length} plates, one filament each`}, no supports. About ${clock(minutes)} in all and ${Math.round(grams / 5) * 5} g.`;
+  $('total').textContent = `${plates.length === 1 ? 'One plate' : `${plates.length} plates, one filament each`}, no supports.${made.sharp ? ` About ${clock(minutes)} in all and ${Math.round(grams / 5) * 5} g.` : ''}`;
   $('too-big').hidden = !tooBig.length;
   $('too-big').textContent = `${tooBig.map((t) => t.name).join(', ')} won't fit on this printer. Make the sculpture smaller in step 4.`;
   $('download').disabled = making || !!tooBig.length;

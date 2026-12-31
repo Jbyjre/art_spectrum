@@ -8,13 +8,15 @@ const safe = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&
 const box = (hex) => `<i style="background:${hex}"></i>`;
 
 export function steps({ shape, backs, pins: { count, slim = 0, long } }) {
+  // Small tall parts can tip over while they print, and slicers say so.
+  const first = ['Print the plates in any order. Nothing needs supports.', 'If your slicer warns about low bed adhesion, turn on a 4 mm brim for that plate, or 8 mm if it still warns. A brim is a thin flat rim that keeps small parts from tipping over. It peels off by hand.'];
   // Slim shapes have no room for a printed pin, so theirs are bits of filament.
   const bits = slim ? `${slim} ${slim > 1 ? 'pieces' : 'piece'} of 1.75 mm filament, each ${long.toFixed(0)} mm long` : '', pins = count && bits ? `the ${count} printed pins into the wide holes and ${bits}, into the narrow ones` : count ? `${count} pins` : bits, both = !!count && !!bits;
   if (shape === 'hills') {
-    return ['Print the plates in any order. Nothing needs supports.', both ? `Lay the tray flat with its numbers up. Push ${pins}.` : `Lay the tray flat with its numbers up. Push ${pins} into its holes.`,
+    return [...first, both ? `Lay the tray flat with its numbers up. Push ${pins}.` : `Lay the tray flat with its numbers up. Push ${pins} into its holes.`,
       'Turn each part over and find its number. Set it on the matching number in the tray, starting at the back.', 'If a part is loose, add a drop of glue to its pins.'];
   }
-  return ['Print the plates in any order. Nothing needs supports.', both ? `Push ${pins}.${backs ? ' Let them stick out the same on both sides of the plate.' : ''}` : `Push ${pins} through the holes in the plate${backs ? ', so they stick out the same on both sides' : ''}.`,
+  return [...first, both ? `Push ${pins}.${backs ? ' Let them stick out the same on both sides of the plate.' : ''}` : `Push ${pins} through the holes in the plate${backs ? ', so they stick out the same on both sides' : ''}.`,
     `Turn each part over and find its number. Press the ${backs ? 'F parts onto the front' : 'parts onto the front'} of the plate, each on its matching number.`,
     ...(backs ? ['Turn the plate around and press the B parts onto the back.'] : []), 'If a part is loose, add a drop of glue to its pins.', "Slide the plate's foot into the slot in the base."];
 }
