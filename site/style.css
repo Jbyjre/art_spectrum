@@ -139,6 +139,13 @@ summary { font-weight: 600; cursor: pointer; min-height: 1.75rem; }
 .look button:hover { background: var(--page); }
 .look label { display: inline-flex; align-items: center; gap: 0.5rem; margin-left: 0.8rem; font-size: 0.92rem; font-weight: 600; }
 
+/* the test page */
+.sheet { max-width: 46rem; margin: 0 auto; padding: 1.8rem clamp(1rem, 3vw, 2rem) 4rem; display: grid; gap: 1.1rem; justify-items: start; }
+.sheet > .group { margin-top: 0.8rem; justify-items: start; }
+.light-line { width: 100%; height: 6rem; background: var(--card); border: 1px solid var(--line); border-radius: 4px; }
+.facts { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.facts th, .facts td { text-align: left; padding: 0.35rem 1.3rem 0.35rem 0; border-bottom: 1px solid var(--line); }
+
 /* the rest */
 .build { padding: 2.5rem clamp(1rem, 2.5vw, 2rem) 3rem; display: grid; gap: 1rem; border-top: 1px solid var(--line); }
 .build-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 2rem 2.5rem; margin-top: 0.6rem; }

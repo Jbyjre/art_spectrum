@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Surface test - Art Spectrum</title>
+<meta name="description" content="A five-minute test of whether the light sensor can feel the dips in your art.">
+<meta name="theme-color" content="#fcfdfd">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="mark" href="./">Art Spectrum</a>
+  <nav aria-label="Page"><a href="./">Make a sculpture</a><a href="./#build">Build the sensor</a></nav>
+</header>
+<main class="sheet">
+  <h1>Can the sensor feel your art?</h1>
+  <p>One slide over something smooth and one over something rough will tell you. It takes a few minutes.</p>
+  <div id="connect" class="row"></div>
+  <div id="slide" class="group" hidden>
+    <h2>Slide over it</h2>
+    <div class="chips"><button type="button" class="chip" id="smooth">Smooth</button><button type="button" class="chip" id="rough">Rough</button></div>
+    <p id="todo" class="now" role="status"></p>
+    <canvas id="line" class="light-line" role="img" aria-label="The light coming back while you slide"></canvas>
+    <p class="note" id="said" role="status"></p>
+    <p class="small">It starts when the foot lands and stops when you lift it. If your paint is very dark and nothing happens, use the space bar or this button. <button type="button" class="link" id="hold">Start by hand</button></p>
+    <p class="small" id="pace"></p>
+  </div>
+  <div id="verdict" class="group" hidden>
+    <h2>Answer</h2>
+    <p id="answer" class="now"></p>
+    <ul id="tips"></ul>
+    <p id="next"></p>
+  </div>
+  <div id="kept" class="group" hidden>
+    <h2>Slides so far</h2>
+    <table class="facts"><thead><tr><th scope="col">Slide</th><th scope="col">Over</th><th scope="col">Light changed</th><th scope="col">Room light</th><th scope="col">Took</th></tr></thead><tbody id="list"></tbody></table>
+    <button type="button" class="button quiet" id="save">Save the raw readings</button>
+  </div>
+</main>
+<script type="module" src="js/surface.js"></script>
+</body>
+</html>
