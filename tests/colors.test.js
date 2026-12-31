@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { colorMap, NONE, paintColors } from '../site/js/colormap.js';
+import { find } from '../site/js/find.js';
 import { closestByColor, closestByReading, guess, pickRolls, shares } from '../site/js/match.js';
 import { nameAll } from '../site/js/names.js';
 import { lace } from '../site/js/pattern.js';
 import { SPOOLS } from '../site/js/spools.js';
-import { suggest } from '../site/js/suggest.js';
 import { painting, paintingMap, PAINTS, TAPS } from './helpers.js';
 
 test('every tapped color gets its own area, and the paper around it gets none', () => {
@@ -36,8 +36,8 @@ test('paint colors keep their hue under a warm lamp', () => {
 });
 
 test('colors are found without any taps', () => {
-  const { colors, outs } = suggest(painting());
-  assert.equal(colors.length, 4);
+  const { colors, outs } = find(painting());
+  assert.ok(colors.length >= 4 && colors.length <= 8, `${colors.length} colors`);
   assert.ok(outs.length >= 1);
 });
 

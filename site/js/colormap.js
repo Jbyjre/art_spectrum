@@ -5,36 +5,47 @@ import { blur } from './grid.js';
 
 export const MAP_WIDTH = 320;
 export const NONE = 255;
+export const ROUGH = 3;         // how much roughness counts next to color
 const TOO_FAR = 48;             // a pixel this unlike every tap is left out
 
 // picture: { width, height, data } as a canvas gives it, already cropped.
 // taps: [{ x, y, color }] with x and y from 0 to 1. A color can have several
 // taps, and a color of null marks something that isn't part of the art.
+// How rough each place looks, from 0 to 3. Rough clay and a smooth table can have
+// nearly the same color. Edges between colors don't count as rough.
+export function roughness(light, w, h) {
+  const calm = blur(light, w, h, 0.01 * w), grain = blur(light.map((v, k) => Math.abs(v - calm[k])), w, h, 0.02 * w), off = Math.max(1, Math.round(0.03 * w));
+  return grain.map((_, k) => {
+    const x = k % w, y = (k - x) / w, l = Math.max(0, x - off), r = Math.min(w - 1, x + off), t = Math.max(0, y - off) * w, b = Math.min(h - 1, y + off) * w;
+    return Math.min(3, grain[t + l], grain[t + r], grain[b + l], grain[b + r]);
+  });
+}
+
 export function colorMap(picture, taps, smooth = 2) {
   const { width: w, height: h, data } = picture;
   const [L, A, B] = [0, 1, 2].map(() => new Float32Array(w * h));
   for (let k = 0; k < w * h; k++) [L[k], A[k], B[k]] = toLab(data[4 * k], data[4 * k + 1], data[4 * k + 2]);
-  const lab = [L, A, B].map((c) => blur(c, w, h, smooth));
+  const lab = [...[L, A, B].map((c) => blur(c, w, h, smooth)), roughness(L, w, h)];
   const middle = (values) => values.sort((a, b) => a - b)[values.length >> 1];
   const wanted = taps.map(({ x, y }) => {
     const ci = Math.round(x * (w - 1)), cj = Math.round(y * (h - 1)), spots = [];
     for (let j = Math.max(0, cj - 4); j <= Math.min(h - 1, cj + 4); j++) for (let i = Math.max(0, ci - 4); i <= Math.min(w - 1, ci + 4); i++) spots.push(j * w + i);
     return lab.map((c) => middle(spots.map((k) => c[k])));
   });
-  const labels = new Uint8Array(w * h).fill(NONE);
-  for (let j = 0; j < h; j++) {
-    for (let i = 0; i < w; i++) {
-      const k = j * w + i;
-      let best = TOO_FAR;
-      taps.forEach((t, n) => {
-        const [l, a, b] = wanted[n];
+  const labels = new Uint8Array(w * h).fill(NONE), [light, a, b, rough] = lab, nearest = new Float32Array(w * h).fill(TOO_FAR);
+  taps.forEach((tap, n) => {
+    const [l, u, v, g] = wanted[n], label = tap.color ?? NONE;
+    for (let j = 0, k = 0; j < h; j++) {
+      const up = ((j / h - tap.y) * h) / w;
+      for (let i = 0; i < w; i++, k++) {
         // Lightness counts about half, so shadows stay with their color. Being
         // far away counts too, so two like colors each keep their own side.
-        const d = Math.hypot(0.55 * (lab[0][k] - l), lab[1][k] - a, lab[2][k] - b) + 10 * Math.hypot(i / w - t.x, ((j / h - t.y) * h) / w);
-        if (d < best) { best = d; labels[k] = t.color ?? NONE; }
-      });
+        const p = 0.55 * (light[k] - l), q = a[k] - u, r = b[k] - v, s = ROUGH * (rough[k] - g), over = i / w - tap.x;
+        const d = Math.sqrt(p * p + q * q + r * r + s * s) + 10 * Math.sqrt(over * over + up * up);
+        if (d < nearest[k]) { nearest[k] = d; labels[k] = label; }
+      }
     }
-  }
+  });
   return { width: w, height: h, labels };
 }
 

@@ -1,15 +1,14 @@
 // From a color map to rounded areas that fit together, one for each blob.
 
-import { blur, depth, distanceTo, filled, islands, opened, sample } from './grid.js';
+import { blur, depth, filled, islands, nearestTo, opened, sample } from './grid.js';
 import { wobble } from './pattern.js';
 
 const PAD = 14;                 // empty mm around the picture
-const NARROWEST = 7;            // mm, thinner arms are dropped so a pin still fits
 const GAP = 0.3;                // mm taken off every edge, so neighbors don't touch
 
-// `readings` holds eight shares for each tapped color. `tall` over `width` can
+// `readings` holds eight shares for each tapped color, or null for plain outlines. `tall` over `width` can
 // differ from the photo, which is how soft hills squash it into a floor plan.
-export function layOut(map, readings, { width, tall, round, spacing: s }) {
+export function layOut(map, readings, { width, tall, round, spacing: s, most = 8 }) {
   const nx = Math.ceil((width + 2 * PAD) / s) + 1, ny = Math.ceil((tall + 2 * PAD) / s) + 1, n = nx * ny;
   const X = (i) => i * s - PAD, Y = (j) => j * s - PAD;
   const each = (make) => {
@@ -33,7 +32,7 @@ export function layOut(map, readings, { width, tall, round, spacing: s }) {
   let covered = 0;
   for (const v of map.labels) if (v < readings.length) covered++;
   const full = covered / map.labels.length > 0.88, [power, swell, ripple] = full ? [2.7, 1.045, 0.1] : [5, 1.02, 0.05];
-  const mean = readings[0].map((_, b) => readings.reduce((sum, r) => sum + r[b], 0) / readings.length), ring = wobble(mean);
+  const mean = readings[0] && readings[0].map((_, b) => readings.reduce((sum, r) => sum + r[b], 0) / readings.length), ring = wobble(mean);
   const near = blur(total, nx, ny, (full ? 0.03 * width : 0.7 * round * width) / s), rough = new Uint8Array(n);
   for (let j = 0; j < ny; j++) {
     for (let i = 0; i < nx; i++) {
@@ -45,25 +44,42 @@ export function layOut(map, readings, { width, tall, round, spacing: s }) {
   if (!pieces.length) return null;
   const body = filled(pieces[0].mask, nx, ny);
 
-  const kept = [];
+  // Thinner arms are dropped, so they don't snap off.
+  const narrowest = Math.min(7, Math.max(5, 0.041 * width));
+  let kept = [];
   found.forEach((soft, color) => {
     const mine = new Uint8Array(n);
     for (let k = 0; k < n; k++) mine[k] = body[k] && found.every((other) => other === soft || other[k] < soft[k]) ? 1 : 0;
-    const parts = islands(opened(mine, nx, ny, NARROWEST / 2 / s), nx, ny);
-    parts.slice(0, 3).filter((p) => p.size * s * s > Math.max(0.0045 * width * width, 0.12 * parts[0].size * s * s)).forEach((p) => kept.push({ color, mask: p.mask }));
+    const parts = islands(opened(mine, nx, ny, narrowest / 2 / s), nx, ny);
+    parts.slice(0, 3).filter((p) => p.size * s * s > Math.max(0.0045 * width * width, 0.1 * parts[0].size * s * s)).forEach((p) => kept.push({ color, mask: p.mask, size: p.size }));
   });
+  // The smallest ones go when there are too many. Their neighbors take over the room.
+  if (kept.length > most) kept = [...kept].sort((a, b) => b.size - a.size).slice(0, most).sort((a, b) => a.color - b.color);
   if (!kept.length) return null;
 
-  // Hand what's left over to the nearest area, then round the corners.
-  const away = kept.map((a) => distanceTo(a.mask, nx, ny));
-  const areas = kept.map((a, me) => {
-    const mask = new Float32Array(n);
-    for (let k = 0; k < n; k++) mask[k] = body[k] && away.every((d, other) => other === me || (other < me ? d[k] > away[me][k] : d[k] >= away[me][k])) ? 1 : 0;
-    const [whole] = islands(Uint8Array.from(blur(mask, nx, ny, 1.4 / s), (v) => (v > 0.5 ? 1 : 0)), nx, ny);
-    return whole && { color: a.color, edge: edgeOf(whole.mask, nx, ny, s, GAP) };
-  }).filter(Boolean);
+  let areas = share(kept);
+  // A blob too slim for a pin, or for its size, goes to its neighbors.
+  const slim = (a) => a.edge.reduce((m, v) => Math.max(m, v), 0) < Math.max(3.6, 0.026 * width);
+  while (areas.length > 1 && areas.some(slim)) {
+    const least = areas.filter(slim).reduce((a, b) => (b.from.size < a.from.size ? b : a)).from;
+    kept = kept.filter((a) => a !== least);
+    areas = share(kept);
+  }
   for (const a of areas) a.mask = Uint8Array.from(a.edge, (v) => (v > 0 ? 1 : 0));
   return { nx, ny, spacing: s, x0: -PAD, y0: -PAD, width, tall, areas, edge: edgeOf(body, nx, ny, s, 0) };
+
+  // Hands what's left over to the nearest area, then rounds the corners.
+  function share(kept) {
+    const whose = new Int8Array(n).fill(-1);
+    kept.forEach((a, me) => a.mask.forEach((v, k) => { if (v) whose[k] = me; }));
+    const { from } = nearestTo(whose.map((v) => (v < 0 ? 0 : 1)), nx, ny);
+    return kept.map((a, me) => {
+      const mask = new Float32Array(n);
+      for (let k = 0; k < n; k++) mask[k] = body[k] && whose[from[k]] === me ? 1 : 0;
+      const [whole] = islands(Uint8Array.from(blur(mask, nx, ny, 1.4 / s), (v) => (v > 0.5 ? 1 : 0)), nx, ny);
+      return whole && { color: a.color, from: a, edge: edgeOf(whole.mask, nx, ny, s, GAP) };
+    }).filter(Boolean);
+  }
 }
 
 const edgeOf = (mask, nx, ny, s, less) => blur(depth(mask, nx, ny), nx, ny, 1.3).map((d) => d * s - less);

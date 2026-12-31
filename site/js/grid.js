@@ -2,8 +2,8 @@
 
 // Three passes of a running average, which is close to a Gaussian blur.
 export function blur(a, nx, ny, sigma) {
-  if (sigma < 0.3) return Float32Array.from(a);
-  let from = Float32Array.from(a), to = new Float32Array(a.length);
+  if (sigma < 0.3) return new Float32Array(a);
+  let from = new Float32Array(a), to = new Float32Array(a.length);
   const ideal = Math.sqrt(4 * sigma * sigma + 1), r = Math.max(1, Math.round((ideal - 1) / 2));
   const line = (start, step, n) => {
     const last = start + (n - 1) * step;
@@ -31,34 +31,51 @@ export function soften(a, nx, ny) {
   return out;
 }
 
-// Distance in cells from every cell to the nearest one where `mask` is set
-// (Felzenszwalb and Huttenlocher's method, one direction at a time).
+// For every cell, the nearest one where `mask` is set (Felzenszwalb and
+// Huttenlocher's method, one direction at a time): its place, or -1, and how
+// many cells away it is, squared.
+export function nearestTo(mask, nx, ny) {
+  const n = nx * ny, far = new Float64Array(n), from = new Int32Array(n).fill(-1), long = Math.max(nx, ny);
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0, last = -1; i < nx; i++) { const k = j * nx + i; if (mask[k]) last = k; from[k] = last; far[k] = last < 0 ? Infinity : (k - last) ** 2; }
+    for (let i = nx - 1, last = -1; i >= 0; i--) { const k = j * nx + i; if (mask[k]) last = k; if (last >= 0 && (last - k) ** 2 < far[k]) { far[k] = (last - k) ** 2; from[k] = last; } }
+  }
+  const at = new Int32Array(long), edge = new Float64Array(long + 1), f = new Float64Array(long), src = new Int32Array(long);
+  for (let i = 0; i < nx; i++) {
+    let top = -1;
+    for (let q = 0; q < ny; q++) {
+      const k = q * nx + i;
+      f[q] = far[k];
+      src[q] = from[k];
+      if (src[q] < 0) continue;
+      let s = -Infinity;
+      while (top >= 0) {
+        const p = at[top];
+        s = (f[q] + q * q - f[p] - p * p) / (2 * (q - p));
+        if (s > edge[top]) break;
+        top--;
+        s = -Infinity;
+      }
+      at[++top] = q;
+      edge[top] = s;
+    }
+    if (top < 0) continue;
+    edge[top + 1] = Infinity;
+    for (let q = 0, t = 0; q < ny; q++) {
+      while (edge[t + 1] < q) t++;
+      const p = at[t], k = q * nx + i;
+      far[k] = (q - p) * (q - p) + f[p];
+      from[k] = src[p];
+    }
+  }
+  return { far, from };
+}
+
+// Distance in cells from every cell to the nearest one where `mask` is set.
 export function distanceTo(mask, nx, ny) {
-  const FAR = 1e12, d = new Float64Array(nx * ny), n = Math.max(nx, ny);
-  for (let k = 0; k < d.length; k++) d[k] = mask[k] ? 0 : FAR;
-  const f = new Float64Array(n), at = new Int32Array(n), edge = new Float64Array(n + 1);
-  const line = (start, step, count) => {
-    for (let q = 0; q < count; q++) f[q] = d[start + q * step];
-    let k = 0;
-    at[0] = 0; edge[0] = -Infinity; edge[1] = Infinity;
-    for (let q = 1; q < count; q++) {
-      let s;
-      do {
-        const p = at[k];
-        s = (f[q] + q * q - f[p] - p * p) / (2 * q - 2 * p);
-      } while (s <= edge[k] && --k >= 0);
-      k++;
-      at[k] = q; edge[k] = s; edge[k + 1] = Infinity;
-    }
-    k = 0;
-    for (let q = 0; q < count; q++) {
-      while (edge[k + 1] < q) k++;
-      d[start + q * step] = (q - at[k]) ** 2 + f[at[k]];
-    }
-  };
-  for (let i = 0; i < nx; i++) line(i, nx, ny);
-  for (let j = 0; j < ny; j++) line(j * nx, 1, nx);
-  return Float32Array.from(d, (v) => Math.sqrt(Math.min(v, FAR)));
+  const { far } = nearestTo(mask, nx, ny), out = new Float32Array(far.length);
+  for (let k = 0; k < out.length; k++) out[k] = Math.min(1e6, Math.sqrt(far[k]));
+  return out;
 }
 
 // How deep inside the mask a cell is (positive) or how far outside (negative), in cells.
@@ -69,8 +86,13 @@ export function depth(mask, nx, ny) {
 
 // Keep only what a disk of radius r (in cells) can reach.
 export function opened(mask, nx, ny, r) {
-  const core = distanceTo(mask.map((v) => (v ? 0 : 1)), nx, ny).map((d, k) => (mask[k] && d > r ? 1 : 0));
-  return Uint8Array.from(distanceTo(core, nx, ny), (d) => (d <= r ? 1 : 0));
+  const outside = new Uint8Array(mask.length), core = new Uint8Array(mask.length), out = new Uint8Array(mask.length), most = r * r;
+  for (let k = 0; k < mask.length; k++) outside[k] = mask[k] ? 0 : 1;
+  const edge = nearestTo(outside, nx, ny).far;
+  for (let k = 0; k < mask.length; k++) core[k] = mask[k] && edge[k] > most ? 1 : 0;
+  const near = nearestTo(core, nx, ny).far;
+  for (let k = 0; k < mask.length; k++) out[k] = near[k] <= most ? 1 : 0;
+  return out;
 }
 
 // Separate islands, biggest first: [{ size, mask }].
