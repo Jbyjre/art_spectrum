@@ -24,7 +24,7 @@ export function puffy(K, map, readings, set, spacing) {
   const lowest = areas.reduce((low, a) => { const k = a.mask.indexOf(1); return Math.min(low, Y(k)); }, Infinity);
   const lift = BASE_TALL + 0.6 - lowest, middle = width / 2;
   const parts = [], pins = [], numbers = [];
-  let reach = 0;
+  let reach = 0, weight = 0, pullX = 0;
   areas.forEach((area, i) => {
     const spots = pinsAndNumber(frame, area, set.pin);
     const round = blobTop(frame, area, readings[area.color], { ...set, most: 0.176 * width, pins: spots.pins, pin: set.pin.diameter });
@@ -34,6 +34,7 @@ export function puffy(K, map, readings, set, spacing) {
     const [center] = roomiest(frame, area.edge, 1, 0, 0);
     const make = (side) => {
       const wall = SIDE + side, top = round.top(() => wall), rim = new Float32Array(top.length).fill(wall);
+      top.forEach((h, k) => { if (area.edge[k] > 0) { weight += h; pullX += h * X(k); } });
       return drill(K, solidFrom(K, skin(frame, area.edge, top, rim, wall > 9 && set.laceDepth ? wallLace(round, set.laceDepth) : null)), spots, set, `${i + 1}`);
     };
     const step = set.step * Math.max(0, 1 - center.y / tall), front = make(step);
@@ -47,8 +48,11 @@ export function puffy(K, map, readings, set, spacing) {
   const plate = plateFor(K, frame, { foot, tab, bottom: SLOT_FLOOR + 0.4 - lift, X, Y, pins, numbers, set });
   parts.push({ id: 'plate', color: -1, solid: plate, turn: FRONT, move: [-middle, HALF, lift], pull: [0, 0, 0] });
 
-  const back = set.backs ? reach : 0.65 * reach;
-  parts.push({ id: 'base', color: -1, solid: baseFor(K, { foot, tab, front: HALF + reach + 4, back: HALF + back + 4, set }), turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], move: [foot.x - middle, 0, 0], pull: [0, 0, -0.6] });
+  // The base reaches well past the middle of the weight on both sides, so an
+  // uneven piece doesn't tip over.
+  const heavy = pullX / weight, hold = 0.2 * set.size, ends = [Math.min(foot.x - tab / 2 - 8, heavy - hold), Math.max(foot.x + tab / 2 + 8, heavy + hold)];
+  const back = set.backs ? reach : 0.65 * reach, under = (ends[0] + ends[1]) / 2;
+  parts.push({ id: 'base', color: -1, solid: baseFor(K, { slot: foot.x - under, least: Math.max(ends[1] - ends[0], 0.84 * foot.wide), tab, front: HALF + reach + 4, back: HALF + back + 4, set }), turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], move: [under - middle, 0, 0], pull: [0, 0, -0.6] });
   return {
     parts, areas, frame,
     pins: { count: pins.length, long: (set.backs ? 2 * PIN_DEPTH : PIN_DEPTH) + PLATE - 0.4 },
@@ -85,13 +89,13 @@ function plateFor(K, frame, { foot, tab, bottom, X, Y, pins, numbers, set }) {
   return set.backs ? stampBelow(plate, words) : plate;
 }
 
-function baseFor(K, { foot, tab, front, back, set }) {
+function baseFor(K, { slot, least, tab, front, back, set }) {
   const title = set.title ? word(K, set.title, 6) : null, room = title && title.section ? 11 : 0;
-  const deep = front + room + back, wide = Math.max(0.38 * set.size, 0.84 * foot.wide, title ? title.wide + 34 : 0), y = (back - front - room) / 2;
+  const deep = front + room + back, wide = Math.max(least, title ? title.wide + 34 : 0), y = (back - front - room) / 2;
   const base = K.Manifold.hull([
     oval(K, wide, deep).extrude(BASE_TALL - 1.6),
     oval(K, wide - 3.2, deep - 3.2).extrude(BASE_TALL),
-  ]).translate([0, y, 0]).subtract(box(K, tab + 0.5, PLATE + 2 * set.fit, BASE_TALL, 0, 0, SLOT_FLOOR));
+  ]).translate([0, y, 0]).subtract(box(K, tab + 0.5, PLATE + 2 * set.fit, BASE_TALL, slot, 0, SLOT_FLOOR));
   if (!room) return base;
   return base.subtract(title.section.extrude(2).translate([0, -front - 3.5, BASE_TALL - 0.8]));
 }

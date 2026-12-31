@@ -78,6 +78,32 @@ test('the foot of the plate fits the slot in the base', async () => {
   assert.ok(base.volume() > 1000);
 });
 
+// The middle of the weight, from the volume under every triangle.
+function middleOf(solids) {
+  const sum = [0, 0, 0, 0];
+  for (const solid of solids) {
+    const { points, faces } = triangles(solid);
+    for (const f of faces) {
+      const [a, b, c] = f.map((v) => points[v]), six = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+      sum[3] += six;
+      for (let k = 0; k < 3; k++) sum[k] += (six * (a[k] + b[k] + c[k])) / 4;
+    }
+  }
+  return sum.slice(0, 3).map((v) => v / sum[3]);
+}
+
+test('it stands steady: the weight stays over the base when tipped 12 degrees any way', async () => {
+  // Leaning art: everything heavy is on the right, and only the left touches down.
+  const n = 80, lean = { width: n, height: n, labels: Uint8Array.from({ length: n * n }, (_, k) => { const x = k % n, y = Math.floor(k / n); return y < 45 && x > 20 && x < 78 ? 0 : x > 8 && x < 34 && y >= 45 && y < 78 ? 1 : 255; }) };
+  const K = await library();
+  for (const [art, colors, set] of [[map, readings, {}], [map, readings, { backs: false, size: 100 }], [lean, readings.slice(0, 2), {}], [lean, readings.slice(0, 2), { step: 24, backs: false }]]) {
+    const all = { ...START, ...set }, made = sculpt(K, art, colors, all, quick(all.size)), [x, y, z] = middleOf(made.parts.map(placed));
+    const { min, max } = placed(made.parts.find((p) => p.id === 'base')).boundingBox(), wide = (max[0] - min[0]) / 2, deep = (max[1] - min[1]) / 2;
+    const lean12 = z * Math.tan((12 * Math.PI) / 180), offX = Math.abs(x - (max[0] + min[0]) / 2), offY = Math.abs(y - (max[1] + min[1]) / 2);
+    assert.ok(((offX + lean12) / wide) ** 2 + (offY / deep) ** 2 < 1 && (offX / wide) ** 2 + ((offY + lean12 * 0.6) / deep) ** 2 < 1, `${JSON.stringify(set)} weight ${[x, y, z].map(Math.round)} base ${Math.round(wide)} x ${Math.round(deep)} off ${offX.toFixed(1)}, ${offY.toFixed(1)}`);
+  }
+});
+
 // How much of the skin faces down steeply enough to droop, above the pin holes.
 function drooping(solid) {
   const { points, faces } = triangles(solid);
