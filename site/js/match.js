@@ -53,3 +53,6 @@ export function shares(light) {
   const up = light.map((v) => Math.max(0, v) + 0.004), sum = up.reduce((a, b) => a + b, 0);
   return up.map((v) => v / sum);
 }
+
+// How far apart two readings are: 0 is the same color, 100 has nothing in common.
+export const apart = (a, b) => 50 * a.reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0);
