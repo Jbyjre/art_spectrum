@@ -56,6 +56,7 @@ async function open({ before: first = '', ...how } = {}) {
   return { page, context, words, pick, errors, done: async () => { await context.close(); assert.deepEqual(errors, []); } };
 }
 const kid = photo('a kid’s crayon drawing');
+const arrow = (page) => page.waitForFunction(() => document.querySelectorAll('#blob-rows li').length > 0);
 
 describe('the page', { concurrency: 3 }, () => {
   test('files that open', async () => {
@@ -107,6 +108,7 @@ describe('the page', { concurrency: 3 }, () => {
     await page.click('#tab-rub');
     await page.click('#sensor-box button');
     await page.waitForSelector('#while-on:not([hidden])');
+    await arrow(page);
     await page.waitForTimeout(900);
     await slide(2.5);
     assert.match(await words('rub-note'), /Kept/);
@@ -189,6 +191,7 @@ describe('the page', { concurrency: 3 }, () => {
     await page.waitForFunction(() => /No Pico was picked/.test(document.getElementById('sensor-box').textContent));
     await page.click('#sensor-box button');
     await page.waitForSelector('#while-on:not([hidden])');
+    await arrow(page);
     await page.waitForTimeout(700);
     page.evaluate(() => pico.slide({ seconds: 3, bumps: waves(3, 2) })).catch(() => {});
     await page.waitForFunction(() => /^Reading/.test(document.getElementById('rub-note').textContent));
@@ -196,6 +199,7 @@ describe('the page', { concurrency: 3 }, () => {
     await page.waitForFunction(() => document.querySelector('[data-step=photo]').getAttribute('aria-selected') === 'true');
     await page.click('#tab-rub:not([disabled])');
     assert.equal(await page.locator('.mark-row').count(), 0, 'half a slide never lands on another picture');
+    await arrow(page);
     await page.waitForTimeout(3500);
     page.evaluate(() => pico.slide({ seconds: 3, bumps: waves(3, 2) })).catch(() => {});
     await page.waitForFunction(() => /^Reading/.test(document.getElementById('rub-note').textContent));
@@ -207,18 +211,81 @@ describe('the page', { concurrency: 3 }, () => {
     await done();
   });
 
-  test('sliding right away, before the first shape is there, still shows the sculpture', async () => {
-    const { page, done } = await open(), drawn = () => page.evaluate(() => { const c = document.getElementById('view'), gl = c.getContext('webgl2'), dots = new Uint8Array(4 * c.width * c.height); gl.readPixels(0, 0, c.width, c.height, gl.RGBA, gl.UNSIGNED_BYTE, dots); return dots.some((v, i) => i % 4 === 3 && v > 0); });
+  test('a second photo before the first is open, and undo and redo as fast as someone can click', async () => {
+    const { page, words, pick, done } = await open();
+    const found = () => page.waitForFunction(() => document.querySelectorAll('#chips > *').length > 2);
+    await page.evaluate(() => { const real = window.createImageBitmap; let first = true; window.createImageBitmap = async (...a) => { const slow = first; first = false; if (slow) await new Promise((go) => setTimeout(go, 1500)); return real(...a); }; });
+    await pick('slow.png', png(photo('a pet')));
+    await page.waitForTimeout(100);
+    await pick('quick.png', png(kid));
+    await page.click('#tab-blobs:not([disabled])');
+    await found();
+    const first = await words('chips');
+    await page.waitForTimeout(2500);
+    assert.equal(await words('chips'), first, 'the slow photo does not land on top');
+    await pick('third.png', png(photo('a pet')));
+    await page.waitForFunction((old) => !['', old].includes(document.getElementById('chips').textContent.trim()), first);
+    await page.click('#tab-blobs');
+    await found();
+    const last = await words('chips');
+    assert.notEqual(last, first);
+    await page.evaluate(() => { for (const shiftKey of [false, true]) for (let i = 0; i < 6; i++) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, shiftKey })); });
+    await page.waitForTimeout(1200);
+    assert.equal(await words('chips'), last);
+    await page.click('#find-again');
+    await page.waitForTimeout(1500);
+    assert.equal(await words('chips'), last, 'the picture on screen belongs to these blobs');
+    await done();
+  });
+
+  test('to the test page and back, and extra clicks while the files are being made', async () => {
+    const { page, words, done } = await open();
     await page.click('#try-example');
     await page.click('#tab-rub:not([disabled])');
     await page.click('#sensor-box button');
     await page.waitForSelector('#while-on:not([hidden])');
+    await arrow(page);
     await page.waitForTimeout(700);
-    const hand = page.evaluate(() => pico.slide({ seconds: 6, bumps: waves(3, 2) }));
-    await page.waitForFunction(() => document.querySelectorAll('#blob-rows li').length > 3);
+    await page.evaluate(() => pico.slide({ seconds: 2, bumps: waves(3, 2) }));
+    await page.waitForFunction(() => document.querySelectorAll('.mark-row').length === 1);
+    await page.goto(`${address}test.html`);
+    await page.goBack();
+    await page.waitForSelector('#tab-print:not([disabled])');
+    assert.equal(await page.locator('.mark-row').count(), 1, 'the slide is still there');
+    await page.click('#tab-print');
+    await page.waitForFunction(() => !document.getElementById('download').disabled, null, { timeout: 40000 });
+    const label = await words('download'), files = [];
+    page.on('download', (d) => files.push(d));
+    await page.click('#download');
+    await page.selectOption('#printer', 'mk4');
+    await page.evaluate(() => { for (const id of ['download', 'download-practice']) document.getElementById(id).click(); });
+    await page.waitForFunction((l) => document.getElementById('download').textContent === l && !document.getElementById('download').disabled, label, { timeout: 60000 });
+    await page.waitForTimeout(500);
+    assert.equal(files.length, 1);
+    await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#download-practice')]);
+    await done();
+  });
+
+  test('sliding before the arrow is there: the page says to wait, and the next slide works', async () => {
+    const { page, words, done } = await open({ before: "const post = Worker.prototype.postMessage; Worker.prototype.postMessage = function (m, ...rest) { setTimeout(() => post.call(this, m, ...rest), m.job === 'look' ? 5000 : 0); };" });
+    const drawn = () => page.evaluate(() => { const c = document.getElementById('view'), gl = c.getContext('webgl2'), dots = new Uint8Array(4 * c.width * c.height); gl.readPixels(0, 0, c.width, c.height, gl.RGBA, gl.UNSIGNED_BYTE, dots); return dots.some((v, i) => i % 4 === 3 && v > 0); });
+    await page.click('#try-example');
+    await page.click('#tab-rub:not([disabled])');
+    await page.click('#sensor-box button');
+    await page.waitForSelector('#while-on:not([hidden])');
+    await page.click('#kept-readings summary');
+    await page.waitForTimeout(700);
+    await page.evaluate(() => pico.slide({ seconds: 1.5, bumps: waves(3, 2) }));
+    assert.match(await words('rub-note'), /no arrow yet/);
+    await page.waitForFunction(() => /from 1 slide/.test(document.getElementById('reading-count').textContent));     // kept all the same
+    const hand = page.evaluate(() => pico.slide({ seconds: 7, bumps: waves(3, 2) }));
+    await arrow(page);
     await page.waitForTimeout(400);
     assert.ok(await drawn(), 'the sculpture shows while the hand moves');
     await hand;
+    assert.equal(await page.locator('.mark-row').count(), 0, 'nobody could know which row that was');
+    await page.evaluate(() => pico.slide({ seconds: 2, bumps: waves(3, 2) }));
+    await page.waitForFunction(() => document.querySelectorAll('.mark-row').length === 1);
     await done();
   });
 
