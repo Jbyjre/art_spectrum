@@ -20,7 +20,7 @@ const newWorker = () => new Worker('js/worker.js', { type: 'module' });
 const derive = new Derived(), worker = newWorker(), waiting = new Map(), history = new History();
 // A second one adds the fine detail, so it never holds up the next change.
 const sharpener = navigator.hardwareConcurrency >= 4 ? newWorker() : null;
-let image = null, shaping = '', wanted = '', asked = 0, timer = 0, sharpening = false, wish = null, touching = false;
+let image = null, shaping = '', wanted = '', asked = 0, timer = 0, sharpening = false, looking = false, later = null, wish = null, touching = false;
 
 const app = {
   work: history.work, rolls: loadRolls(), readings: new Readings(), step: 'photo', derived: null, made: null, sliding: false, finding: false, view: new View($('view')),
@@ -129,7 +129,7 @@ const app = {
   },
 
   // Shape it again when something that matters has changed, a moment after the
-  // last change, and only show the newest answer. While someone is sliding, one
+  // last change. One at a time, and only the newest change waits its turn. While someone is sliding, one
   // blob at a time is redone instead, and this waits for a pause.
   shape() {
     if (!app.derived.map || app.step === 'photo') return;
@@ -145,26 +145,35 @@ const app = {
     const calm = app.step === 'rub' && !!app.fitting;
     $('shaping').hidden = calm;
     const work = async () => {
-      if (app.sliding) { timer = setTimeout(work, 700); return; }
+      if (key !== wanted) return;
+      if (app.sliding && app.fitting) { timer = setTimeout(work, 700); return; }
+      if (looking) { later = work; return; }
+      looking = true;
       try {
         const made = await app.ask('look', plan);
-        if (key !== wanted) return;
-        shaping = key;
-        app.use({ ...made, ground: under });
-        setTimeout(app.sharpen, calm ? 2500 : 500);
+        if (key === wanted) {
+          shaping = key;
+          app.use({ ...made, ground: under });
+          setTimeout(app.sharpen, calm ? 2500 : 500);
+        }
       } catch (problem) {
-        if (key !== wanted) return;
-        app.made = null;
-        app.explain($('shape-note'), problem);
-        app.draw();
+        if (key === wanted) {
+          app.made = null;
+          app.explain($('shape-note'), problem);
+          app.draw();
+        }
       }
-      $('shaping').hidden = true;
+      looking = false;
+      if (key === wanted) $('shaping').hidden = true;
+      const next = later;
+      later = null;
+      next?.();
     };
     timer = setTimeout(work, calm ? 1300 : 180);
   },
   use(made) {
     app.made = made;
-    if (!app.sliding) app.view.show(app.colored(made));
+    app.view.show(app.colored(made));
     const left = app.derived.colors.filter((_, i) => !made.parts.some((part) => part.color === i)).map((c) => c.name);
     say($('shape-note'), left.length && app.step !== 'rub' ? `No blob for ${left.join(', ')}: too small, or not touching the rest. To have it anyway, pick its color in step 2 and tap it on the photo.` : '');
     STEPS[app.step](app);

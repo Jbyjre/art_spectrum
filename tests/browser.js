@@ -207,6 +207,33 @@ describe('the page', { concurrency: 3 }, () => {
     await done();
   });
 
+  test('sliding right away, before the first shape is there, still shows the sculpture', async () => {
+    const { page, done } = await open(), drawn = () => page.evaluate(() => { const c = document.getElementById('view'), gl = c.getContext('webgl2'), dots = new Uint8Array(4 * c.width * c.height); gl.readPixels(0, 0, c.width, c.height, gl.RGBA, gl.UNSIGNED_BYTE, dots); return dots.some((v, i) => i % 4 === 3 && v > 0); });
+    await page.click('#try-example');
+    await page.click('#tab-rub:not([disabled])');
+    await page.click('#sensor-box button');
+    await page.waitForSelector('#while-on:not([hidden])');
+    await page.waitForTimeout(700);
+    const hand = page.evaluate(() => pico.slide({ seconds: 6, bumps: waves(3, 2) }));
+    await page.waitForFunction(() => document.querySelectorAll('#blob-rows li').length > 3);
+    await page.waitForTimeout(400);
+    assert.ok(await drawn(), 'the sculpture shows while the hand moves');
+    await hand;
+    await done();
+  });
+
+  test('twenty quick nudges of a slider are not made one by one', async () => {
+    const { page, done } = await open({ before: "const post = Worker.prototype.postMessage; window.looks = 0; Worker.prototype.postMessage = function (m, ...rest) { if (m.job === 'look' && !m.plan.sharp) window.looks++; return post.call(this, m, ...rest); };" });
+    await page.click('#try-example');
+    await page.click('#tab-shape:not([disabled])');
+    await page.waitForFunction(() => !document.getElementById('svg').disabled);
+    const before = await page.evaluate(() => window.looks);
+    for (let i = 0; i < 20; i++) { await page.evaluate((v) => { const s = document.getElementById('set-puff'); s.value = v; s.dispatchEvent(new Event('input')); }, 0.6 + 0.03 * i); await page.waitForTimeout(220); }
+    await page.waitForFunction(() => document.getElementById('shaping').hidden, null, { timeout: 15000 });
+    assert.ok(await page.evaluate(() => window.looks) - before < 12);
+    await done();
+  });
+
   for (const seed of [1, 2, 3, 4]) {
     test(`150 random clicks, taps, drags and keys, round ${seed}`, async () => {
       const { page, pick, done } = await open();
