@@ -6,6 +6,9 @@
 export const GAINS = [0.512, 1.024, 2.048, 4.16, 8, 16, 32, 64, 128, 252.8, 496];
 export const PLACES = 64;               // dips kept for one slide
 const SMOOTH = 0.03, ROUGH = 0.12;      // swings below the first are flat, above the second are full lace
+const LONGEST = 150000, HOP = 300;      // ms: the longest slide, and a bounce that still belongs to it
+const GLARE = 0.75, HOLE = -1.1;        // brighter than any bump, darker than any dip
+const SHAKY = 0.2;                       // how much the room may jump between readings, next to the light from the art
 const OTHER_PAINT = 9;                  // percent of the light in other bands: a new color
 
 const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
@@ -15,39 +18,43 @@ export const median = (list) => at(sorted(list), 0.5);
 
 // "S 12 340 0 6 1 35 96 59 121 700 34 0" from the Pico, or null if it is damaged.
 export function parseSample(line, exposure = 8.33) {
-  const v = line.split(' ').slice(1).map(Number);
+  const v = line.trim().split(' ').slice(1).map(Number);
   if (v.length !== 12 || !v.every((x) => Number.isFinite(x) && x >= 0) || v[3] >= GAINS.length || v[2] > 1) return null;
   const [n, ms, half, gain, lit, ...counts] = v, unit = GAINS[gain] * exposure, light = counts.slice(0, 6).map((c) => c / unit);
-  return { n, ms, half, gain, lit: !!lit, bands: light.slice(0, 4), clear: light[4], nir: light[5], flooded: !!counts[6] };
+  return { line, grain: 1 / unit, n, ms, half, gain, lit: !!lit, bands: light.slice(0, 4), clear: light[4], nir: light[5], flooded: !!counts[6] };
 }
 
-// Takes the room's light out of every reading, using the ones with the LEDs off.
+// Takes the room's light out of every reading, using the ones with the LEDs off
+// before and after it. `shift` is how much the room changed between those two.
 function netOf(samples) {
-  const darks = samples.filter((s) => !s.lit), out = [];
-  let d = 0;
-  for (const s of samples) {
-    if (!s.lit) continue;
-    while (d < darks.length && darks[d].ms <= s.ms) d++;
-    const a = darks[Math.max(0, d - 1)], b = darks[Math.min(darks.length - 1, d)];
-    const t = a && b && b.ms > a.ms ? clamp((s.ms - a.ms) / (b.ms - a.ms), 0, 1) : 0;
-    const room = a ? a.clear + (b.clear - a.clear) * t : 0;
-    // The bands' share of the room comes from the nearest dark reading of the same half.
-    const dark = [a, b, darks[d - 2], darks[d + 1]].find((x) => x && x.half === s.half);
-    out.push({ ...s, room, level: Math.max(1e-6, s.clear - room), bands: s.bands.map((v, i) => Math.max(0, v - (dark ? dark.bands[i] : 0))) });
-  }
-  return out;
+  const darks = samples.filter((s) => !s.lit), all = walk(darks), halves = [0, 1].map((h) => walk(darks.filter((s) => s.half === h)));
+  return samples.filter((s) => s.lit).map((s) => {
+    const [a, b, t] = all(s.ms), room = a ? a.clear + (b.clear - a.clear) * t : 0, [c, d, u] = halves[s.half](s.ms);
+    return { ...s, room, shift: a ? Math.abs(b.clear - a.clear) : 0, level: Math.max(1e-6, s.clear - room), bands: s.bands.map((v, i) => Math.max(0, v - (c ? c.bands[i] + (d.bands[i] - c.bands[i]) * u : 0))) };
+  });
+}
+// Goes along a list in order: the two on either side of a moment, and how far it is between them.
+function walk(list) {
+  let next = 0;
+  return (ms) => {
+    while (next < list.length && list[next].ms <= ms) next++;
+    const a = list[Math.max(0, next - 1)], b = list[Math.min(list.length - 1, next)];
+    return [a, b, a && b.ms > a.ms ? clamp((ms - a.ms) / (b.ms - a.ms), 0, 1) : 0];
+  };
 }
 
 // All eight bands at every reading, each as a share, smoothed over its neighbors.
 function mixes(net) {
   const near = 6;
-  return net.map((_, i) => {
+  return net.map((one, i) => {
     const sum = [0, 0, 0, 0, 0, 0, 0, 0], light = [0, 0];
     for (let j = Math.max(0, i - near); j <= Math.min(net.length - 1, i + near); j++) {
       const s = net[j];
       light[s.half] += s.level;
       s.bands.forEach((v, b) => { sum[4 * s.half + b] += v; });
     }
+    // Too little light to tell a color by.
+    if (light[0] + light[1] < 40 * one.grain) return null;
     const even = sum.map((v, b) => v / (light[b >> 2] || 1)), all = even.reduce((a, b) => a + b, 0) || 1;
     return even.map((v) => v / all);
   });
@@ -60,6 +67,7 @@ function paints(net) {
   const mix = mixes(net), groups = [], which = new Int16Array(net.length);
   let now = -1, away = 0;
   mix.forEach((m, i) => {
+    if (!m) { which[i] = Math.max(0, now); return; }
     if (now >= 0 && apart(m, groups[now].mix) <= OTHER_PAINT) away = 0;
     else if (now < 0 || ++away >= 5) {
       now = groups.findIndex((g) => apart(m, g.mix) <= 0.8 * OTHER_PAINT);
@@ -72,15 +80,23 @@ function paints(net) {
     g.count++;
     if (!away) g.mix = g.mix.map((v, b) => v + (m[b] - v) / Math.min(60, g.count));
   });
-  return { which, groups };
+  // A group that settled on the same colors as an earlier one is the same paint.
+  const same = groups.map((g, i) => groups.findIndex((h, j) => j === i || apart(g.mix, h.mix) <= 0.8 * OTHER_PAINT));
+  which.forEach((g, i) => { which[i] = same[g] ?? 0; });
+  const count = (g) => which.filter((w) => w === g).length;
+  return { which, groups: groups.length ? groups.map((g, i) => ({ mix: g.mix, count: count(i) })) : [{ mix: [], count: net.length }] };
 }
 
 // Leaves out the landing and the lifting, while the light still changes fast or
 // the room shines in under the foot.
 function onTheArt(net) {
-  const level = net.map((s) => s.level), most = 1.4 * median(net.map((s) => s.room)) + 0.1 * median(level), open = (i) => net[i].room > most;
+  const level = net.map((s) => s.level), most = 1.4 * median(net.map((s) => s.room)) + 0.1 * median(level), edge = 25, open = (i) => (i < edge || i >= net.length - edge) && (net[i].room > most || net[i].shift > 0.25 * net[i].level + most);
   let from = 0, to = net.length;
   while (from < to - 10 && (open(from) || level[from] < 0.6 * median(level.slice(from + 4, from + 34)))) from++;
+  // A foot that starts beside the art or runs off its edge sees far less for a while.
+  const low = 0.25 * median(level), quarter = Math.floor(net.length / 4), first = level.findIndex((v) => v > low), last = level.findLastIndex((v) => v > low);
+  if (first > 0 && first < quarter) from = Math.max(from, first);
+  if (net.length - 1 - last < quarter) to = last + 1;
   while (to > from + 10 && (open(to - 1) || level[to - 1] < 0.6 * median(level.slice(Math.max(from, to - 34), to - 4)))) to--;
   return net.slice(from, to);
 }
@@ -99,15 +115,21 @@ function moving(steps, swing) {
 
 // What a slide says: its dips from 0 to 100 along the way, how strongly the
 // light swung, its eight bands, and whether it is any good.
-export function judge(samples) {
-  const all = netOf(samples);
+export function judge(heard, turned = false) {
+  const samples = heard.filter((s) => !s.air), all = netOf(samples);
   let net = all.length > 40 ? onTheArt(all) : all;
   const long = net.length ? (net.at(-1).ms - net[0].ms) / 1000 : 0;
   if (net.length < 30 || long < 0.6) return { ok: false, words: 'That was very quick. Slide for about 3 seconds.' };
-  const sent = samples.at(-1).n - samples[0].n + 1, lost = 1 - samples.length / sent;
+  const sent = heard.at(-1).n - heard[0].n + 1, lost = 1 - heard.length / sent;
   if (lost > 0.4) return { ok: false, words: `${Math.round(100 * lost)}% of the readings got lost on the way. Plug the Pico straight into the computer and slide again.` };
   const flooded = net.filter((s) => s.flooded).length / net.length;
   if (flooded > 0.15) return { ok: false, words: 'That was too bright for the sensor. Turn off the lamp above you and slide again.' };
+
+  if (long > 0.98 * (LONGEST / 1000)) return { ok: false, words: 'That took more than two minutes, so it stopped by itself. Slide for about 3 seconds.' };
+  const usually = median(net.map((s) => s.level)), darks = samples.filter((s) => !s.lit && s.ms >= net[0].ms && s.ms <= net.at(-1).ms);
+  if (usually < 2.5 * median(net.map((s) => s.grain))) return { ok: false, words: "Hardly any light came back. Look into the opening: the sensor's two small lights should be on. If they are, hold the foot flat on the art." };
+  const jumps = darks.length > 5 ? median(darks.slice(1).map((s, i) => Math.abs(s.clear - darks[i].clear))) / usually : 0;
+  if (jumps > SHAKY) return { ok: false, words: 'The light in the room flickers too much. Turn that lamp off, or shade the sensor with your hand, and slide again.' };
 
   const { which, groups } = paints(net);
   const logs = net.map((s) => Math.log(s.level));
@@ -117,23 +139,31 @@ export function judge(samples) {
   const steps = logs.map((v, i) => (usual[which[i]] === null ? 0 : v - usual[which[i]]));
   // The middle one of three takes out single bad readings.
   let calm = steps.map((v, i) => (i && i < steps.length - 1 ? Math.max(Math.min(steps[i - 1], v), Math.min(Math.max(steps[i - 1], v), steps[i + 1])) : v));
-  const order = sorted(calm), low = at(order, 0.05), high = at(order, 0.95), swing = 1 - Math.exp(low - high);
+  // A flash, a shiny spot, a hole or a bounce must not change how the rest is read.
+  const center = median(calm), odd = calm.filter((v) => v - center > GLARE || v - center < HOLE).length, plain = odd < 0.2 * calm.length ? calm.filter((v) => v - center <= GLARE && v - center >= HOLE) : calm;
+  const order = sorted(plain), low = at(order, 0.05), high = at(order, 0.95), swing = 1 - Math.exp(low - high);
   const [from, to] = moving(calm, swing), kinds = which.slice(from, to);
   net = net.slice(from, to);
   calm = calm.slice(from, to);
 
   const start = net[0].ms, span = net.at(-1).ms - start, sum = new Float64Array(PLACES), hits = new Float64Array(PLACES);
   net.forEach((s, i) => {
+    if (plain !== calm && calm[i] - center > GLARE) return;
     const x = ((s.ms - start) / span) * (PLACES - 1), a = Math.floor(x), t = x - a;
     sum[a] += (1 - t) * calm[i]; hits[a] += 1 - t;
     if (t) { sum[a + 1] += t * calm[i]; hits[a + 1] += t; }
   });
   const strength = clamp((swing - SMOOTH) / (ROUGH - SMOOTH), 0, 1);
   let before = 0;
-  const dips = Array.from(sum, (v, i) => {
-    if (hits[i]) before = clamp((high - v / hits[i]) / (high - low || 1), 0, 1);
-    return Math.round(100 * (0.5 + (before - 0.5) * strength));
-  });
+  const found = Array.from(sum, (v, i) => { if (hits[i]) before = clamp((high - v / hits[i]) / (high - low || 1), 0, 1); return before; });
+  // The opening is wider than one place, so neighbors belong together.
+  const dips = found.map((v, i) => Math.round(100 * (0.5 + (((found[i - 1] ?? v) + 2 * v + (found[i + 1] ?? v)) / 4 - 0.5) * strength)));
+
+  const turn = swing > ROUGH && !turned ? turnIn(dips) : 0;
+  if (turn) {
+    const there = judge(heard.filter((s) => s.ms <= start + turn * span), true);
+    if (there.ok) return { ...there, words: `${there.words} You slid there and back, so the page used the way there.` };
+  }
 
   const main = groups.reduce((best, g, i) => (g.count > groups[best].count ? i : best), 0), light = new Array(8).fill(0), seen = [0, 0];
   net.forEach((s, i) => { if (kinds[i] === main) { seen[s.half]++; s.bands.forEach((v, b) => { light[4 * s.half + b] += v; }); } });
@@ -146,7 +176,41 @@ export function judge(samples) {
   if (colors > 1) notes.push('It crossed into another color, and the page allowed for that.');
   if (room > 0.5) notes.push('A lot of room light got in. Shading the sensor with your hand helps.');
   if (lost > 0.1) notes.push('Some readings got lost, and the gaps were filled in.');
-  return { ok: true, words: notes.join(' '), dips, swing, light, room, lost, colors, long };
+  const [still, other] = stills(calm).map((n) => (n * long) / calm.length);
+  if (swing > ROUGH && still > Math.max(0.7, 0.18 * long) && other < 0.1 * long) notes.push(`The light stayed the same for ${still.toFixed(1)} seconds on the way. If your hand stopped there, do this row again.`);
+  return { ok: true, words: notes.join(' '), dips, swing, light, room, lost, colors, long, span: [start, start + span] };
+}
+
+// How much two rows of numbers rise and fall together, up to 1.
+function alike(a, b) {
+  const mean = (v) => v.reduce((x, y) => x + y, 0) / v.length, ma = mean(a), mb = mean(b), spread = (v, m) => Math.sqrt(v.reduce((s, x) => s + (x - m) ** 2, 0));
+  return a.reduce((s, x, i) => s + (x - ma) * (b[i] - mb), 0) / (spread(a, ma) * spread(b, mb) || 1);
+}
+
+// A hand that went there and back leaves the same bumps twice, the second time
+// reversed. Says where it turned, from 0 to 1, or 0 if it didn't. Evenly spaced
+// bumps look like that too, so those don't count.
+function turnIn(dips) {
+  const spread = (list) => Array.from({ length: 24 }, (_, i) => { const x = (i / 23) * (list.length - 1), a = Math.floor(x); return list[a] + ((list[a + 1] ?? list[a]) - list[a]) * (x - a); });
+  let best = 0.93, turn = 0;
+  for (let m = Math.round(0.3 * dips.length); m <= 0.7 * dips.length; m++) {
+    const there = spread(dips.slice(0, m)), like = alike(there, spread(dips.slice(m)).reverse());
+    if (like > best && there.filter((v, i) => i && v > 50 !== there[i - 1] > 50).length >= 2) { best = like; turn = m; }
+  }
+  for (let k = 5; turn && k <= 0.7 * dips.length; k++) if (alike(dips.slice(k), dips.slice(0, -k)) > 0.8) return 0;
+  return turn / dips.length;
+}
+
+// The two longest stretches without a change. A hand that stopped leaves one.
+function stills(steps) {
+  const long = [0, 0];
+  let from = 0;
+  for (let i = 1; i <= steps.length; i++) {
+    if (i < steps.length && Math.abs(steps[i] - median(steps.slice(from, Math.min(i, from + 9)))) < 0.015) continue;
+    long.push(i - from);
+    from = i;
+  }
+  return long.sort((a, b) => b - a).slice(0, 2);
 }
 
 // White paper that comes out darker than black paper means they were swapped.
@@ -172,6 +236,9 @@ export class Watcher {
     this.slide = null;
     this.usual = null;
     this.gone = 0;
+    this.up = null;             // when the foot came off, while it may still be a bounce
+    this.back = 0;
+    this.spent = false;         // the longest slide is over, and the foot is still down
     this.byHand = false;
   }
 
@@ -179,19 +246,22 @@ export class Watcher {
 
   // The space bar or the button, for paint too dark to tell from thin air.
   hold(on) {
-    if (on && !this.slide) { this.byHand = true; this.begin([]); }
+    if (on && !this.slide) { this.byHand = true; this.begin(1); }
     if (!on && this.byHand) { this.byHand = false; this.end(); }
   }
 
-  begin(already) {
-    this.slide = [...already];
+  // Starts with a dark reading from just before, so the room's light is known all along.
+  begin(darks) {
+    const { recent } = this, starts = recent.flatMap((s, i) => (s.lit ? [] : [i]));
+    this.slide = recent.slice(starts.at(-darks) ?? 0);
     this.usual = null;
     this.gone = 0;
     this.landed();
   }
   end() {
-    const { slide } = this;
+    const slide = this.slide.slice(0, this.slide.findLastIndex((s) => !s.air) + 1);
     this.slide = null;
+    this.up = null;
     this.lifted(slide);
   }
 
@@ -203,10 +273,15 @@ export class Watcher {
   }
 
   hear(s) {
-    if (this.recent.length && s.n <= this.recent.at(-1).n) this.drop();       // the Pico started over
+    const last = this.recent.at(-1);
+    if (last && (s.n <= last.n || s.ms - last.ms > 1500)) this.drop();
     this.recent.push(s);
     if (this.recent.length > 40) this.recent.shift();
-    if (this.slide) this.slide.push(s);
+    if (this.slide) {
+      if (this.up !== null) s.air = true;
+      this.slide.push(s);
+      if (s.ms - this.slide[0].ms > LONGEST) { this.end(); this.spent = !this.byHand; this.byHand = false; }
+    }
     if (s.lit) {
       this.lits.push(s.clear);
       if (this.lits.length > 40) this.lits.shift();
@@ -219,16 +294,31 @@ export class Watcher {
     if (lits.length < 3) return;
     this.lits = [];
     const middle = Math.max(1e-6, median(lits) - after), least = Math.min(...lits) - Math.max(before, after);
-    if (Math.abs(after - before) < 0.25 * Math.max(after, before) + 0.002) this.air = this.air === null ? middle : Math.min(this.air * 1.004, middle);
+    if (Math.abs(after - before) < 0.25 * Math.max(after, before) + 0.002) this.air = this.air === null ? middle : Math.min(this.slide ? this.air : this.air * 1.004, middle);
     if (this.byHand) return;
     if (!this.slide) {
-      if (this.air !== null && least > 3 * this.air + 0.002) this.begin(this.recent.slice(-18));
+      if (this.spent) this.spent = middle > 1.7 * this.air + 0.001;
+      else if (this.air !== null && least > 3 * this.air + 0.002 + 4 * s.grain) this.begin(3);
       return;
     }
-    const thin = middle < 1.7 * this.air + 0.001, dim = this.usual !== null && middle < 0.3 * this.usual && after > 2 * middle;
-    this.gone = thin || dim ? this.gone + 1 : 0;
-    if (!this.gone) this.usual = this.usual === null ? middle : this.usual + 0.1 * (middle - this.usual);
-    if (this.gone >= 2 || this.slide.length > 2500) this.end();
+    const shift = Math.abs(after - before), thin = middle < 1.7 * this.air + 0.001 + 2 * s.grain + 0.5 * shift, dim = this.usual !== null && middle < 0.3 * this.usual && after > 2 * middle;
+    if (this.up === null) {
+      this.gone = thin || dim ? this.gone + 1 : 0;
+      if (!this.gone) this.usual = this.usual === null ? middle : this.usual + 0.1 * (middle - this.usual);
+      if (this.gone < 2) return;
+      this.up = s.ms;
+      this.back = 0;
+      this.left = this.slide.length;
+      return;
+    }
+    // Only a good part of the old light, twice in a row, means it came back down.
+    // A flickering lamp can look like that for a moment.
+    this.back = middle > 0.4 * this.usual + shift ? this.back + 1 : 0;
+    if (this.back === 2) {
+      this.slide.slice(Math.max(0, this.left - 16), this.left).forEach((one) => { one.air = true; });
+      this.up = null;
+      this.gone = 0;
+    } else if (!this.back && s.ms - this.up >= HOP) this.end();
   }
 }
 

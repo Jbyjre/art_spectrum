@@ -21,12 +21,14 @@ export function line({ n, ms, half, lit, gain, high, paint, lamp, wave = 1, r = 
 
 // A whole slide. `bumps(x)` is how far the surface is below its highest point,
 // in mm, for x from 0 to 1, and `paint(x)` names the color there.
-export function slideLines({ seconds = 3, before = 0.5, after = 0.5, bumps = () => 0, paint = () => 'gray', room = 0.05, air = 0.5, gain = 6, jitter = 0.004, pace = (t) => t, seed = 5, lose = 0, first = 0, flicker = 0, each = 11.3 } = {}) {
+export function slideLines({ seconds = 3, before = 0.5, after = 0.8, bumps = () => 0, paint = () => 'gray', room = 0.05, air = 0.5, gain = 6, jitter = 0.004, pace = (t) => t, seed = 5, lose = 0, first = 0, flicker = 0, each = 11.3, over = () => ({}) } = {}) {
   const lines = [], r = noise(seed), total = before + seconds + after;
   for (let i = 0; (i * each) / 1000 < total; i++) {
     const t = (i * each) / 1000, down = Math.min(1, Math.max(0, Math.min(t - before, before + seconds - t) / 0.12 + 1)), x = Math.min(1, Math.max(0, pace((t - before) / seconds)));
     const lamp = (room * down + air * (1 - down)) * (1 + flicker * Math.sin(i * 1.7)), wave = 1 + jitter * 2 * r();
-    const one = line({ n: first + i, ms: first * each + i * each, half: i % 2, lit: i % 8 !== 7, gain, high: 8 + bumps(x) + (1 - down) * 45, paint: paint(x), lamp, wave, r });
+    // `over` bends anything else: { higher, lamp, wave, line } at this moment.
+    const odd = over(t - before, x, i), high = 8 + bumps(x) + (1 - down) * 45 + (odd.higher || 0);
+    const one = odd.line || line({ n: first + i, ms: first * each + i * each, half: i % 2, lit: i % 9 !== 8, gain, high, paint: paint(x), lamp: odd.lamp ?? lamp, wave: wave * (odd.wave ?? 1), r });
     if (r() + 0.5 >= lose) lines.push(one);
   }
   return lines;
@@ -44,7 +46,7 @@ export function follows(dips, bumps) {
 // doing when it's plugged in: 'repl', 'program' (somebody's code.py), 'stubborn'
 // (ignores the first Ctrl-C), or 'silent' (no Python on it).
 export function pretendSerial({ now = 'program', busy = 0, hello = {}, garble = 0, name = 'circuitpython 11.0.1', known = false } = {}) {
-  const world = { plugged: true, busy, now, hello, garble, high: 60, paint: 'gray', lamp: 0.5, sent: '', programs: [], allowed: known, opened: 0, lit: false, frozen: false, ears: {} };
+  const world = { plugged: true, busy, now, hello, garble, high: 60, paint: 'gray', lamp: 0.5, sent: '', stuck: false, programs: [], allowed: known, opened: 0, lit: false, frozen: false, ears: {} };
   const fire = (kind) => (world.ears[kind] || []).forEach((f) => f({ target: port }));
   const words = new TextEncoder(), letters = new TextDecoder();
   let mode = now, out = null, typed = '', stops = 0, stream = 0, n = 0, start = 0;
@@ -56,7 +58,7 @@ export function pretendSerial({ now = 'program', busy = 0, hello = {}, garble = 
     const due = Math.floor((performance.now() - start) / 11.3);
     for (; n < due; n++) {
       if (world.frozen) continue;
-      const text = line({ n, ms: n * 11.3, half: n % 2, lit: n % 8 !== 7, gain: 6, high: world.high, paint: world.paint, lamp: world.lamp, wave: 1 + 0.004 * Math.sin(n * 2.3) });
+      const text = world.stuck ? `S ${n} ${Math.round(n * 11.3)} ${n % 2} 6 ${+(n % 9 !== 8)} 50 50 50 50 300 4 0` : line({ n, ms: n * 11.3, half: n % 2, lit: n % 9 !== 8, gain: 6, high: world.high, paint: world.paint, lamp: world.lamp, wave: 1 + 0.004 * Math.sin(n * 2.3) });
       print(world.garble && n % world.garble === 0 ? text.slice(0, 9 + (n % 20)) : text);
     }
   };
@@ -110,7 +112,7 @@ export function pretendSerial({ now = 'program', busy = 0, hello = {}, garble = 
     const from = performance.now(), before = [world.lamp, world.paint];
     const move = () => {
       const t = (performance.now() - from) / 1000, x = Math.min(1, t / seconds);
-      if (t >= seconds) { world.high = 60; [world.lamp, world.paint] = before; clearInterval(timer); setTimeout(done, 400); return; }
+      if (t >= seconds) { world.high = 60; [world.lamp, world.paint] = before; clearInterval(timer); setTimeout(done, 700); return; }
       world.high = 8 + bumps(x); world.lamp = lamp; world.paint = paint(x);
     };
     const timer = setInterval(move, 5);
