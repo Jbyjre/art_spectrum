@@ -38,7 +38,7 @@ export function checkedWork({ smooth, outs, ...work }) {
   return {
     ...work, piece: words(work.piece, 60) || newId(), set: { ...set, shape: Object.hasOwn(SHAPES, set.shape) ? set.shape : START.shape, title: words(set.title, 18), pin: { ...START.pin, diameter: work.set?.pin?.diameter === 1.75 ? 1.75 : 4 } },
     title: words(work.title, 60), photo: /^data:image\//.test(work.photo) ? work.photo : null, crop: crop ? { left, top, right, bottom } : { left: 0, top: 0, right: 1, bottom: 1 },
-    found: words(work.found, 20000), how: ['piece', 'whole'].includes(work.how) ? work.how : '', kept: ['piece', 'whole', 'ring'].includes(work.kept) ? work.kept : '', sure: work.sure !== false, ring: ring.length > 2 ? ring : null,
+    found: words(work.found, 20000), how: ['piece', 'whole'].includes(work.how) ? work.how : '', kept: ['piece', 'whole', 'ring'].includes(work.kept) ? work.kept : '', sure: work.sure !== false, near: work.near === true, ring: ring.length > 2 ? ring : null,
     ...(old ? { smooth: between(smooth, [0, 8], 2), outs: taps(outs) } : {}),
     map: map ? { width: map.width, height: map.height, runs: work.map.runs } : null, colors: map || old ? colors : [], lost,
     marks: list(work.marks).filter((m) => Object.hasOwn(MARKS, m?.kind) && MARKS[m.kind](m)).map((m) => (m.rough && !numbers(m.rough, m.dips?.length) ? { ...m, rough: undefined } : m)),

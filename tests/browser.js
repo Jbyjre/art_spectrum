@@ -212,6 +212,30 @@ describe('the page', { concurrency: 3 }, () => {
     await done();
   });
 
+  test('a small piece in a big room: the page crops to it by itself, and one tap takes the whole photo again', async () => {
+    const { page, words, pick, done } = await open(), work = async () => { await page.waitForTimeout(600); return page.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem('art-spectrum-piece')).now)); }, looked = () => page.waitForFunction(() => { const t = document.getElementById('take-now').textContent; return t && !/Looking|Draw/.test(t); });
+    await pick('desk.jpg', await readFile(new URL('./real/mountains-far.jpg', import.meta.url)), 'image/jpeg');
+    await looked();
+    const near = await work();
+    assert.ok(near.crop.right - near.crop.left < 0.7 && near.kept === 'piece', JSON.stringify(near.crop));
+    await page.click('#take-whole');
+    await page.waitForFunction(() => document.getElementById('take-whole').ariaPressed === 'true');
+    await looked();
+    const whole = await work();
+    assert.deepEqual(whole.crop, { left: 0, top: 0, right: 1, bottom: 1 });
+    await page.click('#take-piece');
+    await page.waitForFunction(() => document.getElementById('take-piece').ariaPressed === 'true');
+    await looked();
+    assert.deepEqual((await work()).crop, near.crop, 'the same photo gives the same crop');
+    await page.click('details:has(#whole) > summary');
+    await page.click('#whole');
+    await page.waitForTimeout(300);
+    await looked();
+    assert.deepEqual((await work()).crop, { left: 0, top: 0, right: 1, bottom: 1 }, 'the crop someone asked for stays');
+    assert.equal(await words('photo-note'), '');
+    await done();
+  });
+
   test('blocked storage, a private window: everything works, and the page says it is not saved', async () => {
     const { page, words, pick, done } = await open({ before: "Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('denied', 'SecurityError'); } }); Object.defineProperty(window, 'indexedDB', { get() { throw new DOMException('denied', 'SecurityError'); } });" });
     await pick('art.png', png(kid));

@@ -6,7 +6,7 @@ Turn a photo of your art into a sculpture you can 3D print in parts.
 
 **Use it here: [art-spectrum.pages.dev](https://art-spectrum.pages.dev)**
 
-Take a photo of your art, and its shapes become five to eight puffy blobs. Then slide a small light sensor over the real thing, the way you'd rub a crayon on paper over a coin. Where the surface dips, lace sinks into the blob. Where it's high, the blob stays smooth. You print one filament at a time and pin the parts together.
+Take a photo of any art you made, and its shapes become puffy blobs in its own colors. Then slide a small light sensor over the real thing, the way you'd rub a crayon on paper over a coin. Where the surface is rough, lace opens into the blob, and behind it is a second lace, and a third. Where it's smooth, the blob stays smooth. You print one filament at a time and pin the parts together.
 
 Everything you need to make one is in here: the [page](site/index.html), the [Pico's program](site/pico/sensor.py), the [sensor foot](site/parts) and an [example picture](site/example.svg).
 
@@ -14,10 +14,10 @@ Everything you need to make one is in here: the [page](site/index.html), the [Pi
 
 You can go through all five steps without a sensor. Rub a crayon over thin paper on your art and photograph that, or paint the lace on with the mouse. A blob you leave alone gets lace all over.
 
-1. **Photo.** Open a photo of a painting, a drawing or a clay piece and crop it to the art.
-2. **Blobs.** The page finds them by itself. Tap the photo to add one, tap a dot to remove one, or mark the table and wall as not the art. Anything you tap gets its own blob, even a tiny sun in an empty sky.
-3. **Rub.** Connect the sensor. The page shows a dot and an arrow on one blob at a time: set the foot down on the dot, slide to the arrow in about 3 seconds, and lift. The lace appears while your hand moves, and a short sound tells you it was kept, so you can watch the art. One slide for each blob is enough, more rows give more detail, and you can do them in any order or skip some.
-4. **Shape.** Choose puffy blobs or soft hills, look at it from all sides, and change the size, the roundness and the lace. You can also save the flat outlines as DXF or SVG for Fusion.
+1. **Photo.** Open a photo of a painting, a drawing, a clay piece, anything. The page finds the art, crops to it and fades the room. If it got that wrong, draw a line around your piece, or tap "The whole photo".
+2. **Shapes.** The page finds up to 12 of them, and thin ones like a river get wide enough to print. Tap a color that is missing and it gets its own shape, even a tiny sun in an empty sky. You can also draw, erase, split, join, rename or leave out shapes. Colors that went into the shape next to them are listed below, and one tap brings each one back.
+3. **Rub.** Connect the sensor. The page shows a dot and an arrow on one blob at a time: set the foot down on the dot, slide to the arrow in about 3 seconds, and lift. The lace appears while your hand moves, and a short sound tells you it was kept, so you can watch the art. One slide for each blob is enough, more rows give more detail, and you can do them in any order or skip some. If too much or too little lace shows up, one slider changes how much roughness counts, also for slides you already made.
+4. **Sculpture.** Choose puffy blobs or soft hills, look at it from all sides, and change the size, the roundness and the lace. You can also save flat outlines as DXF or SVG for Fusion.
 5. **Print.** Download one 3MF file for each filament, every part as an STL, and a parts list with the order to put it together. Any filament works. The page suggests the rolls closest to your paint.
 
 Everything can be undone, also after you close the page. The photo and the readings stay in your browser. Use Save project to keep a copy or move it to another computer.
@@ -44,6 +44,16 @@ Slicer times for my first piece, a clay landscape in four filaments plus black. 
 | Puffy blobs | 170 mm wide | 5 | 9 h 47 | 12 h 13 | 268 g |
 
 Print the practice blob first. It has two blob halves, pins, a plate and a base, so it shows whether pins fit on your printer. If they're too tight, raise "Room around pins" by 0.05 mm.
+
+## The lace
+
+A geode looks plain from outside, and through the gap you see crystals farther in. The lace works like that. The top is a shell of raised lines with ledges stepping down into each opening. Below it is a room, then a finer lace turned by 45 degrees, another room, and a third lace over a patterned floor. It reaches 24 mm down in a big blob, and the slider goes to 30. Tall blobs have lace in their sides too, up to 5 mm deep.
+
+Nothing hangs, so it needs no supports. A printer can lean out by 45 degrees and no more, so every line of lace rises from a column as a pointed arch, and the page puts a column wherever a line would otherwise reach too far ([`geode.js`](site/js/geode.js)).
+
+## For Fusion 360
+
+Step 4 saves a DXF and an SVG in millimeters. Every blob has its outline on one layer and each lace depth on its own, named after the part and the depth: `P1F_LACE1_1-0MM` is the first ledge of blob 1F, 1.0 mm down. Insert the DXF on a sketch, then cut each layer to the depth in its name. `ROOM1` is the hollow under lace 1, and lace 2 is its floor.
 
 ## Build the sensor
 
@@ -81,7 +91,7 @@ The round tops come from soap films. A film stretched over a hole and blown up f
 
 ## What the sensor can and can't do
 
-It looks through a 14 mm opening, or 5 mm with the narrow insert, and feels dips about that wide. It doesn't see fine brush marks or gloss. Two paints of the same hue, one light and one dark, look like a bump and a dip to it. The page takes the room's light out of every reading by blinking the LEDs off every ninth time.
+It looks through a 14 mm opening, or 5 mm with the narrow insert, and feels dips about that wide. A spot counts as smooth when the light there wobbles no more than the sensor does by itself. It doesn't see fine brush marks or gloss. Two paints of the same hue, one light and one dark, look like a bump and a dip to it. The page takes the room's light out of every reading by blinking the LEDs off every ninth time.
 
 The list starts with 15 rolls I read with this sensor. Another sensor, or another batch of the same filament, will read a little differently.
 

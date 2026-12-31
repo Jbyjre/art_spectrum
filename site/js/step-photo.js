@@ -42,11 +42,12 @@ export function setUpPhoto(app) {
   };
   $('title').oninput = (e) => { app.work.title = e.target.value; app.changed('title'); };
   // What goes in: just the piece, everything, or what someone circles.
-  const choose = (how) => { circling = false; Object.assign(app.work, { how, ring: null }); app.findBlobs(true); };
+  // A crop the page made by itself goes away again with the choice it was for.
+  const choose = (how) => { circling = false; Object.assign(app.work, { how, ring: null, ...(app.work.near ? { crop: ALL, near: false } : {}) }); app.draw(); app.findBlobs(true, how === 'piece'); };
   $('take-piece').onclick = () => choose('piece');
   $('take-whole').onclick = () => choose('whole');
   $('take-ring').onclick = () => { circling = !circling; app.draw(); };
-  $('whole').onclick = () => { const old = app.work.crop; circling = false; Object.assign(app.work, { crop: ALL, ring: null }); app.recropped(old); };
+  $('whole').onclick = () => { const old = app.work.crop; circling = false; Object.assign(app.work, { crop: ALL, ring: null, near: false, how: app.work.near ? '' : app.work.how }); app.recropped(old); };
   let before = null;
   for (const side of SIDES) {
     $(`crop-${side}`).oninput = (e) => {
@@ -56,7 +57,7 @@ export function setUpPhoto(app) {
       app.work.crop = crop;
       app.drawStage();
     };
-    $(`crop-${side}`).onchange = () => { if (before) app.recropped(before); before = null; };
+    $(`crop-${side}`).onchange = () => { if (before) { app.work.near = false; app.recropped(before); } before = null; };
   }
   $('to-blobs').onclick = () => app.go('blobs');
 }
@@ -68,7 +69,7 @@ export function circled(app, line) {
   const xs = line.map((p) => p.x), ys = line.map((p) => p.y), edge = (list, pick, way) => Math.min(1, Math.max(0, pick(...list) + way * 0.03));
   const crop = { left: edge(xs, Math.min, -1), top: edge(ys, Math.min, -1), right: edge(xs, Math.max, 1), bottom: edge(ys, Math.max, 1) };
   if (Math.max(...xs) - Math.min(...xs) < 0.05 || Math.max(...ys) - Math.min(...ys) < 0.05) { say($('photo-note'), 'Draw all the way around your piece, in one line.', true); app.draw(); return; }
-  Object.assign(app.work, { crop, how: '', ring: line });
+  Object.assign(app.work, { crop, how: '', ring: line, near: false });
   app.draw();
   app.findBlobs(true);
 }

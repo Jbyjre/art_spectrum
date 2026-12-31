@@ -5,7 +5,7 @@ import { Problem } from './bands.js';
 import { roomiest } from './areas.js';
 import { triangles } from './files3d.js';
 import { artIn, warmUp } from './eye.js';
-import { find, prepare, shapeAt } from './find.js';
+import { closer, find, prepare, shapeAt } from './find.js';
 import { dipsFor, owner, rowsFor } from './marks.js';
 import { shaded, shadedSkin } from './mesh.js';
 import { flatLayers, toDXF, toSVG } from './outlines.js';
@@ -86,11 +86,14 @@ let ready = null;               // the picture it looked at last, for adding a s
 
 // Finds the art in a picture and the shapes in the art. `how` is empty until
 // someone says which one it is, so then the network decides.
-export async function seek({ picture, how = '', ring = null, most }, see = artIn) {
+// With `zoom` the answer can be only a crop around the piece, to look at again from closer by.
+export async function seek({ picture, how = '', ring = null, most, zoom = false }, see = artIn) {
   let seen = null, blind = false;
   try { seen = await see(picture); } catch (problem) { console.error(problem); blind = true; }
+  const kind = how || (seen && seen.whole <= 0 ? 'piece' : 'whole'), near = zoom && seen && !ring && kind === 'piece' && closer(seen.look);
+  if (near) return { closer: near, sure: Math.abs(seen.whole) > 0.8 };
   ready = prepare(picture);
-  const kind = how || (seen && seen.whole <= 0 ? 'piece' : 'whole'), found = find(picture, { seen: seen?.look, how: kind, ring: ring && within(picture, ring), most, ready });
+  const found = find(picture, { seen: seen?.look, how: kind, ring: ring && within(picture, ring), most, ready });
   const { width, height, labels, shapes, lost } = found;
   return { width, height, labels, shapes, lost, how: ring ? 'ring' : found.how, sure: !!how || !!ring || Math.abs(seen?.whole ?? 0) > 0.8, blind, trouble: trouble(ready, found) };
 }
@@ -116,7 +119,7 @@ export function flat(K, plan) {
 if (typeof WorkerGlobalScope !== 'undefined') {
   const JOBS = { look: async (plan) => look(await engine(), plan), files: async (plan) => files(await engine(), plan), flat: async (plan) => flat(await engine(), plan), blob, find: seek, grow };
   // Big answers move to the page instead of being copied.
-  const heavy = { look: ({ parts }) => parts.map((p) => p.mesh.buffer), files: ({ bytes }) => [bytes.buffer], blob: ({ mesh }) => (mesh ? [mesh.buffer] : []), find: ({ labels }) => [labels.buffer], grow: () => [], flat: () => [] };
+  const heavy = { look: ({ parts }) => parts.map((p) => p.mesh.buffer), files: ({ bytes }) => [bytes.buffer], blob: ({ mesh }) => (mesh ? [mesh.buffer] : []), find: ({ labels }) => (labels ? [labels.buffer] : []), grow: () => [], flat: () => [] };
   const run = async ({ id, job, plan }) => {
     try {
       const answer = await JOBS[job](plan);

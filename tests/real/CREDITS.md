@@ -59,3 +59,5 @@ These photos were made smaller and are used to score how well the page finds the
 - `bluewash.jpg`: [Watercolors](https://www.flickr.com/photos/51653562@N00/2679283692) by jc.winkler
 - `sunshine.jpg`: [Finished it, yay! #sssck #handmadecards #cardmaking #watercolor #papercraft #ink](https://www.flickr.com/photos/scrapgeek/20053282583) by NKMphotos (DoodleMom)
 - `saltheart.jpg`: [White salt dough heart](https://www.flickr.com/photos/beckmann/4634983605) by Elin B
+
+The six `mountains-*.jpg` pictures are not photos. They are a clay landscape on a desk, drawn in 3D for this project, seen from six places and in different light. They are free to use under this project's license.
