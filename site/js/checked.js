@@ -1,0 +1,39 @@
+// A saved project can be old, cut off, or changed by hand. Only the parts that
+// make sense get in, and the rest is left out.
+
+import { PRINTERS } from './plates.js';
+import { LIMITS, SHAPES, START } from './sculpture.js';
+
+const number = Number.isFinite, list = (v) => (Array.isArray(v) ? v : []), words = (v, most) => (typeof v === 'string' ? v.slice(0, most) : '');
+const near = (v) => number(v) && Math.abs(v) < 20;
+const between = (v, [low, high], other) => (number(v) ? Math.min(high, Math.max(low, v)) : other);
+const point = (p) => Array.isArray(p) && p.length === 2 && p.every(near);
+const numbers = (v, long) => Array.isArray(v) && v.length === long && v.every(number);
+const taps = (v) => list(v).filter((t) => near(t?.x) && near(t?.y)).map(({ x, y }) => ({ x, y }));
+
+const MARKS = {
+  slide: (m) => point(m.from) && point(m.to) && numbers(m.dips, m.dips?.length) && m.dips.length > 1 && numbers(m.light, 8) && number(m.swing),
+  rubbing: (m) => point(m.from) && point(m.to) && m.size > 1 && numbers(m.dips, m.size * m.size),
+  paint: (m) => number(m.r) && list(m.points).length > 0 && m.points.every(point),
+};
+
+export function checkedWork(work) {
+  const { left, top, right, bottom } = work.crop || {}, crop = [left, top, right, bottom].every((v) => v >= 0 && v <= 1) && right - left > 0.05 && bottom - top > 0.05;
+  const set = { ...START };
+  for (const [key, other] of Object.entries(START)) {
+    const v = work.set?.[key];
+    if (LIMITS[key]) set[key] = between(v, LIMITS[key], other);
+    else if (typeof v === typeof other && typeof v !== 'object') set[key] = v;
+  }
+  return {
+    ...work, set: { ...set, shape: Object.hasOwn(SHAPES, set.shape) ? set.shape : START.shape, title: words(set.title, 18), pin: { ...START.pin, diameter: work.set?.pin?.diameter === 1.75 ? 1.75 : 4 } },
+    title: words(work.title, 60), photo: /^data:image\//.test(work.photo) ? work.photo : null, crop: crop ? { left, top, right, bottom } : { left: 0, top: 0, right: 1, bottom: 1 },
+    smooth: between(work.smooth, [0, 8], 2), found: words(work.found, 200), outs: taps(work.outs),
+    colors: list(work.colors).map((c) => { const reads = list(c?.reads).filter((r) => numbers(r, 8)); return { taps: taps(c?.taps), roll: words(c?.roll, 60) || null, ...(reads.length ? { reads } : {}) }; }).filter((c) => c.taps.length),
+    marks: list(work.marks).filter((m) => Object.hasOwn(MARKS, m?.kind) && MARKS[m.kind](m)),
+    paper: Object.fromEntries(['white', 'black'].map((k) => [k, numbers(work.paper?.[k], 8) ? work.paper[k] : null])),
+    printer: Object.hasOwn(PRINTERS, work.printer) ? work.printer : 'u1', baseRoll: words(work.baseRoll, 60) || 'black', oneColor: work.oneColor === true, example: work.example === true,
+  };
+}
+
+export const checkedRolls = (rolls) => list(rolls).filter((r) => /^mine-/.test(r?.id) && /^#[0-9a-f]{6}$/i.test(r.hex) && typeof r.name === 'string' && r.name && numbers(r.light, 8)).map((r) => ({ id: r.id, brand: '', name: words(r.name, 40), hex: r.hex, light: r.light, read: r.read === true }));

@@ -2,7 +2,7 @@
 
 import { toDXF, toSVG } from './outlines.js';
 import { $, give } from './page.js';
-import { START } from './sculpture.js';
+import { LIMITS, START } from './sculpture.js';
 
 // Each slider with what it says beside it.
 const mm = (v) => `${v} mm`, percent = (v) => `${Math.round(100 * v)}%`;
@@ -19,7 +19,10 @@ export function setUpShape(app) {
       app.changed();
     };
   }
-  for (const key of Object.keys(SLIDERS)) $(`set-${key}`).oninput = (e) => { app.work.set[key] = +e.target.value; app.changed(key); };
+  for (const key of Object.keys(SLIDERS)) {
+    const [min, max] = LIMITS[key];
+    Object.assign($(`set-${key}`), { min, max, oninput: (e) => { app.work.set[key] = +e.target.value; app.changed(key); } });
+  }
   $('set-backs').onchange = (e) => { app.work.set.backs = e.target.checked; app.changed(); };
   $('set-title').oninput = (e) => { app.work.set.title = e.target.value; app.changed('words'); };
   // Fronts only and in one color, so all of it goes on one plate.

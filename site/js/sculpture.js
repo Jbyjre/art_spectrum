@@ -11,6 +11,9 @@ export const START = {
   backs: true, step: 0, rise: 1, blobs: 8, title: '',
 };
 
+// How far each setting can go, on the page and in a saved project.
+export const LIMITS = { size: [80, 240], puff: [0.5, 1.4], soft: [0.2, 1.3], laceSize: [0.6, 1.6], laceDepth: [0, 7], step: [0, 26], rise: [0.4, 1.3], fit: [0.1, 0.5], blobs: [3, 14] };
+
 // Grid spacing in mm for the finished files, and a coarser one for looking.
 export const fine = (size) => Math.min(0.45, Math.max(0.35, size / 300));
 export const quick = (size) => size / 230;

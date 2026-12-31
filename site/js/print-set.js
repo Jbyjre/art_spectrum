@@ -4,7 +4,8 @@
 import { stl, threeMF, triangles, zip } from './files3d.js';
 import { layPlates } from './plates.js';
 
-const clean = (s) => s.replace(/[\\/:*?"<>|]/g, '').trim();
+// Names that every computer accepts for a file.
+const clean = (s) => s.replace(/[\\/:*?"<>|\p{Cc}]/gu, '').trim().replace(/^\.+|[. ]+$/g, '');
 
 // Parts with their filament. `rolls` has one for each color, `baseRoll` is for the rest.
 export function partsToPrint(made, rolls, baseRoll, { printed = true, spares = 2 } = {}) {

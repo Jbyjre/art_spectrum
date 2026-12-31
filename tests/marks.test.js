@@ -10,7 +10,8 @@ import { library, painting, paintingMap, PAINTS, readingsFor } from './helpers.j
 
 const map = paintingMap(), readings = readingsFor(PAINTS), plain = readings.map(() => null);
 const shape = async (marks) => look(await library(), { map, readings, outlines: plain, marks, set: START });
-const across = Array.from({ length: 64 }, (_, i) => (i < 32 ? 0 : 100));
+const across = Array.from({ length: 64 }, (_, i) => (i < 32 ? 0 : 100)), PHOTO = 'data:image/png;base64,AA';
+const slid = (n = 0) => ({ kind: 'slide', name: 'red', from: [0, 0], to: [1, n / 10], dips: across, light: [1, 2, 3, 4, 5, 6, 7, 8], swing: 0.3 });
 
 // How far a blob's front is sunk on average, left and right of its middle.
 async function sunkSides(marks, which) {
@@ -66,9 +67,9 @@ test('a crayon rubbing shows its dark lines as bumps', () => {
 test('every change can be taken back, also after a reload', () => {
   const box = new Map(), old = globalThis.localStorage;
   Object.defineProperty(globalThis, 'localStorage', { value: { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) }, configurable: true, writable: true });
-  const first = new History(), work = { ...first.work, photo: 'data:photo' };
+  const first = new History(), work = { ...first.work, photo: PHOTO };
   first.note(work);
-  for (let i = 1; i <= 5; i++) first.note({ ...work, marks: Array.from({ length: i }, (_, n) => ({ kind: 'slide', n })) });
+  for (let i = 1; i <= 5; i++) first.note({ ...work, marks: Array.from({ length: i }, (_, n) => slid(n)) });
   first.note({ ...work, smooth: 3 }, 'smooth');
   first.note({ ...work, smooth: 4 }, 'smooth');
   first.saveNow();
@@ -77,7 +78,7 @@ test('every change can be taken back, also after a reload', () => {
   assert.equal(next.back().marks.length, 5, 'dragging a slider is one step');
   assert.equal(next.back().marks.length, 4);
   assert.equal(next.forward().marks.length, 5);
-  assert.equal(next.back().photo, 'data:photo');
+  assert.equal(next.back().photo, PHOTO);
   next.saveNow();
   assert.equal(new History().next.length, 2);
   Object.defineProperty(globalThis, 'localStorage', { value: old, configurable: true, writable: true });
@@ -94,9 +95,9 @@ test('a full browser drops the oldest steps and keeps the work', () => {
 });
 
 test('project files open again, also from the first version', () => {
-  const work = { ...fresh(), photo: 'data:photo', colors: [freshColor({ x: 0.5, y: 0.5 })], marks: [{ kind: 'slide', from: [0, 0], to: [1, 1], dips: across }] };
+  const work = { ...fresh(), photo: PHOTO, colors: [freshColor({ x: 0.5, y: 0.5 })], marks: [slid(), { kind: 'paint', deep: true, r: 0.1, points: [[0.1, 0.1]] }] };
   assert.deepEqual(fromFile(toFile(work, { mine: [] }), 'a.json').work, work);
-  const { work: older } = fromFile(JSON.stringify({ kind: 'art-spectrum', version: 1, photo: 'data:photo', colors: [{ taps: [{ x: 0.5, y: 0.5 }], roll: null, touches: [{ x: 0.4, y: 0.5, level: [1, 2, 3, 4, 5, 6, 7, 8] }] }], outs: [], set: { size: 120 }, rolls: [] }), 'b.json');
+  const { work: older } = fromFile(JSON.stringify({ kind: 'art-spectrum', version: 1, photo: PHOTO, colors: [{ taps: [{ x: 0.5, y: 0.5 }], roll: null, touches: [{ x: 0.4, y: 0.5, level: [1, 2, 3, 4, 5, 6, 7, 8] }] }], outs: [], set: { size: 120 }, rolls: [] }), 'b.json');
   assert.equal(older.version, 2);
   assert.equal(older.set.size, 120);
   assert.deepEqual(older.marks, []);

@@ -2,6 +2,7 @@
 // the rolls someone added. Nothing leaves this browser.
 
 import { Problem } from './bands.js';
+import { checkedRolls, checkedWork } from './checked.js';
 import { START } from './sculpture.js';
 
 const WORK = 'art-spectrum-work', PIECE = 'art-spectrum-piece', ROLLS = 'art-spectrum-rolls', VERSION = 2;
@@ -17,10 +18,10 @@ export const noRolls = () => ({ mine: [], off: [] });
 
 // Projects from the first version had touches where there are slides now.
 function upToDate(work) {
-  if (work.version === VERSION) return { ...fresh(), ...work, set: { ...START, ...work.set } };
+  if (work.version === VERSION) return checkedWork({ ...fresh(), ...work });
   if (work.version !== 1) return null;
-  const colors = work.colors.map(({ touches = [], ...c }) => ({ ...c, ...(touches.length ? { reads: touches.map((t) => t.level) } : {}) }));
-  return { ...fresh(), ...work, version: VERSION, colors, paper: fresh().paper, set: { ...START, blobs: 14, ...work.set } };
+  const colors = work.colors.filter(Boolean).map(({ touches = [], ...c }) => ({ ...c, ...(touches.length ? { reads: touches.map((t) => t.level) } : {}) }));
+  return checkedWork({ ...fresh(), ...work, version: VERSION, colors, paper: fresh().paper, set: { ...START, blobs: 14, ...work.set } });
 }
 
 function kept(key) {
@@ -34,10 +35,10 @@ function keep(key, value) {
 // steps only hold their number.
 export class History {
   constructor(saved = kept(PIECE)) {
-    const usable = saved && Array.isArray(saved.photos) && typeof saved.now === 'string';
-    const old = usable ? null : kept(WORK);
-    Object.assign(this, { photos: [], past: [], next: [], now: '', kind: '', at: 0 }, usable ? saved : {});
-    this.work = (usable && upToDate(this.open(this.now))) || (old && upToDate(old)) || fresh();
+    const fine = (packed) => { try { return !!JSON.parse(packed)?.version; } catch { return false; } }, steps = (list) => (Array.isArray(list) ? list.filter(fine) : []);
+    const usable = Array.isArray(saved?.photos) && fine(saved.now), old = usable ? null : kept(WORK);
+    Object.assign(this, { photos: usable ? saved.photos : [], past: usable ? steps(saved.past) : [], next: usable ? steps(saved.next) : [], kind: '', at: 0 });
+    this.work = (usable && this.open(saved.now)) || (old && upToDate(old)) || fresh();
     this.now = this.pack(this.work);
   }
 
@@ -48,7 +49,7 @@ export class History {
   }
   open(packed) {
     const work = JSON.parse(packed);
-    return { ...work, photo: this.photos[work.photo] ?? null };
+    return upToDate({ ...work, photo: this.photos[work.photo] ?? null }) || fresh();
   }
 
   // Call this after a change. Changes of one `kind` close together, like
@@ -76,17 +77,18 @@ export class History {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.saveNow(), 250);
   }
-  // When the browser's room runs out, the oldest steps go first.
+  // When the browser's room runs out, the oldest steps aren't saved. Until the
+  // page closes they can still be taken back.
   saveNow() {
     clearTimeout(this.timer);
-    let ok = false;
+    let ok = false, { past, next } = this;
     for (;;) {
-      const all = [...this.past, this.now, ...this.next], used = [...new Set(all.map((p) => JSON.parse(p).photo))].filter((n) => n >= 0), photos = [];
+      const all = [...past, this.now, ...next], used = [...new Set(all.map((p) => JSON.parse(p).photo))].filter((n) => n >= 0), photos = [];
       used.forEach((n) => { photos[n] = this.photos[n]; });
-      ok = keep(PIECE, JSON.stringify({ photos: Array.from(photos, (p) => p ?? null), past: this.past, now: this.now, next: this.next }));
-      if (ok || (!this.past.length && !this.next.length)) break;
-      this.past = this.past.slice(Math.ceil(this.past.length / 2));
-      this.next = [];
+      ok = keep(PIECE, JSON.stringify({ photos: Array.from(photos, (p) => p ?? null), past, now: this.now, next }));
+      if (ok || (!past.length && !next.length)) break;
+      past = past.slice(Math.ceil(past.length / 2));
+      next = [];
     }
     this.saved = ok;
     this.told?.(ok);
@@ -94,7 +96,10 @@ export class History {
   }
 }
 
-export const loadRolls = () => ({ ...noRolls(), ...kept(ROLLS) });
+export function loadRolls() {
+  const { mine, off } = { ...noRolls(), ...kept(ROLLS) };
+  return { mine: checkedRolls(mine), off: Array.isArray(off) ? off : [] };
+}
 export const saveRolls = (rolls) => keep(ROLLS, JSON.stringify(rolls));
 
 export const toFile = (work, rolls) => JSON.stringify({ kind: 'art-spectrum', ...work, rolls: rolls.mine }, null, 1);
@@ -103,7 +108,8 @@ export function fromFile(text, name) {
   let file;
   try { file = JSON.parse(text); } catch { throw new Problem(`${name} isn't a project saved from this page.`); }
   if (file?.kind !== 'art-spectrum' || !Array.isArray(file.colors) || typeof file.photo !== 'string') throw new Problem(`${name} isn't a project saved from this page.`);
-  const { kind, rolls = [], ...saved } = file, work = upToDate(saved);
+  const { kind, rolls, ...saved } = file, work = upToDate(saved);
   if (!work) throw new Problem(`${name} was saved by a newer version of this page. Reload the page and open it again.`);
-  return { work, rolls };
+  if (!work.photo) throw new Problem(`The photo in ${name} is damaged, so it can't be opened.`);
+  return { work, rolls: checkedRolls(rolls) };
 }
