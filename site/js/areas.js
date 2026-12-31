@@ -98,15 +98,21 @@ export function layOut(map, { width, tall, soft = 0.5, spacing: s, must = [] }) 
   }
   whose = next;
 
-  // Something asked for that got lost grows back around its middle.
+  // Something asked for that got lost grows back around its middle, or right beside it
+  // when another small shape already grew there.
+  const planted = [], big = 1.75 * THIN;
   const plant = (c) => {
     let sx = 0, sy = 0, count = 0;
     map.labels.forEach((v, k) => { if (v === c) { sx += ((k % map.width) + 0.5) / map.width; sy += (Math.floor(k / map.width) + 0.5) / map.height; count++; } });
     if (!count) return;
     let at = -1, least = Infinity;
     map.labels.forEach((v, k) => { if (v !== c) return; const d = Math.hypot(((k % map.width) + 0.5) / map.width - sx / count, (Math.floor(k / map.width) + 0.5) / map.height - sy / count); if (d < least) { least = d; at = k; } });
-    const x = (((at % map.width) + 0.5) / map.width) * width, y = (1 - (Math.floor(at / map.width) + 0.5) / map.height) * tall;
-    for (let k = 0; k < n; k++) if (Math.hypot(X(k) - x, Y(k) - y) < 1.75 * THIN) whose[k] = c;
+    const x0 = (((at % map.width) + 0.5) / map.width) * width, y0 = (1 - (Math.floor(at / map.width) + 0.5) / map.height) * tall;
+    let spot = { x: x0, y: y0 };
+    const free = ({ x, y }) => planted.every((p) => p.c === c || Math.hypot(p.x - x, p.y - y) > 1.85 * big);
+    for (let i = 0; i < 160 && !free(spot); i++) { const far = 0.2 * i, turn = 2.4 * i; spot = { x: x0 + far * Math.cos(turn), y: y0 + far * Math.sin(turn) }; }
+    planted.push({ c, ...spot });
+    for (let k = 0; k < n; k++) if (Math.hypot(X(k) - spot.x, Y(k) - spot.y) < big) whose[k] = c;
   };
   const roomy = () => {
     const { id, list } = parts(whose, nx, ny), room = new Float32Array(list.length), inside = distanceTo(borders(whose, nx), nx, ny);
@@ -121,7 +127,12 @@ export function layOut(map, { width, tall, soft = 0.5, spacing: s, must = [] }) 
     return islands(maskOf(edge, (v) => v > 0), nx, ny).map(({ size, mask: own }) => ({ size, edge: edge.map((v, k) => (v > 0 && !own[k] ? -v : v)), mask: own })).filter((a, n) => a.size * area >= 0.5 * LEAST && (!n || most(a.edge) > SLIM));
   };
   let now = roomy();
-  for (const c of must) if (!now.list.some((p, i) => p.name === c && now.good[i] && (p.size * area > 4 * LEAST || blobsOf(now.id, i).some((a) => most(a.edge) > SLIM)))) { plant(c); now = roomy(); }
+  const there = (c) => now.list.some((p, i) => p.name === c && now.good[i] && (p.size * area > 4 * LEAST || blobsOf(now.id, i).some((a) => most(a.edge) > SLIM)));
+  // One that grows can take the last of another, so this goes around until all are there.
+  for (let turn = 0, short = true; turn < 4 && short; turn++) {
+    short = false;
+    for (const c of must) if (!there(c)) { plant(c); now = roomy(); short = true; }
+  }
   settle(maskOf(now.id, (p) => now.list[p].name !== NOBODY && !now.good[p]), 4);
   // Pinholes in the art close. Real holes, like the one in a ring, stay open.
   const gaps = parts(whose, nx, ny), room = distanceTo(borders(whose, nx), nx, ny), open = new Float32Array(gaps.list.length);

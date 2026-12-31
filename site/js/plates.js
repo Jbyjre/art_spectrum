@@ -64,13 +64,14 @@ export function layPlates(items, { bed, tall }) {
   return { plates, tooBig };
 }
 
-// Rough minutes and grams, fitted to 10 plates sliced for each printer's own
-// standard 0.2 mm settings. The slicer's number can be 20 percent off this one.
-const MINUTES = { u1: [1.21, 0.55, 0.13], mk4: [1.54, 0.67, 0.26] };
+// Rough minutes and grams, fitted to 23 plates sliced in PrusaSlicer for the MK4 at its
+// standard 0.2 mm speed setting. Lace takes longer than plain parts. The U1 needs 0.78 of
+// that, going by plates sliced for both. A single plate can be 15 percent off.
+const MINUTES = { u1: [2.93, 1.2, 0.32, 0.195], mk4: [3.76, 1.54, 0.41, 0.25] };
 export function estimate(items, printer) {
-  const [skin, inside, layers] = MINUTES[printer] || MINUTES.mk4, sum = (key) => items.reduce((n, i) => n + i[key], 0) / 1000;
+  const [lace, plain, inside, layers] = MINUTES[printer] || MINUTES.mk4, sum = (key, some = () => true) => items.reduce((n, i) => n + (some(i) ? i[key] : 0), 0) / 1000, blob = (i) => i.name.startsWith('part');
   const tall = Math.max(...items.map((i) => i.box.max[2] - i.box.min[2]));
-  return { minutes: skin * sum('area') + inside * sum('volume') + layers * tall, grams: 0.82 * sum('area') + 0.215 * sum('volume') };
+  return { minutes: lace * sum('area', blob) + plain * sum('area', (i) => !blob(i)) + inside * sum('volume') + layers * tall, grams: 0.857 * sum('area') + 0.235 * sum('volume') };
 }
 
 export function clock(minutes) {
