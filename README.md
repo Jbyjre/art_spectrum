@@ -2,7 +2,7 @@
 
 Turn a photo of your art into a sculpture you can 3D print in parts.
 
-![A mountain, a sun, a lake and a red house as puffy blobs, smooth on their high spots with lace sunk into the dips, on a black oval base.](site/preview.png)
+![A clay landscape turned into puffy blobs with deep lace: gray mountains, a blue river, green land, a small hill and a red barn, standing on a black oval base. The photo and its shapes are in the corner.](site/preview.png)
 
 **Use it here: [art-spectrum.pages.dev](https://art-spectrum.pages.dev)**
 
