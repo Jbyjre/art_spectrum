@@ -22,19 +22,26 @@ export function layPlates(items, { bed, tall }) {
     let left = [];
     for (const item of mine) (item.w <= wide && item.d <= deep && item.h <= tall ? left : tooBig).push(item);
     while (left.length) {
-      // Rows from the front to the back, deepest parts first.
+      // Rows from the front to the back, deepest parts first. Small parts stack up
+      // in columns beside the big ones.
       const rows = [], placed = [], waiting = [];
       let used = 0;
       for (const item of left) {
-        let row = rows.find((r) => r.x + item.w <= wide && item.d <= r.d);
-        if (!row && used + item.d <= deep) {
-          row = { x: 0, y: used, d: item.d };
-          rows.push(row);
-          used += item.d + GAP;
+        let column = rows.flatMap((r) => r.columns).find((c) => item.w <= c.w && c.y + item.d <= c.end);
+        if (!column) {
+          let row = rows.find((r) => r.x + item.w <= wide && item.d <= r.d);
+          if (!row && used + item.d <= deep) {
+            row = { x: 0, y: used, d: item.d, columns: [] };
+            rows.push(row);
+            used += item.d + GAP;
+          }
+          if (!row) { waiting.push(item); continue; }
+          column = { x: row.x, y: row.y, w: item.w, end: row.y + row.d };
+          row.columns.push(column);
+          row.x += item.w + GAP;
         }
-        if (!row) { waiting.push(item); continue; }
-        placed.push({ ...item, x: row.x, y: row.y });
-        row.x += item.w + GAP;
+        placed.push({ ...item, x: column.x, y: column.y });
+        column.y += item.d + GAP;
       }
       const offX = EDGE + (wide - Math.max(...placed.map((p) => p.x + p.w))) / 2, offY = EDGE + (deep - Math.max(...placed.map((p) => p.y + p.d))) / 2;
       plates.push({ roll, items: placed.map((p) => {
