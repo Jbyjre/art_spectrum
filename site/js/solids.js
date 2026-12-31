@@ -1,10 +1,25 @@
 // Solid shapes, made with the Manifold library. `K` is that library, loaded.
 
 import { LETTERS } from './letters.js';
+import { skin } from './skin.js';
 
 const ROUND = 48;
 
-export const solidFrom = (K, { position, triangle }) => new K.Manifold(new K.Mesh({ numProp: 3, vertProperties: position, triVerts: triangle })).simplify(0.008);
+// Every step makes a new solid, and the library keeps the old one until it is told.
+const instead = (next, ...old) => { old.forEach((one) => one.delete()); return next; };
+const raw = (K, { position, triangle }) => new K.Manifold(new K.Mesh({ numProp: 3, vertProperties: position, triVerts: triangle }));
+export const solidFrom = (K, mesh) => { const first = raw(K, mesh); return instead(first.simplify(0.008), first); };
+
+// Cuts the rooms of a geode out of a solid.
+export function hollow(K, solid, frame, rooms) {
+  const cuts = rooms.filter((r) => r.space.some((d) => d > 0)).map((r) => raw(K, skin(frame, r.space, r.ceiling, r.ceiling, null, r.floor)));
+  if (!cuts.length) return solid;
+  const out = K.Manifold.difference([solid, ...cuts]), pieces = out.decompose();
+  if (pieces.length < 2) return instead(out, solid, ...cuts, ...pieces);
+  // A crumb smaller than a nozzle can print may come loose at the edge of a room.
+  const main = pieces.reduce((a, b) => (b.volume() > a.volume() ? b : a));
+  return instead(main, solid, ...cuts, out, ...pieces.filter((p) => p !== main));
+}
 
 export const box = (K, w, d, h, x = 0, y = 0, z = 0) => K.Manifold.cube([w, d, h]).translate([x - w / 2, y - d / 2, z]);
 export const post = (K, x, y, z, h, r) => K.Manifold.cylinder(h, r, r, ROUND).translate([x, y, z]);
@@ -30,7 +45,7 @@ export function word(K, text, tall) {
 
 // Sink words into a flat underside, mirrored so they read right from below.
 export function stampBelow(solid, sections, deep = 0.6) {
-  return sections.reduce((s, { section, x, y }) => s.subtract(section.mirror([1, 0]).translate([x, y]).extrude(deep + 1).translate([0, 0, -1])), solid);
+  return sections.reduce((s, { section, x, y }) => instead(s.subtract(section.mirror([1, 0]).translate([x, y]).extrude(deep + 1).translate([0, 0, -1])), s), solid);
 }
 
 // A pin with one flat side to print on, lying along x.

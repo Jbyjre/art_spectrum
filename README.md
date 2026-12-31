@@ -8,7 +8,7 @@ Turn a photo of your art into a sculpture you can 3D print in parts.
 
 Take a photo of your art, and its shapes become five to eight puffy blobs. Then slide a small light sensor over the real thing, the way you'd rub a crayon on paper over a coin. Where the surface dips, lace sinks into the blob. Where it's high, the blob stays smooth. You print one filament at a time and pin the parts together.
 
-It's a high school art project. Everything you need to make one is in here: the [page](site/index.html), the [Pico's program](site/pico/sensor.py), the [sensor foot](site/parts) and an [example picture](site/example.svg).
+Everything you need to make one is in here: the [page](site/index.html), the [Pico's program](site/pico/sensor.py), the [sensor foot](site/parts) and an [example picture](site/example.svg).
 
 ## Make one
 

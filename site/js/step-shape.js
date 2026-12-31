@@ -1,7 +1,6 @@
 // Step 4: adjust the sculpture.
 
-import { toDXF, toSVG } from './outlines.js';
-import { $, give } from './page.js';
+import { $, give, say } from './page.js';
 import { LIMITS, START } from './sculpture.js';
 
 // Each slider with what it says beside it.
@@ -31,8 +30,18 @@ export function setUpShape(app) {
   $('start-values').onclick = () => { const { shape, title, blobs } = app.work.set; app.work.set = { ...START, shape, title, blobs, size: FULL[shape] }; app.changed(); };
   $('to-print').onclick = () => app.go('print');
 
-  $('svg').onclick = () => give(`${app.work.title || 'sculpture'} outlines.svg`, toSVG(app.made.parts, app.hexOf), 'image/svg+xml');
-  $('dxf').onclick = () => give(`${app.work.title || 'sculpture'} outlines.dxf`, toDXF(app.made.parts), 'application/dxf');
+  for (const [kind, type] of [['dxf', 'application/dxf'], ['svg', 'image/svg+xml']]) {
+    $(kind).onclick = async () => {
+      say($('flat-note'), 'Making the outlines. This takes about 10 seconds.');
+      try {
+        const { words } = await app.ask('flat', { ...app.plan(), kind, hexes: app.derived.colors.map((c) => c.roll.hex) });
+        give(`${app.work.title || 'sculpture'} outlines.${kind}`, words, type);
+        say($('flat-note'), 'Saved, with one layer for each blob and each depth of its lace.');
+      } catch (problem) {
+        app.explain($('flat-note'), problem);
+      }
+    };
+  }
 
   $('puffed').oninput = (e) => view.puff(+e.target.value);
   $('pull').oninput = (e) => view.pull(+e.target.value);

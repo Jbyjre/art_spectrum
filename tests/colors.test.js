@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { colorMap, NONE, paintColors } from '../site/js/colormap.js';
-import { find } from '../site/js/find.js';
+import { colorMap } from '../site/js/colormap.js';
+import { find, paintOf, prepare } from '../site/js/find.js';
+import { blur } from '../site/js/grid.js';
 import { closestByColor, closestByReading, guess, pickRolls, shares } from '../site/js/match.js';
 import { nameAll } from '../site/js/names.js';
 import { lace } from '../site/js/pattern.js';
+import { NONE } from '../site/js/shapemap.js';
 import { SPOOLS } from '../site/js/spools.js';
+import { trouble } from '../site/js/trouble.js';
 import { painting, paintingMap, PAINTS, TAPS } from './helpers.js';
 
 test('every tapped color gets its own area, and the paper around it gets none', () => {
@@ -28,17 +31,25 @@ test('a second tap brings in a part of the art the first one missed', () => {
 test('paint colors keep their hue under a warm lamp', () => {
   const picture = painting();
   for (let k = 0; k < picture.data.length; k += 4) { picture.data[k + 1] *= 0.9; picture.data[k + 2] *= 0.72; }
-  const names = nameAll(paintColors(picture, colorMap(picture, TAPS, 1), 4));
+  const { labels } = colorMap(picture, TAPS, 1), names = nameAll([0, 1, 2, 3].map((i) => paintOf(picture, [...labels.keys()].filter((k) => labels[k] === i))));
   assert.match(names[0], /gray/);
   assert.match(names[1], /blue/);
   assert.match(names[2], /green/);
   assert.match(names[3], /red/);
 });
 
-test('colors are found without any taps', () => {
-  const { colors, outs } = find(painting());
-  assert.ok(colors.length >= 4 && colors.length <= 8, `${colors.length} colors`);
-  assert.ok(outs.length >= 1);
+test('shapes are found by themselves, and bare paper around them is left out', () => {
+  const { width, height, labels, shapes, lost } = find(painting()), at = (x, y) => labels[Math.floor(y * height) * width + Math.floor(x * width)];
+  assert.ok(shapes.length >= 4 && shapes.length <= 6, `${shapes.length} shapes`);
+  assert.equal(at(0.02, 0.1), NONE);
+  assert.equal(new Set([at(0.45, 0.35), at(0.3, 0.58), at(0.15, 0.85), at(0.7, 0.72)]).size, 4, 'each paint has a shape of its own');
+  assert.ok(lost.some((l) => l.back), 'the paper can come back');
+});
+
+test('shapes of one color share a roll, and shapes that differ try not to', () => {
+  const lists = ['#c0392f', '#bf3a30', '#3583b8'].map((h) => closestByColor(h, SPOOLS)), [a, b, c] = pickRolls(lists, ['#c0392f', '#bf3a30', '#3583b8']);
+  assert.equal(a.id, b.id);
+  assert.notEqual(a.id, c.id);
 });
 
 test('a reading of a roll finds that roll', () => {
@@ -76,4 +87,12 @@ test('lace repeats, stays between 0 and 1, and shifts from the left touch to the
     assert.equal(onlyRed(u, v, 0)[0], onlyRed(u, v, 1)[0]);
   }
   assert.ok(different > 60);
+});
+
+test('a photo that cannot work says why: too dark, blurry, or all one color', () => {
+  const said = (change) => { const picture = painting(); change(picture.data, picture.width); const ready = prepare(picture); return trouble(ready, find(picture, { ready })); };
+  assert.equal(said(() => {}), '');
+  assert.match(said((d) => d.forEach((v, k) => { if (k % 4 < 3) d[k] = v * 0.1; })), /very dark/);
+  assert.match(said((d) => d.forEach((v, k) => { if (k % 4 < 3) d[k] = 120 + v / 40; })), /nearly the same/);
+  assert.match(said((d, w) => { for (let c = 0; c < 3; c++) blur(Float32Array.from({ length: d.length / 4 }, (_, k) => d[4 * k + c]), w, d.length / 4 / w, 4).forEach((v, k) => { d[4 * k + c] = v; }); }), /blurry/);
 });

@@ -1,6 +1,7 @@
 // Finds the closest filament for a reading, and guesses a reading from a photo.
 
-import { toHex, toLinear, toOklab } from './color.js';
+import { hexToLab, toHex, toLinear, toOklab } from './color.js';
+import { unlike } from './regions.js';
 
 // Red, green and blue (rows) from the eight bands against white (columns), by
 // way of the standard eye curves. White paper comes out as white.
@@ -27,16 +28,18 @@ const nearest = (want, spools, see) => spools
 export const closestByReading = (light, spools) => nearest(look(rgbOf(light)), spools, (s) => look(rgbOf(s.light)));
 export const closestByColor = (hex, spools) => nearest(look(toLinear(hex)), spools, (s) => look(toLinear(s.hex)));
 
-// One roll for each color. `lists` holds each color's rolls, closest first. When
-// two rolls are about as close, take the one no other color has yet.
-const SHARING = 0.05;
-export function pickRolls(lists) {
-  const picks = lists.map(() => null), used = new Set();
+// One roll for each shape. `lists` holds each one's rolls, closest first, and
+// `hexes` its color. Shapes of the same color share a roll. Two greens that differ
+// get two rolls when a second one is about as close.
+const SHARING = 0.05, ALIKE = 9;
+export function pickRolls(lists, hexes = []) {
+  const picks = lists.map(() => null), used = new Map(), labs = hexes.map(hexToLab);
   const order = lists.map((_, i) => i).sort((a, b) => lists[a][0].away - lists[b][0].away);
   for (const i of order) {
-    const cost = ({ spool, away }) => away + (used.has(spool.id) ? SHARING : 0);
+    const taken = ({ id }) => (used.get(id) || []).some((j) => !labs.length || unlike(labs[i], labs[j]) > ALIKE);
+    const cost = ({ spool, away }) => away + (taken(spool) ? SHARING : 0);
     picks[i] = lists[i].reduce((best, one) => (cost(one) < cost(best) ? one : best)).spool;
-    used.add(picks[i].id);
+    used.set(picks[i].id, [...(used.get(picks[i].id) || []), i]);
   }
   return picks;
 }

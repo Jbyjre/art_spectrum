@@ -1,8 +1,10 @@
 // Which roll of filament goes with which color. Any filament works. This only
 // helps with picking.
 
+import { hexToLab } from './color.js';
 import { guess } from './match.js';
 import { $, bars, make, say, swatch } from './page.js';
+import { unlike } from './regions.js';
 import { fullName, SPOOLS } from './spools.js';
 
 export function setUpRolls(app) {
@@ -23,9 +25,11 @@ export function drawRolls(app) {
   const { derived, rolls, work } = app;
   $('roll-rows').hidden = work.oneColor;
   $('roll-rows').replaceChildren(...derived.colors.map((c, i) => rollRow(app, c, i)));
-  const picked = derived.colors.map((c) => c.roll.id), twice = derived.colors.filter((c, i) => picked.indexOf(c.roll.id) !== i).map((c) => c.name);
-  $('same-roll').hidden = work.oneColor || !twice.length;
-  $('same-roll').textContent = `Some colors share a roll (${twice.join(', ')}). Pick another roll for one of them if you want them to look different.`;
+  // Two greens that differ in the art but would print alike, and colors no roll comes close to.
+  const labs = derived.colors.map((c) => hexToLab(c.hex)), twice = derived.colors.filter((c, i) => derived.colors.some((d, j) => j !== i && d.roll === c.roll && unlike(labs[i], labs[j]) > 14)).map((c) => c.name);
+  const far = derived.colors.filter((c) => !c.chosen && c.closest[0].away > 0.17 && !twice.includes(c.name)).map((c) => c.name), list = (names) => [...new Set(names)].slice(0, 4).join(', ');
+  $('same-roll').hidden = work.oneColor || (!twice.length && !far.length);
+  $('same-roll').textContent = [twice.length ? `These differ in your art but share a roll: ${list(twice)}. Pick another roll for one of them if you have it.` : '', far.length ? `No roll in the list is very close to ${list(far)}. If you have a better one, add it below.` : ''].filter(Boolean).join(' ');
   $('roll-list').replaceChildren(...derived.all.map((r) => {
     const tick = make('input', { type: 'checkbox', checked: !rolls.off.includes(r.id), onchange: (e) => {
       rolls.off = e.target.checked ? rolls.off.filter((id) => id !== r.id) : [...rolls.off, r.id];

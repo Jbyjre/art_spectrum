@@ -4,17 +4,20 @@ import init from '../vendor/manifold.js';
 import { Problem } from './bands.js';
 import { roomiest } from './areas.js';
 import { triangles } from './files3d.js';
-import { find } from './find.js';
+import { artIn, warmUp } from './eye.js';
+import { find, prepare, shapeAt } from './find.js';
 import { dipsFor, owner, rowsFor } from './marks.js';
 import { shaded, shadedSkin } from './mesh.js';
-import { toDXF, toSVG } from './outlines.js';
+import { flatLayers, toDXF, toSVG } from './outlines.js';
 import { partsList } from './parts-list.js';
 import { PRINTERS } from './plates.js';
 import { fileName, namePlates, partsToPrint, printSet, sortPlates } from './print-set.js';
 import { fine, quick, sculpt } from './sculpture.js';
+import { within } from './shapemap.js';
 import { fullName } from './spools.js';
+import { trouble } from './trouble.js';
 
-const EMPTY = 'No area is big enough to print yet. In step 2, tap a color that covers more of the picture, or press Find them again.';
+const EMPTY = 'No shape is big enough to print yet. In step 2, press Find them again, or draw one by hand.';
 const NARROW = 'That part of the photo is too long and narrow to print. In step 1, crop it to something closer to a square.';
 const STUCK = "This shape can't be cut into parts. Move one of the sliders in step 4 a little, or change the crop.";
 const facts = (solid) => ({ box: solid.boundingBox(), volume: solid.volume(), area: solid.surfaceArea() });
@@ -38,11 +41,11 @@ const shown = (solid) => solid.slice(1).simplify(0.2).toPolygons().filter((ring)
 
 // Once in a while a shape has a spot the 3D library can't close. A slightly
 // different grid gets around it.
-function shape(K, { map, readings, outlines, marks, must, set }, spacing) {
+function shape(K, { map, readings, marks, must, set }, spacing, hint = false) {
   if (Math.max(map.width / map.height, map.height / map.width) > 5) throw new Problem(NARROW);
   for (const stretch of [1, 1.05, 0.93]) {
     try {
-      const made = sculpt(K, map, readings, set, spacing * stretch, { outlines, marks, must });
+      const made = sculpt(K, map, readings, set, spacing * stretch, { marks, must, hint });
       if (!made) throw new Problem(EMPTY);
       if (made.parts.every((p) => p.solid.status() === 'NoError' && !p.solid.isEmpty())) return made;
     } catch (problem) {
@@ -52,9 +55,10 @@ function shape(K, { map, readings, outlines, marks, must, set }, spacing) {
   throw new Problem(STUCK);
 }
 
-// A quick shape by default, or with `sharp` the same detail as the print files.
+// A quick shape by default, or with `sharp` the same detail as the print files,
+// with all the rooms inside.
 export function look(K, plan) {
-  const { set, sharp } = plan, made = shape(K, plan, sharp ? fine(set.size) : quick(set.size));
+  const { set, sharp } = plan, made = shape(K, plan, sharp ? fine(set.size) : quick(set.size), !sharp);
   const parts = made.parts.map(({ solid, ...part }) => ({
     ...part, ...facts(solid), mesh: shaded(triangles(solid)),
     outline: part.color >= 0 && part.side !== 'back' ? shown(solid) : null,
@@ -67,7 +71,7 @@ export function look(K, plan) {
   if (!sharp) last = { frame, areas: made.areas };
   // How much of the photo ended up in the sculpture.
   const share = made.areas.reduce((sum, a) => sum + a.mask.reduce((n, v) => n + v, 0), 0) * frame.spacing ** 2 / (frame.width * frame.tall);
-  return { parts, areas, share, pins: solid ? { ...pins, ...facts(solid) } : pins, slot: made.slot };
+  return { parts, areas, share, lost: made.lost, pins: solid ? { ...pins, ...facts(solid) } : pins, slot: made.slot };
 }
 
 // One blob again with new marks, for watching the lace appear under the sensor.
@@ -78,6 +82,20 @@ export function blob({ area: which, marks, live }) {
   return { mesh: shadedSkin(mine.face(dipsFor(frame, mine, here.filter((m) => m.kind !== 'paint'), all.filter((m) => m.kind === 'paint')))) };
 }
 
+let ready = null;               // the picture it looked at last, for adding a shape with one tap
+
+// Finds the art in a picture and the shapes in the art. `how` is empty until
+// someone says which one it is, so then the network decides.
+export async function seek({ picture, how = '', ring = null, most }, see = artIn) {
+  let seen = null, blind = false;
+  try { seen = await see(picture); } catch (problem) { console.error(problem); blind = true; }
+  ready = prepare(picture);
+  const kind = how || (seen && seen.whole <= 0 ? 'piece' : 'whole'), found = find(picture, { seen: seen?.look, how: kind, ring: ring && within(picture, ring), most, ready });
+  const { width, height, labels, shapes, lost } = found;
+  return { width, height, labels, shapes, lost, how: ring ? 'ring' : found.how, sure: !!how || !!ring || Math.abs(seen?.whole ?? 0) > 0.8, blind, trouble: trouble(ready, found) };
+}
+export const grow = ({ picture, at }) => { if (ready?.w !== picture.width || ready?.h !== picture.height) ready = prepare(picture); return { runs: shapeAt(ready, at) }; };
+
 export async function files(K, plan) {
   const { set, printer, rolls, baseRoll, title, names, picture, project, guessed } = plan, made = shape(K, plan, fine(set.size));
   const { plates, tooBig } = sortPlates(partsToPrint(made, rolls, baseRoll, { printed: set.pin.diameter > 2 }), PRINTERS[printer]);
@@ -85,15 +103,20 @@ export async function files(K, plan) {
   const named = namePlates(plates, fullName);
   const extras = [['parts-list.html', partsList({ title, made, plates: named, names, rolls, baseRoll, printer, picture, set, guessed })]];
   if (project) extras.push(['project.json', project]);
-  const flat = made.parts.map((p) => ({ ...p, outline: p.color >= 0 && p.side !== 'back' ? p.solid.slice(1).simplify(0.05).toPolygons() : null }));
-  if (project) extras.push(['outlines.svg', toSVG(flat, (p) => rolls[p.color].hex)], ['outlines.dxf', toDXF(flat)]);
+  if (project) { const layers = flatLayers(made); extras.push(['outlines.svg', toSVG(layers, (l) => rolls[l.color].hex)], ['outlines.dxf', toDXF(layers)]); }
   return { name: `${fileName(title)}.zip`, bytes: await printSet({ title, plates: named, extras }) };
 }
 
+// Only the flat outlines, in 'dxf' or 'svg'.
+export function flat(K, plan) {
+  const layers = flatLayers(shape(K, plan, fine(plan.set.size)));
+  return { words: plan.kind === 'dxf' ? toDXF(layers) : toSVG(layers, (l) => plan.hexes[l.color]) };
+}
+
 if (typeof WorkerGlobalScope !== 'undefined') {
-  const JOBS = { look: async (plan) => look(await engine(), plan), files: async (plan) => files(await engine(), plan), blob, find: ({ picture }) => find(picture) };
+  const JOBS = { look: async (plan) => look(await engine(), plan), files: async (plan) => files(await engine(), plan), flat: async (plan) => flat(await engine(), plan), blob, find: seek, grow };
   // Big answers move to the page instead of being copied.
-  const heavy = { look: ({ parts }) => parts.map((p) => p.mesh.buffer), files: ({ bytes }) => [bytes.buffer], blob: ({ mesh }) => (mesh ? [mesh.buffer] : []), find: () => [] };
+  const heavy = { look: ({ parts }) => parts.map((p) => p.mesh.buffer), files: ({ bytes }) => [bytes.buffer], blob: ({ mesh }) => (mesh ? [mesh.buffer] : []), find: ({ labels }) => [labels.buffer], grow: () => [], flat: () => [] };
   const run = async ({ id, job, plan }) => {
     try {
       const answer = await JOBS[job](plan);
@@ -103,6 +126,7 @@ if (typeof WorkerGlobalScope !== 'undefined') {
     }
   };
   engine().catch(() => {});     // have it ready, also for when the internet drops
+  if (self.name === 'finder' && !navigator.connection?.saveData) warmUp();
   let before = Promise.resolve();
   self.onmessage = ({ data }) => { before = before.then(() => run(data)); };
 }

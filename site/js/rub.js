@@ -5,7 +5,8 @@
 // How much each gain step really multiplies, from the sensor's datasheet.
 export const GAINS = [0.512, 1.024, 2.048, 4.16, 8, 16, 32, 64, 128, 252.8, 496];
 export const PLACES = 64;               // dips kept for one slide
-const SMOOTH = 0.03, ROUGH = 0.12;      // swings below the first are flat, above the second are full lace
+const SMOOTH = 0.03, ROUGH = 0.12;      // swings below the first are smooth, above the second are rough
+const AROUND = 1 / 7;                   // how much of the slide, to both sides, says if a spot is rough
 const LONGEST = 150000, HOP = 200;      // ms: the longest slide, and a bounce that still belongs to it
 const GLARE = 0.75, HOLE = -1.1;        // brighter than any bump, darker than any dip
 const SHAKY = 0.2;                       // how much the room may jump between readings, next to the light from the art
@@ -22,6 +23,36 @@ export function parseSample(line, exposure = 8.33) {
   if (v.length !== 12 || !v.every((x) => Number.isFinite(x) && x >= 0) || v[3] >= GAINS.length || v[2] > 1) return null;
   const [n, ms, half, gain, lit, ...counts] = v, unit = GAINS[gain] * exposure, light = counts.slice(0, 6).map((c) => c / unit);
   return { line, grain: 1 / unit, n, ms, half, gain, lit: !!lit, bands: light.slice(0, 4), clear: light[4], nir: light[5], flooded: !!counts[6] };
+}
+
+// Smooth or rough, spot by spot: how much the light swings around each place, in
+// thousandths. The sensor's own noise is taken off first, or dark paint would
+// always seem rough.
+function feel(calm, raw, places = PLACES) {
+  const off = [], reach = Math.max(5, Math.round(AROUND * calm.length));
+  for (let i = 1; i < raw.length - 1; i++) off.push(Math.abs(raw[i] - (raw[i - 1] + raw[i + 1]) / 2));
+  const grain = off.length ? 0.81 * median(off) : 0, noise = 1 - Math.exp(-2.95 * grain);
+  return Array.from({ length: places }, (_, p) => {
+    const x = Math.round((p / (places - 1)) * (calm.length - 1)), near = sorted(calm.slice(Math.max(0, x - reach), x + reach + 1)), swing = 1 - Math.exp(at(near, 0.06) - at(near, 0.94));
+    return Math.round(1000 * Math.sqrt(Math.max(0, swing * swing - noise * noise)));
+  });
+}
+
+// How much lace a slide asks for along the way, from 0 to 100. Smooth stays plain,
+// and where it is rough the lace opens in the dips. `sense` moves the line between
+// smooth and rough, also for slides made long ago.
+export function laceFrom({ dips, rough, swing }, sense = 1) {
+  const much = (v) => clamp((v - SMOOTH * sense) / ((ROUGH - SMOOTH) * sense), 0, 1);
+  if (rough?.length !== dips.length) {
+    // Slides from before kept their dips centered on 50.
+    const s = clamp((swing - SMOOTH) / (ROUGH - SMOOTH), 0, 1);
+    return dips.map((v) => Math.round(s ? clamp((v - 50) / s + 50, 0, 100) * much(swing) : 0));
+  }
+  const reach = Math.max(2, Math.round(AROUND * dips.length));
+  return dips.map((v, i) => {
+    const near = dips.slice(Math.max(0, i - reach), i + reach + 1), low = Math.min(...near), high = Math.max(...near);
+    return Math.round((high > low ? (100 * (v - low)) / (high - low) : 0) * much(rough[i] / 1000));
+  });
 }
 
 // Takes the room's light out of every reading, using the ones with the LEDs off
@@ -115,7 +146,7 @@ function moving(steps, swing) {
 
 // What a slide says: its dips from 0 to 100 along the way, how strongly the
 // light swung, its eight bands, and whether it is any good.
-export function judge(heard, turned = false) {
+export function judge(heard, { usual: pace = 3, turned = false } = {}) {
   const samples = heard.filter((s) => !s.air), all = netOf(samples);
   let net = all.length > 40 ? onTheArt(all) : all;
   const long = net.length ? (net.at(-1).ms - net[0].ms) / 1000 : 0;
@@ -142,7 +173,12 @@ export function judge(heard, turned = false) {
   // A flash, a shiny spot, a hole or a bounce must not change how the rest is read.
   const center = median(calm), odd = calm.filter((v) => v - center > GLARE || v - center < HOLE).length, plain = odd < 0.2 * calm.length ? calm.filter((v) => v - center <= GLARE && v - center >= HOLE) : calm;
   const order = sorted(plain), low = at(order, 0.05), high = at(order, 0.95), swing = 1 - Math.exp(low - high);
-  const [from, to] = moving(calm, swing), kinds = which.slice(from, to);
+  let [from, to] = moving(calm, swing);
+  // Light that stays the same at an end is a hand that waited, or a smooth part of
+  // the art. A slide that took no longer than usual didn't wait for long.
+  const most = Math.round((0.35 * calm.length) / long);
+  if (long < 1.35 * pace || ((to - from) / calm.length) * long < 0.5 * pace) { from = Math.min(from, most); to = Math.max(to, calm.length - most); }
+  const kinds = which.slice(from, to);
   net = net.slice(from, to);
   calm = calm.slice(from, to);
 
@@ -153,32 +189,33 @@ export function judge(heard, turned = false) {
     sum[a] += (1 - t) * calm[i]; hits[a] += 1 - t;
     if (t) { sum[a + 1] += t * calm[i]; hits[a + 1] += t; }
   });
-  const strength = clamp((swing - SMOOTH) / (ROUGH - SMOOTH), 0, 1);
   let before = 0;
   const found = Array.from(sum, (v, i) => { if (hits[i]) before = clamp((high - v / hits[i]) / (high - low || 1), 0, 1); return before; });
   // The opening is wider than one place, so neighbors belong together.
-  const dips = found.map((v, i) => Math.round(100 * (0.5 + (((found[i - 1] ?? v) + 2 * v + (found[i + 1] ?? v)) / 4 - 0.5) * strength)));
+  const dips = found.map((v, i) => Math.round((100 * ((found[i - 1] ?? v) + 2 * v + (found[i + 1] ?? v))) / 4));
 
   const turn = swing > ROUGH && !turned ? turnIn(dips) : 0;
   if (turn) {
-    const there = judge(heard.filter((s) => s.ms <= start + turn * span), true);
+    const there = judge(heard.filter((s) => s.ms <= start + turn * span), { usual: pace, turned: true });
     if (there.ok) return { ...there, words: `${there.words} You slid there and back, so the page used the way there.` };
   }
 
+  // Flashes and shiny spots count as bumps here, like everywhere else.
+  const tame = (v) => Math.min(v, high + 0.05), rough = feel(calm.map(tame), steps.slice(from, to).map(tame)), open = laceFrom({ dips, rough }).some((v) => v >= 50), plainPart = rough.filter((v) => v < 1000 * SMOOTH).length / PLACES;
   const main = groups.reduce((best, g, i) => (g.count > groups[best].count ? i : best), 0), light = new Array(8).fill(0), seen = [0, 0];
   net.forEach((s, i) => { if (kinds[i] === main) { seen[s.half]++; s.bands.forEach((v, b) => { light[4 * s.half + b] += v; }); } });
   light.forEach((v, b) => { light[b] = v / (seen[b >> 2] || 1); });
 
   const room = median(net.map((s) => s.room / (s.room + s.level))), colors = groups.filter((g) => g.count > 0.12 * net.length).length;
   const notes = [];
-  if (swing < SMOOTH) notes.push('It feels smooth here, so this blob gets even, shallow lace.');
-  else notes.push(`The dips sent back ${Math.round(100 * swing)}% less light than the bumps.`);
+  if (!open) notes.push('It feels smooth here, so this part stays plain.');
+  else notes.push(`${plainPart > 0.25 ? 'Part of it is smooth and stays plain. The rest is rough' : 'It feels rough'}: the dips sent back ${Math.round(100 * swing)}% less light than the bumps.`);
   if (colors > 1) notes.push('It crossed into another color, and the page allowed for that.');
   if (room > 0.5) notes.push('A lot of room light got in. Shading the sensor with your hand helps.');
   if (lost > 0.1) notes.push('Some readings got lost, and the gaps were filled in.');
   const [still, other] = stills(calm).map((n) => (n * long) / calm.length);
-  if (swing > ROUGH && still > Math.max(0.7, 0.18 * long) && other < 0.1 * long) notes.push(`The light stayed the same for ${still.toFixed(1)} seconds on the way. If your hand stopped there, do this row again.`);
-  return { ok: true, words: notes.join(' '), dips, swing, light, room, lost, colors, long, span: [start, start + span] };
+  if (swing > ROUGH && still > Math.max(0.7, 0.18 * long) && other < 0.1 * long) notes.push(`The light stayed the same for ${still.toFixed(1)} seconds, so that part counts as smooth. If your hand stopped there, do this row again.`);
+  return { ok: true, words: notes.join(' '), dips, rough, swing, light, room, lost, colors, long, span: [start, start + span] };
 }
 
 // How much two rows of numbers rise and fall together, up to 1.
@@ -325,20 +362,16 @@ export class Watcher {
   }
 }
 
-// The dips so far, while the hand is still moving. Nobody knows yet how long the
+// The lace so far, while the hand is still moving. Nobody knows yet how long the
 // slide will be, so it is drawn as if it will take `guess` seconds.
-export function soFar(samples, guess = 3) {
+export function soFar(samples, guess = 3, sense = 1) {
   const net = netOf(samples);
   if (net.length < 12) return null;
-  const levels = net.map((s) => s.level), order = sorted(levels), low = at(order, 0.06), high = at(order, 0.94), swing = 1 - low / high;
-  const strength = clamp((swing - SMOOTH) / (ROUGH - SMOOTH), 0, 1), start = net[0].ms, long = Math.max(1000 * guess, 1.04 * (net.at(-1).ms - start));
-  const dips = new Array(PLACES).fill(null);
-  net.forEach((s, i) => {
-    const place = Math.floor(((s.ms - start) / long) * PLACES), v = levels.slice(Math.max(0, i - 1), i + 2);
-    dips[place] = Math.round(100 * (0.5 + (clamp((high - v[v.length >> 1]) / (high - low || 1), 0, 1) - 0.5) * strength));
-  });
-  for (let i = 1; i < PLACES; i++) if (dips[i] === null && dips.slice(i).some((d) => d !== null)) dips[i] = dips[i - 1];
+  const levels = net.map((s) => s.level), logs = levels.map(Math.log), calm = logs.map((v, i) => median(logs.slice(Math.max(0, i - 1), i + 2))), order = sorted(levels), high = at(order, 0.94);
+  const start = net[0].ms, long = Math.max(1000 * guess, 1.04 * (net.at(-1).ms - start)), done = Math.max(2, Math.min(PLACES, Math.ceil(((net.at(-1).ms - start) / long) * PLACES)));
+  const lowest = Math.log(at(order, 0.06)), highest = Math.log(high), so = Array.from({ length: done }, (_, p) => Math.round(100 * clamp((highest - calm[Math.round((p / (done - 1)) * (calm.length - 1))]) / (highest - lowest || 1), 0, 1)));
+  const dips = [...laceFrom({ dips: so, rough: feel(calm, logs, done) }, sense), ...new Array(PLACES - done).fill(null)];
   const light = new Array(8).fill(0), seen = [0, 0];
   net.forEach((s) => { seen[s.half]++; s.bands.forEach((v, b) => { light[4 * s.half + b] += v; }); });
-  return { dips, swing, light: light.map((v, b) => v / (seen[b >> 2] || 1)), level: levels.at(-1), high };
+  return { dips, swing: 1 - at(order, 0.06) / high, light: light.map((v, b) => v / (seen[b >> 2] || 1)), level: levels.at(-1), high };
 }

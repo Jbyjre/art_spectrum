@@ -7,13 +7,14 @@ import { fullName } from './spools.js';
 const safe = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const box = (hex) => `<i style="background:${hex}"></i>`;
 
-export function steps({ shape, backs, pinCount, pinLong, printed }) {
-  const pins = printed ? `${pinCount} pins` : `${pinCount} pieces of 1.75 mm filament, each ${pinLong.toFixed(0)} mm long`;
+export function steps({ shape, backs, pins: { count, slim = 0, long } }) {
+  // Slim shapes have no room for a printed pin, so theirs are bits of filament.
+  const bits = slim ? `${slim} ${slim > 1 ? 'pieces' : 'piece'} of 1.75 mm filament, each ${long.toFixed(0)} mm long` : '', pins = count && bits ? `the ${count} printed pins into the wide holes and ${bits}, into the narrow ones` : count ? `${count} pins` : bits, both = !!count && !!bits;
   if (shape === 'hills') {
-    return ['Print the plates in any order. Nothing needs supports.', `Lay the tray flat with its numbers up. Push ${pins} into its holes.`,
+    return ['Print the plates in any order. Nothing needs supports.', both ? `Lay the tray flat with its numbers up. Push ${pins}.` : `Lay the tray flat with its numbers up. Push ${pins} into its holes.`,
       'Turn each part over and find its number. Set it on the matching number in the tray, starting at the back.', 'If a part is loose, add a drop of glue to its pins.'];
   }
-  return ['Print the plates in any order. Nothing needs supports.', `Push ${pins} through the holes in the plate${backs ? ', so they stick out the same on both sides' : ''}.`,
+  return ['Print the plates in any order. Nothing needs supports.', both ? `Push ${pins}.${backs ? ' Let them stick out the same on both sides of the plate.' : ''}` : `Push ${pins} through the holes in the plate${backs ? ', so they stick out the same on both sides' : ''}.`,
     `Turn each part over and find its number. Press the ${backs ? 'F parts onto the front' : 'parts onto the front'} of the plate, each on its matching number.`,
     ...(backs ? ['Turn the plate around and press the B parts onto the back.'] : []), 'If a part is loose, add a drop of glue to its pins.', "Slide the plate's foot into the slot in the base."];
 }
@@ -41,7 +42,7 @@ export function partsList({ title, made, plates, names, rolls, baseRoll, printer
     const size = p.solid.boundingBox(), dims = size.max.map((v, k) => (v - size.min[k]).toFixed(0)).join(' × ');
     return `<tr><td>${nameOf(p)}</td><td>${p.color < 0 ? '' : `${safe(names[p.color])}${p.side ? `, ${p.side}` : ''}`}</td><td>${box(hexOf(p))} ${safe(fullName(p.color < 0 ? baseRoll : rolls[p.color]))}</td><td>${dims} mm</td></tr>`;
   });
-  const order = steps({ shape: set.shape, backs: set.backs, pinCount: made.pins.count, pinLong: made.pins.long, printed: set.pin.diameter > 2 });
+  const order = steps({ shape: set.shape, backs: set.backs, pins: made.pins });
   const slot = made.slot ? `<p>To make your own base, cut a slot ${made.slot.wide.toFixed(1)} mm wide, ${made.slot.thick.toFixed(1)} mm thick and at least ${made.slot.deep.toFixed(1)} mm deep.</p>` : '';
   const doubt = guessed.length ? `<p>The lace on these comes from the photo's colors, not from the sensor: ${safe(guessed.join(', '))}.</p>` : '<p>Every color was read with the sensor.</p>';
   return `<!doctype html>

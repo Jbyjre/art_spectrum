@@ -8,5 +8,7 @@ __pycache__/
 *.heic
 *.png
 !/site/preview.png
+# Free photos of other people's art, for the test that scores the finder
+!/tests/real/*.jpg
 /projects/
 /prints/

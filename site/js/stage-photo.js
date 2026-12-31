@@ -1,8 +1,8 @@
-// The photo on the right: cropping it, tapping colors, and showing where to slide.
+// The photo on the right: cropping it, changing the shapes, and showing where to slide.
 
-import { NONE } from './colormap.js';
+import { NONE } from './shapemap.js';
 
-const HANDLE = 26, NEAR = 15;
+const HANDLE = 26;
 
 export class PhotoStage {
   constructor(canvas, act) {
@@ -33,18 +33,20 @@ export class PhotoStage {
 
   show(image, work, derived, mode, extra = {}) {
     Object.assign(this, { image, work, derived, mode, extra });
-    this.canvas.style.touchAction = mode === 'crop' || extra.brush ? 'none' : 'manipulation';
-    this.canvas.style.cursor = mode === 'tap' || extra.brush ? 'crosshair' : mode === 'rub' ? 'pointer' : 'default';
+    const drawing = extra.brush || extra.circling || ['add', 'draw', 'erase', 'split'].includes(extra.tool);
+    this.canvas.style.touchAction = mode === 'crop' || drawing ? 'none' : 'manipulation';
+    this.canvas.style.cursor = drawing ? 'crosshair' : mode === 'crop' ? 'default' : 'pointer';
     this.draw();
   }
 
   down(e) {
     if (!this.image) return;
     const p = this.toPhoto(e);
-    if (this.mode === 'tap') {
-      if (p.u < 0 || p.u > 1 || p.v < 0 || p.v > 1) return;
-      const at = [e.offsetX, e.offsetY], hit = this.dots().find((d) => Math.hypot(d.at[0] - at[0], d.at[1] - at[1]) < NEAR);
-      this.act.tap(hit ? hit.tap : { x: p.x, y: p.y }, !!hit);
+    if (this.mode === 'tap' || (this.mode === 'crop' && this.extra.circling)) {
+      if (p.u < -0.03 || p.u > 1.03 || p.v < -0.03 || p.v > 1.03) return;
+      this.canvas.setPointerCapture(e.pointerId);
+      this.line = [{ x: p.u, y: p.v }];
+      this.draw();
       return;
     }
     if (this.mode === 'rub') {
@@ -62,6 +64,13 @@ export class PhotoStage {
     this.drag = { grab: Object.keys(grab).length ? grab : { all: true }, from: p, crop: { ...c } };
   }
   move(e) {
+    if (this.line) {
+      const p = this.toPhoto(e), last = this.line.at(-1);
+      if (Math.hypot(p.u - last.x, p.v - last.y) < 0.004) return;
+      this.line.push({ x: p.u, y: p.v });
+      this.draw();
+      return;
+    }
     if (this.stroke) {
       const p = this.toPhoto(e), [x, y] = this.stroke.at(-1);
       if (Math.hypot(p.x - x, p.y - y) < 0.004) return;
@@ -85,15 +94,18 @@ export class PhotoStage {
     this.draw();
   }
   up() {
+    if (this.line) {
+      const { line, mode } = this;
+      this.line = null;
+      if (mode === 'tap') this.act.edit(line); else this.act.circled(line);
+      this.draw();
+      return;
+    }
     if (this.stroke) { const { stroke } = this; this.stroke = null; this.act.paint(stroke, true); return; }
     if (!this.drag) return;
+    const { crop } = this.drag;
     this.drag = null;
-    this.act.cropped();
-  }
-
-  dots() {
-    const { work, derived } = this;
-    return [...work.colors.flatMap((c, i) => c.taps.map((tap) => ({ tap, hex: derived.colors[i]?.hex || '#888888', at: this.toCanvas(tap) }))), ...work.outs.map((tap) => ({ tap, out: true, at: this.toCanvas(tap) }))];
+    if (JSON.stringify(crop) !== JSON.stringify(this.work.crop)) this.act.cropped(crop); else this.draw();
   }
 
   draw() {
@@ -109,8 +121,8 @@ export class PhotoStage {
     if (this.mode === 'tap') {
       if (this.derived.map && !this.extra.areas) this.drawAreas(ctx, f);
       this.drawBlobs(ctx, f);
-      this.dots().forEach((d) => dot(ctx, d));
     }
+    if (this.line) this.drawLine(ctx, f);
     if (this.mode === 'rub') { this.drawBlobs(ctx, f); this.drawRub(ctx, f); }
   }
 
@@ -121,11 +133,38 @@ export class PhotoStage {
     ctx.rect(f.x, f.y, f.w, f.h);
     ctx.rect(l, b, r - l, t - b);
     ctx.fill('evenodd');
+    // What the page leaves out is faded, so a wrong guess shows right away.
+    const { map } = this.derived;
+    if (map && !this.drag && !this.extra.finding && !this.extra.circling) ctx.drawImage(this.left(map), l, t, r - l, b - t);
+    if (this.extra.circling) return;
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 2;
     ctx.strokeRect(l, t, r - l, b - t);
     ctx.fillStyle = '#fff';
     for (const [x, y] of [[l, t], [r, t], [l, b], [r, b]]) { ctx.beginPath(); ctx.arc(x, y, 8, 0, 7); ctx.fill(); }
+  }
+
+  // The spots of a map that aren't part of the art, as a pale layer.
+  left(map) {
+    if (this.faded?.map === map) return this.faded.layer;
+    const layer = document.createElement('canvas');
+    layer.width = map.width;
+    layer.height = map.height;
+    const c = layer.getContext('2d'), picture = c.createImageData(map.width, map.height);
+    map.labels.forEach((v, k) => { if (v === NONE) picture.data.set([236, 238, 239, 200], 4 * k); });
+    c.putImageData(picture, 0, 0);
+    this.faded = { map, layer };
+    return layer;
+  }
+
+  // The line or brush stroke someone is making.
+  drawLine(ctx, f) {
+    const { tool, wide = 0.02, circling } = this.extra, thin = circling || ['split', 'pick', 'join'].includes(tool);
+    const trace = (color, w) => { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); this.line.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](f.x + p.x * f.w, f.y + p.y * f.h)); if (this.line.length === 1) ctx.lineTo(f.x + this.line[0].x * f.w, f.y + this.line[0].y * f.h); ctx.stroke(); };
+    ctx.lineCap = ctx.lineJoin = 'round';
+    if (!thin) { trace(tool === 'erase' ? 'rgb(236 238 239 / 0.85)' : `${this.derived.colors[this.extra.chosen]?.hex || '#a3271c'}b0`, 2 * wide * f.w); return; }
+    trace('#ffffff', 7);
+    trace('#a3271c', 3);
   }
 
   // The color map laid over the photo, with what's left out faded.
@@ -136,7 +175,7 @@ export class PhotoStage {
     const c = layer.getContext('2d'), picture = c.createImageData(map.width, map.height), rgb = colors.map(({ hex }) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
     map.labels.forEach((v, k) => {
       const i = k % map.width, line = (i && map.labels[k - 1] !== v) || (k >= map.width && map.labels[k - map.width] !== v);
-      picture.data.set(line ? [255, 255, 255, 230] : v === NONE ? [236, 238, 239, 205] : [...rgb[v], 120], 4 * k);
+      picture.data.set(line ? [255, 255, 255, 230] : v === NONE ? [236, 238, 239, 205] : [...(rgb[v] || [136, 136, 136]), 90], 4 * k);
     });
     c.putImageData(picture, 0, 0);
     ctx.drawImage(layer, f.x, f.y, f.w, f.h);
@@ -144,10 +183,10 @@ export class PhotoStage {
 
   // The blobs as they will be printed, laid over the photo.
   drawBlobs(ctx, f) {
-    const { areas, chosen, done = [] } = this.extra;
+    const { areas, chosen, done = [] } = this.extra, tap = this.mode === 'tap';
     if (!areas) return;
     const trace = ({ outline }) => outline.forEach((ring) => { ring.forEach(([u, v], i) => ctx[i ? 'lineTo' : 'moveTo'](f.x + u * f.w, f.y + v * f.h)); ctx.closePath(); });
-    if (this.mode === 'tap') {
+    if (tap) {
       ctx.beginPath();
       ctx.rect(f.x, f.y, f.w, f.h);
       areas.forEach(trace);
@@ -158,10 +197,11 @@ export class PhotoStage {
       ctx.beginPath();
       trace(area);
       const { hex } = this.derived.colors[area.color] || { hex: '#888888' };
-      ctx.fillStyle = this.mode === 'tap' ? `${hex}a0` : i === chosen ? 'transparent' : done.includes(i) ? 'rgb(236 238 239 / 0.62)' : 'rgb(236 238 239 / 0.3)';
+      const on = tap ? area.color === chosen : i === chosen;
+      ctx.fillStyle = tap ? `${hex}${on ? 'c8' : '70'}` : on ? 'transparent' : done.includes(i) ? 'rgb(236 238 239 / 0.62)' : 'rgb(236 238 239 / 0.3)';
       ctx.fill('evenodd');
-      ctx.lineWidth = i === chosen ? 5 : 3;
-      ctx.strokeStyle = i === chosen ? '#a3271c' : '#ffffff';
+      ctx.lineWidth = on ? 5 : 2.5;
+      ctx.strokeStyle = on ? '#a3271c' : '#ffffff';
       ctx.stroke();
     });
   }
@@ -223,21 +263,4 @@ function badge(ctx, x, y, color, text) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, x, y + 1);
-}
-
-function dot(ctx, { at: [x, y], hex, out }) {
-  ctx.beginPath();
-  ctx.arc(x, y, 9, 0, 7);
-  ctx.fillStyle = out ? '#ffffff' : hex;
-  ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#ffffff';
-  ctx.stroke();
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = '#22292d';
-  ctx.stroke();
-  if (!out) return;
-  ctx.beginPath();
-  ctx.moveTo(x - 4, y - 4); ctx.lineTo(x + 4, y + 4); ctx.moveTo(x + 4, y - 4); ctx.lineTo(x - 4, y + 4);
-  ctx.stroke();
 }

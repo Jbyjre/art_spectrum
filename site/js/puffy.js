@@ -4,7 +4,7 @@ import { layOut, roomiest } from './areas.js';
 import { blobTop, numberTall, PIN_DEPTH, pinsAndNumber, wallLace } from './blobs.js';
 import { dipsFor, owner } from './marks.js';
 import { skin } from './skin.js';
-import { box, oval, post, solidFrom, stampBelow, word } from './solids.js';
+import { box, hollow, oval, post, solidFrom, stampBelow, word } from './solids.js';
 
 const PLATE = 3.2, HALF = PLATE / 2;
 const SIDE = 3.6;               // mm of upright edge under each round top
@@ -14,10 +14,10 @@ const BASE_TALL = 13, SLOT_FLOOR = 2.6;
 const FRONT = [[1, 0, 0], [0, 0, -1], [0, 1, 0]];
 const BACK = [[-1, 0, 0], [0, 0, 1], [0, 1, 0]];
 
-export function puffy(K, map, readings, set, spacing, { outlines, marks, must }) {
+export function puffy(K, map, readings, set, spacing, { marks, must, hint }) {
   let width = set.size, tall = (set.size * map.height) / map.width;
   if (tall > 1.03 * set.size) { width *= (1.03 * set.size) / tall; tall = 1.03 * set.size; }
-  const frame = layOut(map, outlines, { most: set.blobs, width, tall, round: 0.042 * set.soft, spacing, must });
+  const frame = layOut(map, { width, tall, soft: set.soft, spacing, must });
   if (!frame) return null;
   const { nx, ny, x0, y0, areas, edge } = frame, s = frame.spacing;
   const X = (k) => x0 + (k % nx) * s, Y = (k) => y0 + Math.floor(k / nx) * s;
@@ -28,18 +28,19 @@ export function puffy(K, map, readings, set, spacing, { outlines, marks, must })
   let reach = 0, weight = 0, pullX = 0;
   areas.forEach((area, i) => {
     const spots = pinsAndNumber(frame, area, set.pin);
-    const round = blobTop(frame, area, readings[area.color], { ...set, most: 0.176 * width, pins: spots.pins, pin: set.pin.diameter, dip: dipsFor(frame, area, marks.filter((_, m) => owners[m] === i), marks.filter((m) => m.kind === 'paint')) });
+    const round = blobTop(frame, area, readings[area.color], { ...set, most: 0.176 * width, pins: spots.pins, dip: dipsFor(frame, area, marks.filter((_, m) => owners[m] === i), marks.filter((m) => m.kind === 'paint')) });
     area.blob = round;
     spots.pins.forEach((p) => pins.push(p));
     if (spots.number) numbers.push({ text: String(i + 1), ...spots.number });
     const [center] = roomiest(frame, area.edge, 1, 0, 0);
     const make = (side) => {
-      const wall = SIDE + side, top = round.top(() => wall), rim = new Float32Array(top.length).fill(wall);
-      top.forEach((h, k) => { if (area.edge[k] > 0) { weight += h; pullX += h * X(k); } });
-      return drill(K, solidFrom(K, skin(frame, area.edge, top, rim, wall > 9 && set.laceDepth ? wallLace(round, set.laceDepth) : null)), spots, set, `${i + 1}`);
+      const wall = SIDE + side, laced = wall > 12 && set.laceDepth > 0, made = round.carved(() => wall, { laced }), rim = new Float32Array(made.surface.length).fill(wall);
+      area.carved ||= made;
+      made.tops.forEach((h, k) => { if (area.edge[k] > 0) { weight += h; pullX += h * X(k); } });
+      return drill(K, hollow(K, solidFrom(K, skin(frame, area.edge, hint ? made.seen : made.surface, rim, laced ? wallLace(round) : null)), frame, hint ? [] : made.rooms), spots, set, `${i + 1}`);
     };
     const step = set.step * Math.max(0, 1 - center.y / tall), front = make(step);
-    area.face = (dip) => { const wall = SIDE + step; return skin(frame, area.edge, round.top(() => wall, round.sink(dip)), new Float32Array(area.edge.length).fill(wall)); };
+    area.face = (dip) => { const wall = SIDE + step; return skin(frame, area.edge, round.carved(() => wall, { low: dip }).seen, new Float32Array(area.edge.length).fill(wall)); };
     reach = Math.max(reach, front.boundingBox().max[2]);
     parts.push({ id: `${i + 1}F`, blob: i, color: area.color, side: 'front', label: center, solid: front, turn: FRONT, move: [-middle, -HALF, lift], pull: [0, -1, 0] });
     if (set.backs) parts.push({ id: `${i + 1}B`, blob: i, color: area.color, side: 'back', solid: (step ? make(0) : front).mirror([1, 0, 0]), turn: BACK, move: [-middle, HALF, lift], pull: [0, 1, 0] });
@@ -57,15 +58,15 @@ export function puffy(K, map, readings, set, spacing, { outlines, marks, must })
   parts.push({ id: 'base', color: -1, solid: baseFor(K, { slot: foot.x - under, least: Math.max(ends[1] - ends[0], 0.84 * foot.wide), tab, front: HALF + reach + 4, back: HALF + back + 4, set }), turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], move: [under - middle, 0, 0], pull: [0, 0, -0.6] });
   return {
     parts, areas, frame,
-    pins: { count: pins.length, long: (set.backs ? 2 * PIN_DEPTH : PIN_DEPTH) + PLATE - 0.4 },
+    pins: { count: pins.filter((p) => p.wide > 2).length, slim: pins.filter((p) => p.wide < 2).length, long: (set.backs ? 2 * PIN_DEPTH : PIN_DEPTH) + PLATE - 0.4 },
     slot: { wide: tab + 0.5, thick: PLATE + 2 * set.fit, deep: BASE_TALL - SLOT_FLOOR },
   };
 }
 
 function drill(K, solid, { pins, number }, set, text) {
-  const r = (set.pin.diameter + set.fit) / 2;
-  const holes = pins.map((p) => post(K, p.x, p.y, -1, PIN_DEPTH + 1, r));
+  const holes = pins.map((p) => post(K, p.x, p.y, -1, PIN_DEPTH + 1, (p.wide + set.fit) / 2));
   const out = holes.length ? solid.subtract(K.Manifold.union(holes)) : solid;
+  if (out !== solid) solid.delete();
   return number ? stampBelow(out, [{ section: word(K, text, numberTall(number.room)).section, x: number.x, y: number.y }]) : out;
 }
 
@@ -92,7 +93,7 @@ function plateFor(K, frame, { foot, tab, bottom, X, Y, pins, numbers, set }) {
   const shape = frame.edge.map((e, k) => Math.max(e - 2, Math.min(tab / 2 - Math.abs(X(k) - foot.x), Y(k) - bottom, foot.under[k % frame.nx] + 6 - Y(k))));
   const flat = new Float32Array(shape.length).fill(PLATE);
   let plate = solidFrom(K, skin(frame, shape, flat, flat));
-  if (pins.length) plate = plate.subtract(K.Manifold.union(pins.map((p) => post(K, p.x, p.y, -1, PLATE + 2, (set.pin.diameter + set.fit) / 2))));
+  if (pins.length) plate = plate.subtract(K.Manifold.union(pins.map((p) => post(K, p.x, p.y, -1, PLATE + 2, (p.wide + set.fit) / 2))));
   const words = numbers.map((n) => ({ section: word(K, n.text, numberTall(n.room)).section, x: n.x, y: n.y }));
   if (words.length) plate = plate.subtract(K.Manifold.union(words.map((w) => w.section.translate([w.x, w.y]).extrude(2).translate([0, 0, PLATE - 0.6]))));
   return set.backs ? stampBelow(plate, words) : plate;

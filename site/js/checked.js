@@ -4,6 +4,7 @@
 import { PRINTERS } from './plates.js';
 import { newId } from './readings.js';
 import { LIMITS, SHAPES, START } from './sculpture.js';
+import { ROOM, unpack } from './shapemap.js';
 
 const number = Number.isFinite, list = (v) => (Array.isArray(v) ? v : []), words = (v, most) => (typeof v === 'string' ? v.slice(0, most) : '');
 const near = (v) => number(v) && Math.abs(v) < 20;
@@ -18,7 +19,7 @@ const MARKS = {
   paint: (m) => number(m.r) && list(m.points).length > 0 && m.points.every(point),
 };
 
-export function checkedWork(work) {
+export function checkedWork({ smooth, outs, ...work }) {
   const { left, top, right, bottom } = work.crop || {}, crop = [left, top, right, bottom].every((v) => v >= 0 && v <= 1) && right - left > 0.05 && bottom - top > 0.05;
   const set = { ...START };
   for (const [key, other] of Object.entries(START)) {
@@ -26,12 +27,21 @@ export function checkedWork(work) {
     if (LIMITS[key]) set[key] = between(v, LIMITS[key], other);
     else if (typeof v === typeof other && typeof v !== 'object') set[key] = v;
   }
+  const map = unpack(work.map), most = map ? map.labels.reduce((a, v) => (v === 255 ? a : Math.max(a, v)), -1) : -1, old = !map && list(work.colors).some((c) => taps(c?.taps).length);
+  const colors = list(work.colors).slice(0, ROOM).map((c) => {
+    const reads = list(c?.reads).filter((r) => numbers(r, 8)), name = words(c?.name, 30);
+    return { ...(old ? { taps: taps(c?.taps) } : {}), roll: words(c?.roll, 60) || null, ...(name ? { name } : {}), ...(c?.mine === true ? { mine: true } : {}), ...(reads.length ? { reads } : {}) };
+  }).filter((c) => !old || c.taps.length);
+  while (!old && colors.length <= most) colors.push({ roll: null });
+  const lost = map ? list(work.lost).slice(0, 12).filter((l) => /^#[0-9a-f]{6}$/i.test(l?.hex) && unpack({ width: map.width, height: map.height, runs: l.runs })).map(({ hex, back, runs }) => ({ hex, back: back === true, runs })) : [];
+  const ring = list(work.ring).filter((t) => near(t?.x) && near(t?.y)).slice(0, 500).map(({ x, y }) => ({ x, y }));
   return {
     ...work, piece: words(work.piece, 60) || newId(), set: { ...set, shape: Object.hasOwn(SHAPES, set.shape) ? set.shape : START.shape, title: words(set.title, 18), pin: { ...START.pin, diameter: work.set?.pin?.diameter === 1.75 ? 1.75 : 4 } },
     title: words(work.title, 60), photo: /^data:image\//.test(work.photo) ? work.photo : null, crop: crop ? { left, top, right, bottom } : { left: 0, top: 0, right: 1, bottom: 1 },
-    smooth: between(work.smooth, [0, 8], 2), found: words(work.found, 200), outs: taps(work.outs),
-    colors: list(work.colors).map((c) => { const reads = list(c?.reads).filter((r) => numbers(r, 8)); return { taps: taps(c?.taps), roll: words(c?.roll, 60) || null, ...(c?.mine === true ? { mine: true } : {}), ...(reads.length ? { reads } : {}) }; }).filter((c) => c.taps.length),
-    marks: list(work.marks).filter((m) => Object.hasOwn(MARKS, m?.kind) && MARKS[m.kind](m)),
+    found: words(work.found, 20000), how: ['piece', 'whole'].includes(work.how) ? work.how : '', kept: ['piece', 'whole', 'ring'].includes(work.kept) ? work.kept : '', sure: work.sure !== false, ring: ring.length > 2 ? ring : null,
+    ...(old ? { smooth: between(smooth, [0, 8], 2), outs: taps(outs) } : {}),
+    map: map ? { width: map.width, height: map.height, runs: work.map.runs } : null, colors: map || old ? colors : [], lost,
+    marks: list(work.marks).filter((m) => Object.hasOwn(MARKS, m?.kind) && MARKS[m.kind](m)).map((m) => (m.rough && !numbers(m.rough, m.dips?.length) ? { ...m, rough: undefined } : m)),
     paper: Object.fromEntries(['white', 'black'].map((k) => [k, numbers(work.paper?.[k], 8) ? work.paper[k] : null])),
     printer: Object.hasOwn(PRINTERS, work.printer) ? work.printer : 'u1', baseRoll: words(work.baseRoll, 60) || 'black', oneColor: work.oneColor === true, example: work.example === true,
   };

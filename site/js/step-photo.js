@@ -1,10 +1,13 @@
 // Step 1: open a photo and crop it.
 
+import { fromTaps } from './derive.js';
 import { $, say } from './page.js';
-import { openPhoto, pictureFrom, shrink } from './photo.js';
+import { cut, openPhoto, pictureFrom, shrink } from './photo.js';
 import { fresh } from './store.js';
 
-const SIDES = ['left', 'top', 'right', 'bottom'];
+const SIDES = ['left', 'top', 'right', 'bottom'], ALL = { left: 0, top: 0, right: 1, bottom: 1 };
+let circling = false;
+export const photoStage = () => ({ circling });
 
 export function setUpPhoto(app) {
   const open = async (file) => {
@@ -18,6 +21,7 @@ export function setUpPhoto(app) {
         return { ...fresh(), photo, printer, baseRoll, paper };
       }));
       if (!opened) return;
+      circling = false;
       if (app.step !== 'photo') app.go('photo');
       say($('photo-note'), about);
       app.findBlobs();
@@ -37,32 +41,56 @@ export function setUpPhoto(app) {
     }
   };
   $('title').oninput = (e) => { app.work.title = e.target.value; app.changed('title'); };
-  $('whole').onclick = () => { app.work.crop = { left: 0, top: 0, right: 1, bottom: 1 }; app.changed(); };
+  // What goes in: just the piece, everything, or what someone circles.
+  const choose = (how) => { circling = false; Object.assign(app.work, { how, ring: null }); app.findBlobs(true); };
+  $('take-piece').onclick = () => choose('piece');
+  $('take-whole').onclick = () => choose('whole');
+  $('take-ring').onclick = () => { circling = !circling; app.draw(); };
+  $('whole').onclick = () => { const old = app.work.crop; circling = false; Object.assign(app.work, { crop: ALL, ring: null }); app.recropped(old); };
+  let before = null;
   for (const side of SIDES) {
     $(`crop-${side}`).oninput = (e) => {
       const crop = { ...app.work.crop, [side]: e.target.value / 100 };
       if (crop.right - crop.left < 0.08 || crop.bottom - crop.top < 0.08) return;
+      before ||= app.work.crop;
       app.work.crop = crop;
-      app.changed('crop');
+      app.drawStage();
     };
+    $(`crop-${side}`).onchange = () => { if (before) app.recropped(before); before = null; };
   }
   $('to-blobs').onclick = () => app.go('blobs');
 }
 
-export function drawPhotoStep({ work }) {
+// Someone drew a line around their piece. The photo is cropped to it, so the piece
+// gets all the detail there is, and the page finds its edge inside the line.
+export function circled(app, line) {
+  circling = false;
+  const xs = line.map((p) => p.x), ys = line.map((p) => p.y), edge = (list, pick, way) => Math.min(1, Math.max(0, pick(...list) + way * 0.03));
+  const crop = { left: edge(xs, Math.min, -1), top: edge(ys, Math.min, -1), right: edge(xs, Math.max, 1), bottom: edge(ys, Math.max, 1) };
+  if (Math.max(...xs) - Math.min(...xs) < 0.05 || Math.max(...ys) - Math.min(...ys) < 0.05) { say($('photo-note'), 'Draw all the way around your piece, in one line.', true); app.draw(); return; }
+  Object.assign(app.work, { crop, how: '', ring: line });
+  app.draw();
+  app.findBlobs(true);
+}
+
+export function drawPhotoStep({ work, finding }) {
   $('photo-tools').hidden = !work.photo;
   $('photo-label').textContent = work.photo ? 'Choose a different photo' : 'Choose a photo';
   $('photo-label').classList.toggle('quiet', !!work.photo);
   if (document.activeElement !== $('title')) $('title').value = work.title;
   for (const side of SIDES) $(`crop-${side}`).value = Math.round(100 * work.crop[side]);
+  for (const [id, on] of [['piece', work.kept === 'piece'], ['whole', work.kept === 'whole'], ['ring', work.kept === 'ring']]) $(`take-${id}`).ariaPressed = String(circling ? id === 'ring' : !finding && on);
+  $('take-now').textContent = circling ? 'Draw a line around your piece on the photo.' : finding ? 'Looking for the art.'
+    : !work.map || !work.kept ? '' : work.sure ? 'The faded part stays out. If that is wrong, choose another one.' : "I'm not sure about this photo. If the faded part is wrong, choose another one or circle your piece.";
 }
 
-// A drawing made for this page, with its colors already tapped.
+// A drawing made for this page, with its shapes already found.
 export async function exampleWork() {
   const picture = await pictureFrom('example.svg'), tap = (x, y) => ({ x, y }), color = (...taps) => ({ taps, roll: null });
-  return {
-    ...fresh(), example: true, found: 'by hand', title: 'Example', photo: shrink(picture, picture.naturalWidth, picture.naturalHeight), smooth: 1.5,
+  const taps = {
+    ...fresh(), example: true, title: 'Example', photo: shrink(picture, picture.naturalWidth, picture.naturalHeight), smooth: 1.5,
     colors: [color(tap(0.4, 0.38), tap(0.63, 0.44)), color(tap(0.8, 0.2)), color(tap(0.5, 0.6), tap(0.2, 0.56), tap(0.87, 0.58)), color(tap(0.25, 0.72), tap(0.7, 0.88)), color(tap(0.78, 0.71)), color(tap(0.2, 0.9))],
     outs: [tap(0.1, 0.1), tap(0.5, 0.08), tap(0.93, 0.4)],
   };
+  return { ...taps, ...fromTaps(taps, cut(picture, taps.crop)) };
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { judge, parseSample, PLACES, soFar, Watcher } from '../site/js/rub.js';
+import { judge, laceFrom, parseSample, PLACES, soFar, Watcher } from '../site/js/rub.js';
 import { follows, slideLines, waves } from './pretend.js';
 
 const slidesIn = (lines) => { const found = [], w = new Watcher({ lifted: (s) => found.push(s) }); lines.map((l) => parseSample(l)).filter(Boolean).forEach((s) => w.hear(s)); return found; };
@@ -26,9 +26,25 @@ test('dark paint is not taken for a dip', () => {
   assert.ok(follows(bumpy.dips, waves(5, 1.5)) > 0.75, `${follows(bumpy.dips, waves(5, 1.5))}`);
 });
 
-test('a smooth surface gives even lace instead of made-up dips', () => {
-  const got = only({ bumps: () => 0 });
-  assert.ok(got.ok && Math.max(...got.dips) - Math.min(...got.dips) <= 6 && /smooth/.test(got.words), `${got.words} ${got.dips}`);
+test('a smooth surface stays plain, in any paint', () => {
+  for (const [paint, gain] of [['white', 5], ['red', 6], ['blue', 6], ['black', 8]]) {
+    const got = only({ bumps: () => 0, paint: () => paint, gain }), lace = laceFrom(got);
+    assert.ok(got.ok && Math.max(...lace) < 50 && /smooth/.test(got.words), `${paint}: ${got.words} ${lace}`);
+  }
+});
+
+test('smooth and rough parts of one slide are told apart', () => {
+  const rough = (x) => (x < 0.5 ? 0 : waves(9, 1.2)(x)), got = only({ bumps: rough }), lace = laceFrom(got), [smooth, bumpy] = [lace.slice(0, 0.38 * PLACES), lace.slice(0.6 * PLACES)];
+  assert.ok(Math.max(...smooth) < 50, `${smooth}`);
+  assert.ok(Math.max(...bumpy) > 80 && bumpy.filter((v) => v >= 50).length > 0.3 * bumpy.length, `${bumpy}`);
+});
+
+test('the line between smooth and rough can move later, for old slides too', () => {
+  const got = only({ bumps: waves(6, 0.25) }), open = (sense) => laceFrom(got, sense).filter((v) => v >= 50).length;
+  assert.ok(open(3) === 0 && open(0.3) > 10 && open(0.3) >= open(1), `${open(3)} ${open(1)} ${open(0.3)}`);
+  const old = { dips: [50, 50, 50, 50], swing: 0.01 }, bumpy = { dips: [0, 100, 0, 100], swing: 0.3 };
+  assert.deepEqual(laceFrom(old), [0, 0, 0, 0]);
+  assert.deepEqual(laceFrom(bumpy), [0, 100, 0, 100]);
 });
 
 test('waiting before and after the slide is left out', () => {

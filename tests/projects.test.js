@@ -5,13 +5,15 @@ import test from 'node:test';
 import { Problem } from '../site/js/bands.js';
 import { inCrop } from '../site/js/marks.js';
 import { LIMITS } from '../site/js/sculpture.js';
+import { pack } from '../site/js/shapemap.js';
 import { fresh, freshColor, fromFile, History, loadRolls, toFile } from '../site/js/store.js';
 import { look } from '../site/js/worker.js';
 import { library, paintingMap, PAINTS, readingsFor } from './helpers.js';
 
+const MAP = pack({ width: 32, height: 24, labels: Uint8Array.from({ length: 32 * 24 }, (_, k) => (k % 32 < 12 ? 0 : k % 32 < 26 ? 1 : 255)) });
 const PHOTO = 'data:image/png;base64,AA', dips = Array.from({ length: 64 }, (_, i) => i);
 const GOOD = {
-  ...fresh(), photo: PHOTO, colors: [freshColor({ x: 0.3, y: 0.3 }), freshColor({ x: 0.7, y: 0.7 })], outs: [{ x: 0.05, y: 0.05 }], paper: { white: [1, 1, 1, 1, 1, 1, 1, 1], black: null },
+  ...fresh(), photo: PHOTO, map: MAP, colors: [freshColor(), { ...freshColor(), name: 'the barn', mine: true }], lost: [{ hex: '#aabbcc', back: false, runs: MAP.runs }], ring: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0.5, y: 1 }], kept: 'ring', paper: { white: [1, 1, 1, 1, 1, 1, 1, 1], black: null },
   marks: [{ kind: 'slide', name: 'red', from: [0.2, 0.3], to: [0.5, 0.3], dips, light: [1, 2, 3, 4, 5, 6, 7, 8], swing: 0.3 }, { kind: 'paint', deep: true, r: 0.05, points: [[0.2, 0.2], [0.3, 0.3]] }, { kind: 'rubbing', name: 'gray', size: 8, dips, at: [0.5, 0.5], from: [0.4, 0.4], to: [0.6, 0.6] }],
 };
 const ROLL = { id: 'mine-1', brand: '', name: 'Blue', hex: '#0000ff', light: [1, 1, 1, 1, 1, 1, 1, 1], read: false };
@@ -51,7 +53,7 @@ test('1000 projects with something broken in them either open safely or say why 
     assert.deepEqual(fromFile(toFile(work, { mine: rolls }), 'c.json').work, work, 'opening it twice changes nothing');
     for (const [key, [low, high]] of Object.entries(LIMITS)) assert.ok(work.set[key] >= low && work.set[key] <= high, `${key} ${work.set[key]}`);
     inCrop(work.marks, work.crop);
-    if (n % 60 === 0) assert.ok(look(K, { map: paintingMap(), readings: readingsFor(PAINTS), outlines: PAINTS.map(() => null), marks: inCrop(work.marks, work.crop), set: work.set }).parts.length);
+    if (n % 60 === 0) assert.ok(look(K, { map: paintingMap(), readings: readingsFor(PAINTS), marks: inCrop(work.marks, work.crop), set: work.set }).parts.length);
   }
   assert.ok(opened > 500, `${opened} opened`);
 });

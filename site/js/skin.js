@@ -4,7 +4,8 @@
 // edge: mm inside the outline (positive) or outside, for each grid point
 // height: the top at each point.  rim: the top right at the outline.
 // carve(along, z, x): mm to sink the wall, `along` running from 0 to 1 around it
-export function skin({ nx, ny, spacing: s, x0, y0 }, edge, height, rim, carve) {
+// base: the bottom at each point, when it isn't flat
+export function skin({ nx, ny, spacing: s, x0, y0 }, edge, height, rim, carve, base = null) {
   const position = [], triangle = [], top = new Int32Array(nx * ny).fill(-1), low = new Int32Array(nx * ny).fill(-1);
   const add = (x, y, z) => position.push(x, y, z) / 3 - 1;
   const deep = edge.map((e) => (Math.abs(e) < 0.03 * s ? (e < 0 ? -0.03 * s : 0.03 * s) : e));
@@ -12,7 +13,7 @@ export function skin({ nx, ny, spacing: s, x0, y0 }, edge, height, rim, carve) {
     if (top[k] < 0) {
       const x = x0 + (k % nx) * s, y = y0 + Math.floor(k / nx) * s;
       top[k] = add(x, y, height[k]);
-      low[k] = add(x, y, 0);
+      low[k] = add(x, y, base ? base[k] : 0);
     }
     return { top: top[k], low: low[k], k };
   };
@@ -23,7 +24,7 @@ export function skin({ nx, ny, spacing: s, x0, y0 }, edge, height, rim, carve) {
     if (!crossings.has(key)) {
       const t = deep[p] / (deep[p] - deep[q]), z = rim[p] + (rim[q] - rim[p]) * t;
       const x = x0 + ((p % nx) + (q - p === 1 ? t : 0)) * s, y = y0 + (Math.floor(p / nx) + (q - p === 1 ? 0 : t)) * s;
-      crossings.set(key, { top: add(x, y, z), low: add(x, y, 0), x, y, z, next: null });
+      crossings.set(key, { top: add(x, y, z), low: add(x, y, base ? Math.min(z - 0.02, base[p] + (base[q] - base[p]) * t) : 0), x, y, z, next: null });
     }
     return crossings.get(key);
   };
