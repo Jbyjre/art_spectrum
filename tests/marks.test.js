@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { inCrop } from '../site/js/marks.js';
+import { toDXF, toSVG } from '../site/js/outlines.js';
+import { readRubbing, SIZE } from '../site/js/rubbing.js';
+import { sculpt, START, quick } from '../site/js/sculpture.js';
+import { fresh, freshColor, fromFile, History, toFile } from '../site/js/store.js';
+import { blob, look } from '../site/js/worker.js';
+import { library, painting, paintingMap, PAINTS, readingsFor } from './helpers.js';
+
+const map = paintingMap(), readings = readingsFor(PAINTS), plain = readings.map(() => null);
+const shape = async (marks) => look(await library(), { map, readings, outlines: plain, marks, set: START });
+const across = Array.from({ length: 64 }, (_, i) => (i < 32 ? 0 : 100));
+
+// How far a blob's front is sunk on average, left and right of its middle.
+async function sunkSides(marks, which) {
+  const made = sculpt(await library(), map, readings, START, quick(START.size), { outlines: plain, marks }), { frame } = made, { mask, edge, blob: { sunk } } = made.areas[which], xs = [];
+  mask.forEach((v, k) => { if (v) xs.push(k % frame.nx); });
+  const middle = (Math.min(...xs) + Math.max(...xs)) / 2, sides = [[0, 0], [0, 0]];
+  mask.forEach((v, k) => { if (v && edge[k] > 3) { const s = sides[k % frame.nx > middle ? 1 : 0]; s[0] += sunk[k]; s[1]++; } });
+  return sides.map(([sum, n]) => sum / n);
+}
+
+test('a slide puts lace where the art dips and leaves the bumps smooth', async () => {
+  const { areas } = await shape([]), which = areas.findIndex((a) => a.color === 1), { from, to } = areas[which].rows[0];
+  const [left, right] = await sunkSides([{ kind: 'slide', from, to, dips: across }], which);
+  assert.ok(left < 0.35 && right > 1, `left ${left.toFixed(2)} mm, right ${right.toFixed(2)} mm`);
+  const [a, b] = await sunkSides([], which);
+  assert.ok(a > 1 && b > 1, 'a blob nobody touched has lace all over');
+});
+
+test('a slide only changes the blob it is on', async () => {
+  const { areas, parts } = await shape([]), which = areas.findIndex((a) => a.color === 1), { from, to } = areas[which].rows[0], after = await shape([{ kind: 'slide', from, to, dips: across }]);
+  parts.forEach((p, i) => { if (p.color >= 0 && p.blob !== which) assert.deepEqual(after.parts[i].mesh, p.mesh, `part ${p.id}`); });
+  assert.notDeepEqual(after.parts[areas[which].part].mesh, parts[areas[which].part].mesh);
+});
+
+test('the live blob is the same blob the next full look shows', async () => {
+  const { areas } = await shape([]), which = areas.findIndex((a) => a.color === 1), { from, to } = areas[which].rows[0], slide = { kind: 'slide', from, to, dips: across };
+  const start = performance.now(), { mesh } = blob(null, { area: which, marks: [], live: slide }), took = performance.now() - start;
+  assert.ok(mesh.length > 1000 && took < 250, `${took.toFixed(0)} ms`);
+});
+
+test('paint wins over slides, and smooth paint takes lace away', async () => {
+  const { areas } = await shape([]), which = areas.findIndex((a) => a.color === 1), { from, to } = areas[which].rows[0], line = (deep) => ({ kind: 'paint', deep, r: 0.09, points: [from, to] });
+  const all = across.map(() => 100), smooth = await sunkSides([{ kind: 'slide', from, to, dips: all }, line(false)], which), laced = await sunkSides([line(true)], which);
+  assert.ok(smooth[0] < 0.8 && laced[0] > 0.5, `${smooth} ${laced}`);
+});
+
+test('marks stay on the art when the crop changes', () => {
+  const [slide] = inCrop([{ kind: 'slide', from: [0.5, 0.5], to: [0.75, 0.5], dips: across }], { left: 0.5, right: 1, top: 0, bottom: 1 });
+  assert.deepEqual([slide.from, slide.to], [[0, 0.5], [0.5, 0.5]]);
+});
+
+test('a crayon rubbing shows its dark lines as bumps', () => {
+  const n = 200, data = new Uint8ClampedArray(4 * n * n);
+  for (let k = 0; k < n * n; k++) {
+    const x = k % n, y = Math.floor(k / n), on = x > 30 && x < 170 && y > 30 && y < 170, bump = on && Math.floor((x - 30) / 35) % 2 === 0, v = (on ? (bump ? 90 : 190) : 245) * (1 - 0.2 * (y / n));
+    data.set([v, v, v, 255], 4 * k);
+  }
+  const dips = readRubbing({ width: n, height: n, data }), row = dips.slice((SIZE / 2) * SIZE, (SIZE / 2 + 1) * SIZE);
+  assert.ok(row[6] < 25 && row[18] > 75 && row[30] < 25 && row[42] > 75, row.join(' '));
+  assert.throws(() => readRubbing({ width: n, height: n, data: data.map(() => 240) }), /no pattern/);
+});
+
+test('every change can be taken back, also after a reload', () => {
+  const box = new Map(), old = globalThis.localStorage;
+  Object.defineProperty(globalThis, 'localStorage', { value: { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) }, configurable: true, writable: true });
+  const first = new History(), work = { ...first.work, photo: 'data:photo' };
+  first.note(work);
+  for (let i = 1; i <= 5; i++) first.note({ ...work, marks: Array.from({ length: i }, (_, n) => ({ kind: 'slide', n })) });
+  first.note({ ...work, smooth: 3 }, 'smooth');
+  first.note({ ...work, smooth: 4 }, 'smooth');
+  first.saveNow();
+  const next = new History();
+  assert.equal(next.work.smooth, 4);
+  assert.equal(next.back().marks.length, 5, 'dragging a slider is one step');
+  assert.equal(next.back().marks.length, 4);
+  assert.equal(next.forward().marks.length, 5);
+  assert.equal(next.back().photo, 'data:photo');
+  next.saveNow();
+  assert.equal(new History().next.length, 2);
+  Object.defineProperty(globalThis, 'localStorage', { value: old, configurable: true, writable: true });
+});
+
+test('a full browser drops the oldest steps and keeps the work', () => {
+  const box = new Map(), old = globalThis.localStorage;
+  Object.defineProperty(globalThis, 'localStorage', { value: { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => { if (v.length > 6000) throw new Error('full'); box.set(k, v); } }, configurable: true, writable: true });
+  const history = new History();
+  for (let i = 0; i < 40; i++) history.note({ ...history.work, title: `step ${i}` });
+  assert.equal(history.saveNow(), true);
+  assert.equal(new History().work.title, 'step 39');
+  Object.defineProperty(globalThis, 'localStorage', { value: old, configurable: true, writable: true });
+});
+
+test('project files open again, also from the first version', () => {
+  const work = { ...fresh(), photo: 'data:photo', colors: [freshColor({ x: 0.5, y: 0.5 })], marks: [{ kind: 'slide', from: [0, 0], to: [1, 1], dips: across }] };
+  assert.deepEqual(fromFile(toFile(work, { mine: [] }), 'a.json').work, work);
+  const { work: older } = fromFile(JSON.stringify({ kind: 'art-spectrum', version: 1, photo: 'data:photo', colors: [{ taps: [{ x: 0.5, y: 0.5 }], roll: null, touches: [{ x: 0.4, y: 0.5, level: [1, 2, 3, 4, 5, 6, 7, 8] }] }], outs: [], set: { size: 120 }, rolls: [] }), 'b.json');
+  assert.equal(older.version, 2);
+  assert.equal(older.set.size, 120);
+  assert.deepEqual(older.marks, []);
+  assert.throws(() => fromFile('{}', 'c.json'), /isn't a project/);
+});
+
+test('outlines are in millimeters and close, for Fusion', async () => {
+  const { parts } = await shape([]), svg = toSVG(parts, () => '#112233'), dxf = toDXF(parts), blobs = parts.filter((p) => p.outline).length;
+  assert.equal(svg.match(/<path/g).length, blobs);
+  assert.match(svg, /width="1\d\d\.\d+mm"/);
+  const lines = dxf.split('\r\n');
+  assert.equal(lines.length % 2, 1, 'codes and values come in pairs');
+  assert.equal(new Set(lines.filter((l) => l.startsWith('PART_'))).size, blobs);
+  assert.equal(lines.filter((l) => l === 'POLYLINE').length, lines.filter((l) => l === 'SEQEND').length);
+});
+
+test('nothing but numbers goes from the painting into the shapes', async () => {
+  const { areas } = await shape([]);
+  assert.equal(areas.length, 4);
+  for (const { outline, middle, rows } of areas) for (const v of [...outline.flat(2), ...middle, ...rows.flatMap((r) => [...r.from, ...r.to])]) assert.ok(v > -0.1 && v < 1.1);
+  assert.ok(painting().data.length > 0);
+});

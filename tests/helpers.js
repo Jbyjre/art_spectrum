@@ -1,5 +1,7 @@
 import init from '../site/vendor/manifold.js';
 import { colorMap } from '../site/js/colormap.js';
+import { triangles } from '../site/js/files3d.js';
+import { opened, sample } from '../site/js/grid.js';
 import { guess, shares } from '../site/js/match.js';
 import { SPOOLS } from '../site/js/spools.js';
 
@@ -38,4 +40,49 @@ export const readingsFor = (hexes) => hexes.map((h) => [shares(guess(h, SPOOLS))
 // Move a printed part to its place in the finished sculpture.
 export function placed({ solid, turn: t, move: m }) {
   return solid.transform([t[0][0], t[1][0], t[2][0], 0, t[0][1], t[1][1], t[2][1], 0, t[0][2], t[1][2], t[2][2], 0, m[0], m[1], m[2], 1]);
+}
+
+// The middle of the weight, from the volume under every triangle.
+export function middleOf(solids) {
+  const sum = [0, 0, 0, 0];
+  for (const solid of solids) {
+    const { points, faces } = triangles(solid);
+    for (const f of faces) {
+      const [a, b, c] = f.map((v) => points[v]), six = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+      sum[3] += six;
+      for (let k = 0; k < 3; k++) sum[k] += (six * (a[k] + b[k] + c[k])) / 4;
+    }
+  }
+  return sum.slice(0, 3).map((v) => v / sum[3]);
+}
+
+// How much of the skin faces down steeply enough to droop, above the pin holes.
+export function drooping(solid) {
+  const { points, faces } = triangles(solid);
+  let steep = 0, all = 0;
+  for (const f of faces) {
+    const [a, b, c] = f.map((v) => points[v]), u = b.map((v, k) => v - a[k]), w = c.map((v, k) => v - a[k]);
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], size = Math.hypot(...n);
+    all += size;
+    if (n[2] < -0.75 * size && Math.max(a[2], b[2], c[2]) > 5.1) steep += size;
+  }
+  return steep / all;
+}
+
+// The share of a blob's standing lace that is under 0.8 mm wide, 1 mm below its
+// top. Measured between the grid points, because the grid is about that coarse.
+export function thinLines({ nx, ny, spacing }, { edge, mask, blob: { sunk } }, wide = 0.8, by = 3) {
+  let [l, r, t, b] = [nx, 0, ny, 0];
+  mask.forEach((v, k) => { if (v) { l = Math.min(l, k % nx); r = Math.max(r, k % nx); t = Math.min(t, Math.floor(k / nx)); b = Math.max(b, Math.floor(k / nx)); } });
+  const w = (r - l + 2) * by, h = (b - t + 2) * by, lines = new Uint8Array(w * h);
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const x = l - 1 + i / by, y = t - 1 + j / by;
+      if (sample(edge, nx, ny, x, y) > 0 && sample(sunk, nx, ny, x, y) < 1) lines[j * w + i] = 1;
+    }
+  }
+  const kept = opened(lines, w, h, (wide / 2 / spacing) * by);
+  let all = 0, thin = 0;
+  lines.forEach((v, k) => { if (v) { all++; if (!kept[k]) thin++; } });
+  return all ? thin / all : 0;
 }

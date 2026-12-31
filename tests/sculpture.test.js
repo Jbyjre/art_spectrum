@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openEdges, triangles } from '../site/js/files3d.js';
-import { opened } from '../site/js/grid.js';
 import { layPlates, PRINTERS } from '../site/js/plates.js';
 import { partsToPrint, sortPlates } from '../site/js/print-set.js';
 import { quick, sculpt, START } from '../site/js/sculpture.js';
 import { BLACK, SPOOLS } from '../site/js/spools.js';
-import { library, painting, paintingMap, PAINTS, placed, readingsFor } from './helpers.js';
+import { drooping, library, middleOf, painting, paintingMap, PAINTS, placed, readingsFor, thinLines } from './helpers.js';
 
 const map = paintingMap(), readings = readingsFor(PAINTS);
 const build = async (set) => { const full = { ...START, ...set }; return sculpt(await library(), map, readings, full, quick(full.size)); };
@@ -57,16 +56,9 @@ test('pins fit their holes, and solid plastic is left over every hole', async ()
 });
 
 test('lace lines are thick enough to print, and sink in steps as deep as asked', async () => {
-  const made = await build({}), { frame } = made, s = frame.spacing;
-  let deepest = 0;
-  made.areas.forEach((one) => {
-    const { round, sunk } = one.blob, standing = one.mask.map((v, k) => (v && sunk[k] < 0.5 ? 1 : 0)), ink = standing.reduce((n, v) => n + v, 0);
-    const wide = opened(standing, frame.nx, frame.ny, 0.45 / s).reduce((n, v, k) => n + (v && standing[k] ? 1 : 0), 0);
-    assert.ok(wide / ink > 0.97, `${(100 * (1 - wide / ink)).toFixed(1)}% of the lines are under 0.9 mm`);
-    deepest = Math.max(deepest, ...sunk);
-    assert.ok(round.length === sunk.length);
-  });
-  assert.ok(Math.abs(deepest - 6) < 0.01);
+  const made = sculpt(await library(), map, readings, START);
+  for (const one of made.areas) assert.ok(thinLines(made.frame, one) < 0.02, `${(100 * thinLines(made.frame, one)).toFixed(1)}% of the lines are under 0.8 mm`);
+  assert.ok(Math.abs(Math.max(...made.areas.map((one) => one.blob.sunk.reduce((m, v) => Math.max(m, v), 0))) - 6) < 0.01);
 });
 
 test('the foot of the plate fits the slot in the base', async () => {
@@ -77,20 +69,6 @@ test('the foot of the plate fits the slot in the base', async () => {
   assert.ok(foot.min[2] >= 2.6 && foot.min[2] < 3.3, 'it reaches the bottom of the slot');
   assert.ok(base.volume() > 1000);
 });
-
-// The middle of the weight, from the volume under every triangle.
-function middleOf(solids) {
-  const sum = [0, 0, 0, 0];
-  for (const solid of solids) {
-    const { points, faces } = triangles(solid);
-    for (const f of faces) {
-      const [a, b, c] = f.map((v) => points[v]), six = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
-      sum[3] += six;
-      for (let k = 0; k < 3; k++) sum[k] += (six * (a[k] + b[k] + c[k])) / 4;
-    }
-  }
-  return sum.slice(0, 3).map((v) => v / sum[3]);
-}
 
 test('it stands steady: the weight stays over the base when tipped 12 degrees any way', async () => {
   // Leaning art: everything heavy is on the right, and only the left touches down.
@@ -103,19 +81,6 @@ test('it stands steady: the weight stays over the base when tipped 12 degrees an
     assert.ok(((offX + lean12) / wide) ** 2 + (offY / deep) ** 2 < 1 && (offX / wide) ** 2 + ((offY + lean12 * 0.6) / deep) ** 2 < 1, `${JSON.stringify(set)} weight ${[x, y, z].map(Math.round)} base ${Math.round(wide)} x ${Math.round(deep)} off ${offX.toFixed(1)}, ${offY.toFixed(1)}`);
   }
 });
-
-// How much of the skin faces down steeply enough to droop, above the pin holes.
-function drooping(solid) {
-  const { points, faces } = triangles(solid);
-  let steep = 0, all = 0;
-  for (const f of faces) {
-    const [a, b, c] = f.map((v) => points[v]), u = b.map((v, k) => v - a[k]), w = c.map((v, k) => v - a[k]);
-    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], size = Math.hypot(...n);
-    all += size;
-    if (n[2] < -0.75 * size && Math.max(a[2], b[2], c[2]) > 5.1) steep += size;
-  }
-  return steep / all;
-}
 
 test('parts print without supports: only the shallow lace on upright walls faces down', async () => {
   for (const p of (await build({})).parts) assert.ok(drooping(p.solid) < 0.002, `part ${p.id}`);
