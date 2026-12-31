@@ -29,8 +29,8 @@ export function tapped(app, at, known) {
     work.colors = work.colors.map((c) => ({ ...c, taps: c.taps.filter((t) => t !== at) })).filter((c) => c.taps.length);
     if (typeof holding === 'number' && holding >= work.colors.length) holding = 'new';
   } else if (holding === 'out') work.outs = [...work.outs, at];
-  else if (holding === 'new') work.colors = [...work.colors, freshColor(at)];
-  else work.colors = work.colors.map((c, i) => (i === holding ? { ...c, taps: [...c.taps, at] } : c));
+  else if (holding === 'new') work.colors = [...work.colors, { ...freshColor(at), mine: true }];
+  else work.colors = work.colors.map((c, i) => (i === holding ? { ...c, mine: true, taps: [...c.taps, at] } : c));
   app.changed();
 }
 
@@ -42,7 +42,7 @@ export function drawBlobsStep({ work, derived, fitting: made, finding, draw }) {
     chip('out', make('b', { textContent: '×' }), 'Not the art'),
   );
   const now = derived.colors[holding], count = made?.areas.length || 0;
-  $('blob-count').textContent = finding ? 'Looking for the shapes in your photo.' : !work.colors.length ? 'No blobs yet.' : count ? `${count} ${count === 1 ? 'blob' : 'blobs'}.${count < 5 ? ' Five to eight look best.' : ''}` : '';
+  $('blob-count').textContent = finding ? 'Looking for the shapes in your photo.' : !work.colors.length ? 'No blobs yet.' : count ? `${count} ${count === 1 ? 'blob' : 'blobs'}.${count < 5 ? ' Five to eight look best.' : ''}${made.share < 0.2 ? ' Most of the photo is left out. If that is not just table or wall, tap what is missing, or crop closer to the art in step 1.' : ''}` : '';
   $('holding').textContent = holding === 'out' ? 'Tap the table, wall or paper around the art, and it is left out.'
     : now ? `Tap places the ${now.name} should cover but doesn't.`
       : work.colors.length ? 'If one is missing, tap it on the photo. Tap a dot to take it away.' : 'Tap each main color in the art once.';

@@ -40,7 +40,7 @@ export function setUpPrint(app) {
     // One round blob of the first color, on a small base of its own.
     const n = 60, labels = Uint8Array.from({ length: n * n }, (_, k) => (Math.hypot((k % n) - 29.5, Math.floor(k / n) - 29.5) < 26 ? 0 : 255));
     const all = plan(), one = (list) => list.slice(0, 1);
-    return app.ask('files', { ...all, map: { width: n, height: n, labels }, marks: [], readings: one(all.readings), outlines: one(all.outlines), rolls: one(all.rolls), names: one(all.names), guessed: one(all.names).filter((x) => all.guessed.includes(x)), set: { ...all.set, shape: 'puffy', size: 52, puff: 1.7, title: '', step: 0 }, title: 'practice blob', picture: null, project: null });
+    return app.ask('files', { ...all, map: { width: n, height: n, labels }, marks: [], must: [], readings: one(all.readings), outlines: one(all.outlines), rolls: one(all.rolls), names: one(all.names), guessed: one(all.names).filter((x) => all.guessed.includes(x)), set: { ...all.set, shape: 'puffy', size: 52, puff: 1.7, title: '', step: 0 }, title: 'practice blob', picture: null, project: null });
   });
 }
 

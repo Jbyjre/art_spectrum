@@ -39,7 +39,7 @@ const app = {
   },
   plan() {
     const { work, derived } = app;
-    return { map: derived.map, readings: derived.colors.map((c) => c.shares), outlines: derived.colors.map((c) => c.outline), marks: derived.marks, set: work.set };
+    return { map: derived.map, readings: derived.colors.map((c) => c.shares), outlines: derived.colors.map((c) => c.outline), marks: derived.marks, set: work.set, must: work.colors.flatMap((c, i) => (c.mine ? [i] : [])) };
   },
 
   async start(work, noted = true) {
@@ -133,7 +133,7 @@ const app = {
   // blob at a time is redone instead, and this waits for a pause.
   shape() {
     if (!app.derived.map || app.step === 'photo') return;
-    const plan = app.plan(), under = ground(app.work), key = JSON.stringify([derive.seen.map.uses.slice(1), app.work.crop, app.work.photo.length, plan.readings, plan.marks, plan.set]);
+    const plan = app.plan(), under = ground(app.work), key = JSON.stringify([derive.seen.map.uses.slice(1), app.work.crop, app.work.photo.length, plan.readings, plan.marks, plan.set, plan.must]);
     if (key === wanted && key !== shaping) return;
     clearTimeout(timer);
     wanted = key;
@@ -166,7 +166,7 @@ const app = {
     app.made = made;
     if (!app.sliding) app.view.show(app.colored(made));
     const left = app.derived.colors.filter((_, i) => !made.parts.some((part) => part.color === i)).map((c) => c.name);
-    say($('shape-note'), left.length && app.step !== 'rub' ? `No blob for ${left.join(', ')}: too small, or not touching the rest.` : '');
+    say($('shape-note'), left.length && app.step !== 'rub' ? `No blob for ${left.join(', ')}: too small, or not touching the rest. To have it anyway, pick its color in step 2 and tap it on the photo.` : '');
     STEPS[app.step](app);
     app.drawStage();
   },
@@ -296,7 +296,7 @@ window.addEventListener('pagehide', () => history.saveNow());
 // Until someone picks a photo, the stage shows what the example turns into.
 async function showExample() {
   const work = await exampleWork(), made = new Derived().from(work, { mine: [], off: [] }, await pictureFrom(work.photo));
-  const plan = { map: made.map, readings: made.colors.map((c) => c.shares), outlines: made.colors.map((c) => c.outline), marks: [], set: work.set };
+  const plan = { map: made.map, readings: made.colors.map((c) => c.shares), outlines: made.colors.map((c) => c.outline), marks: [], must: [], set: work.set };
   for (const who of [worker, sharpener].filter(Boolean)) {
     const { parts } = await app.ask('look', { ...plan, sharp: who === sharpener }, who);
     if (app.work.photo) return;
