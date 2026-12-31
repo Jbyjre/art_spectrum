@@ -14,10 +14,10 @@ const BASE_TALL = 13, SLOT_FLOOR = 2.6;
 const FRONT = [[1, 0, 0], [0, 0, -1], [0, 1, 0]];
 const BACK = [[-1, 0, 0], [0, 0, 1], [0, 1, 0]];
 
-export function puffy(K, map, readings, set, spacing, { outlines, marks }) {
+export function puffy(K, map, readings, set, spacing, { outlines, marks, must }) {
   let width = set.size, tall = (set.size * map.height) / map.width;
   if (tall > 1.03 * set.size) { width *= (1.03 * set.size) / tall; tall = 1.03 * set.size; }
-  const frame = layOut(map, outlines, { most: set.blobs, width, tall, round: 0.042 * set.soft, spacing });
+  const frame = layOut(map, outlines, { most: set.blobs, width, tall, round: 0.042 * set.soft, spacing, must });
   if (!frame) return null;
   const { nx, ny, x0, y0, areas, edge } = frame, s = frame.spacing;
   const X = (k) => x0 + (k % nx) * s, Y = (k) => y0 + Math.floor(k / nx) * s;
@@ -77,6 +77,13 @@ function footOf(edge, lowest, { nx, X, Y }) {
     if (edge[k] <= 0) continue;
     under[k % nx] = Math.min(under[k % nx], Y(k));
     if (Y(k) < lowest + 7) { left = Math.min(left, X(k)); right = Math.max(right, X(k)); }
+  }
+  // Between two feet with nothing above, the plate goes as high as beside it.
+  for (const way of [under, under.toReversed()]) {
+    let last = Infinity;
+    const near = way.map((v) => { if (v < Infinity) last = v; return last; });
+    if (way !== under) near.reverse();
+    near.forEach((v, i) => { if (under[i] === Infinity) under[i] = v; });
   }
   return { x: (left + right) / 2, wide: right - left, under };
 }

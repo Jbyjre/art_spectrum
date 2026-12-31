@@ -13,10 +13,10 @@ const FLOOR = 4.2, RIM = 3, WALL = 3.2;
 const PIN_IN_TRAY = 3.4;
 const UP = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
-export function hills(K, map, readings, set, spacing, { outlines, marks }) {
+export function hills(K, map, readings, set, spacing, { outlines, marks, must }) {
   let width = set.size, deep = (SQUASH * set.size * map.height) / map.width;
   if (deep > 0.93 * set.size) { width *= (0.93 * set.size) / deep; deep = 0.93 * set.size; }
-  const frame = layOut(map, outlines, { most: set.blobs, width, tall: deep, round: 0.042 * set.soft, spacing });
+  const frame = layOut(map, outlines, { most: set.blobs, width, tall: deep, round: 0.042 * set.soft, spacing, must });
   if (!frame) return null;
   const { nx, ny, y0, edge, areas } = frame, s = frame.spacing, inside = edge.map((e) => (e > 0 ? 1 : 0));
   const low = 0.105 * set.size, high = 0.61 * set.size * set.rise;

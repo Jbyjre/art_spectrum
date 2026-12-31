@@ -20,8 +20,8 @@ export const quick = (size) => size / 230;
 
 // `readings` draw the lace. `outlines` push the blobs' edges in and out, and come
 // from the photo alone, so a blob keeps its shape while the sensor reads it.
-export function sculpt(K, map, readings, set, spacing = fine(set.size), { outlines = readings.map((r) => r[r.length >> 1]), marks = [] } = {}) {
-  const made = SHAPES[set.shape](K, map, readings, set, spacing, { outlines, marks });
+export function sculpt(K, map, readings, set, spacing = fine(set.size), { outlines = readings.map((r) => r[r.length >> 1]), marks = [], must = [] } = {}) {
+  const made = SHAPES[set.shape](K, map, readings, set, spacing, { outlines, marks, must });
   if (!made) return null;
   if (made.pins.count) made.pins.solid = pin(K, { diameter: set.pin.diameter, long: made.pins.long });
   return made;

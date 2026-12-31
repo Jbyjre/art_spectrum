@@ -5,10 +5,12 @@ import { wobble } from './pattern.js';
 
 const PAD = 14;                 // empty mm around the picture
 const GAP = 0.3;                // mm taken off every edge, so neighbors don't touch
+const GROWN = 6, NECK = 5;      // mm from the middle to the edge, for small things someone tapped
 
 // `readings` holds eight shares for each tapped color, or null for plain outlines. `tall` over `width` can
 // differ from the photo, which is how soft hills squash it into a floor plan.
-export function layOut(map, readings, { width, tall, round, spacing: s, most = 8 }) {
+// The colors in `must` always get a blob, however small or far away they are.
+export function layOut(map, readings, { width, tall, round, spacing: s, most = 8, must = [] }) {
   const nx = Math.ceil((width + 2 * PAD) / s) + 1, ny = Math.ceil((tall + 2 * PAD) / s) + 1, n = nx * ny;
   const X = (i) => i * s - PAD, Y = (j) => j * s - PAD;
   const each = (make) => {
@@ -53,20 +55,43 @@ export function layOut(map, readings, { width, tall, round, spacing: s, most = 8
     const parts = islands(opened(mine, nx, ny, narrowest / 2 / s), nx, ny);
     parts.slice(0, 3).filter((p) => p.size * s * s > Math.max(0.0045 * width * width, 0.1 * parts[0].size * s * s)).forEach((p) => kept.push({ color, mask: p.mask, size: p.size }));
   });
+  for (const color of must) if (!kept.some((p) => p.color === color)) addTapped(color);
   // The smallest ones go when there are too many. Their neighbors take over the room.
-  if (kept.length > most) kept = [...kept].sort((a, b) => b.size - a.size).slice(0, most).sort((a, b) => a.color - b.color);
+  const first = (p) => (must.includes(p.color) && kept.find((q) => q.color === p.color) === p ? 1 : 0);
+  most = Math.max(most, must.length);
+  if (kept.length > most) kept = kept.map((p) => [first(p), p]).sort(([a, p], [b, q]) => b - a || q.size - p.size).slice(0, most).map(([, p]) => p).sort((a, b) => a.color - b.color);
   if (!kept.length) return null;
 
   let areas = share(kept);
   // A blob too slim for a pin, or for its size, goes to its neighbors.
-  const slim = (a) => a.edge.reduce((m, v) => Math.max(m, v), 0) < Math.max(3.6, 0.026 * width);
+  const slim = (a) => !a.from.tapped && a.edge.reduce((m, v) => Math.max(m, v), 0) < Math.max(3.6, 0.026 * width);
   while (areas.length > 1 && areas.some(slim)) {
     const least = areas.filter(slim).reduce((a, b) => (b.from.size < a.from.size ? b : a)).from;
     kept = kept.filter((a) => a !== least);
+    if (must.includes(least.color) && !kept.some((a) => a.color === least.color)) addTapped(least.color);
     areas = share(kept);
   }
   for (const a of areas) a.mask = Uint8Array.from(a.edge, (v) => (v > 0 ? 1 : 0));
   return { nx, ny, spacing: s, x0: -PAD, y0: -PAD, width, tall, areas, edge: edgeOf(body, nx, ny, s, 0) };
+
+  // Grows a small spot until a pin fits, and joins it to the rest with a neck.
+  function addTapped(color) {
+    const spot = each((x, y) => (x < 0 || y < 0 || x > width || y > tall ? 0 : map.labels[Math.min(map.height - 1, Math.floor((1 - y / tall) * map.height)) * map.width + Math.min(map.width - 1, Math.floor((x / width) * map.width))] === color ? 1 : 0));
+    const [seed] = islands(Uint8Array.from(spot), nx, ny);
+    if (!seed) return;
+    const inside = depth(seed.mask, nx, ny).reduce((m, v) => Math.max(m, v), 0) * s, away = nearestTo(seed.mask, nx, ny), room = Math.max(0, GROWN - inside), mask = new Uint8Array(n);
+    for (let k = 0; k < n; k++) mask[k] = Math.hypot((k % nx) - (away.from[k] % nx), Math.floor(k / nx) - Math.floor(away.from[k] / nx)) * s <= room ? 1 : 0;
+    const { from } = nearestTo(body, nx, ny), far = (k) => Math.hypot((k % nx) - (from[k] % nx), Math.floor(k / nx) - Math.floor(from[k] / nx));
+    let a = -1;
+    mask.forEach((v, k) => { if (v && (a < 0 || far(k) < far(a))) a = k; });
+    const b = from[a], [ax, ay, bx, by] = [a % nx, Math.floor(a / nx), b % nx, Math.floor(b / nx)], long = (bx - ax) ** 2 + (by - ay) ** 2 || 1;
+    for (let k = 0; k < n; k++) {
+      const x = k % nx, y = (k - x) / nx, t = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / long));
+      if (mask[k] || Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)) * s < NECK) body[k] = 1;
+    }
+    for (const p of kept) for (let k = 0; k < n; k++) if (p.mask[k] && mask[k]) { if (p.tapped) mask[k] = 0; else p.mask[k] = 0; }
+    kept.push({ color, mask, size: mask.reduce((sum, v) => sum + v, 0), tapped: true });
+  }
 
   // Hands what's left over to the nearest area, then rounds the corners.
   function share(kept) {
