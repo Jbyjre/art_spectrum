@@ -6,7 +6,7 @@ import { START } from './sculpture.js';
 // Each slider with what it says beside it.
 const mm = (v) => `${v} mm`, percent = (v) => `${Math.round(100 * v)}%`;
 const SLIDERS = { size: mm, puff: percent, soft: percent, laceSize: percent, laceDepth: (v) => (v ? mm(v) : 'none'), step: (v) => (v ? mm(v) : 'none'), rise: percent, fit: mm };
-export const FULL = { puffy: 170, hills: 150 }, SMALL = 95;
+export const FULL = { puffy: 170, hills: 150 }, SMALL = 100;
 
 export function setUpShape(app) {
   const { view } = app;
@@ -21,8 +21,9 @@ export function setUpShape(app) {
   for (const key of Object.keys(SLIDERS)) $(`set-${key}`).oninput = (e) => { app.work.set[key] = +e.target.value; app.changed(); };
   $('set-backs').onchange = (e) => { app.work.set.backs = e.target.checked; app.changed(); };
   $('set-title').oninput = (e) => { app.work.set.title = e.target.value; app.changed(); };
-  $('size-small').onclick = () => { app.work.set.size = SMALL; app.changed(); };
-  $('size-full').onclick = () => { app.work.set.size = FULL[app.work.set.shape]; app.changed(); };
+  // Fronts only and in one color, so all of it goes on one plate.
+  $('size-small').onclick = () => { Object.assign(app.work.set, { size: SMALL, backs: false }); app.work.oneColor = true; app.changed(); };
+  $('size-full').onclick = () => { Object.assign(app.work.set, { size: FULL[app.work.set.shape], backs: true }); app.work.oneColor = false; app.changed(); };
   $('start-values').onclick = () => { const { shape, title } = app.work.set; app.work.set = { ...START, shape, title, size: FULL[shape] }; app.changed(); };
   $('to-print').onclick = () => app.go('print');
 

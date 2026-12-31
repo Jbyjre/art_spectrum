@@ -2,11 +2,11 @@
 
 Turn a photo of your art into a sculpture you can 3D print in parts.
 
-![A mountain, a sun, a lake and a red house as puffy blobs with raised lace, standing on a black oval base.](site/preview.png)
+![A mountain, a sun, a lake and a red house as puffy blobs with sunken lace, standing on a black oval base.](site/preview.png)
 
 **Use it here: [art-spectrum.pages.dev](https://art-spectrum.pages.dev)**
 
-Each color in the photo becomes a soft, rounded blob in the place where that color sits in the art. A small light sensor reads the real paint. Its reading picks the filament for that blob and draws the raised lace on top. You print one filament at a time and pin the parts together.
+Each color in the photo becomes a soft, rounded blob in the place where that color sits in the art. A small light sensor reads the real paint. Its reading picks the filament for that blob and draws the lace that is sunk into it. You print one filament at a time and pin the parts together.
 
 It's a high school art project. Everything you need to make one is in here.
 
@@ -36,10 +36,10 @@ Slicer times for my first piece, a clay landscape in four filaments plus black. 
 
 | Print | Size | Plates | Snapmaker U1 | Prusa MK4 | Filament |
 |---|---|---|---|---|---|
-| Practice blob | 48 mm wide | 2 | 54 min | 1 h 12 | 20 g |
-| Puffy blobs, small | 95 mm wide | 5 | 3 h 32 | 4 h 44 | 85 g |
-| Soft hills | 150 mm wide | 5 | 7 h 43 | 10 h 18 | 210 g |
-| Puffy blobs | 170 mm wide | 5 | 9 h 23 | 11 h 44 | 260 g |
+| Practice blob | 52 mm wide | 2 | 1 h 19 | 1 h 45 | 30 g |
+| Puffy blobs, small, one color, fronts only | 100 mm wide | 1 | 2 h 25 | 3 h 04 | 62 g |
+| Soft hills | 150 mm wide | 5 | 7 h 25 | 9 h 50 | 225 g |
+| Puffy blobs | 170 mm wide | 5 | 9 h 40 | 12 h 03 | 264 g |
 
 Print the practice blob first. It has two blob halves, pins, a plate and a base, so it shows whether pins fit on your printer. If they're too tight, raise "Room around pins" by 0.05 mm.
 
@@ -65,7 +65,7 @@ Wire it with the USB cable unplugged, and never put the red wire on pin 39 or 40
 
 Sand on a humming metal plate slides away from the parts that shake and settles in lines where the plate is still. These are Chladni figures, and every pitch has its own.
 
-I gave each of the sensor's eight colors one figure, busy for violet and simple for deep red. A reading says how strong each color is, and that sets how loud its figure is. All eight are added up, and the raised lines go where the sum is zero, so the same reading always draws the same lace. With three touches on a color, the lace shifts from the left reading to the right one across the blob. The math is in [`pattern.js`](site/js/pattern.js).
+I gave each of the sensor's eight colors one figure, busy for violet and simple for deep red. A reading says how strong each color is, and that sets how loud its figure is. All eight are added up, and the lace cuts deepest between the lines, and the lines go where the sum is zero, so the same reading always draws the same lace. With three touches on a color, the lace shifts from the left reading to the right one across the blob. The math is in [`pattern.js`](site/js/pattern.js).
 
 The round tops come from soap films. A film stretched over a hole and blown up from below has the same curve everywhere, and the page solves for that height over each blob's outline ([`balloon.js`](site/js/balloon.js)).
 
