@@ -18,6 +18,7 @@ export const PIN_DEPTH = 5;
 // `readings` holds the blob's eight shares from left to right. `dip`, if there
 // is one, says for each grid point how low the art is there: 0 on a bump, which
 // stays smooth, to 1 in a dip, where the lace goes all the way down.
+// The answer's `sink` does that part again for other dips, quick enough to watch.
 export function blobTop(frame, area, readings, { puff, most, laceSize, laceDepth, pins = [], pin = 0, dip = null }) {
   const { nx, ny, spacing: s, x0, y0 } = frame, { mask, edge } = area;
   const [middle] = roomiest(frame, edge, 1, 0, 0);
@@ -31,7 +32,7 @@ export function blobTop(frame, area, readings, { puff, most, laceSize, laceDepth
   const tall = puff * Math.min(most, 1.2 * peak + 3), deep = Math.min(laceDepth, 0.3 * tall + 1);
   round.forEach((v, k) => { round[k] = (v / peak) * tall; });
 
-  const strong = new Float32Array(mask.length), away = new Float32Array(mask.length), sunk = new Float32Array(mask.length);
+  const strong = new Float32Array(mask.length), away = new Float32Array(mask.length), cuts = new Float32Array(mask.length);
   if (deep > 0) {
     for (let k = 0; k < mask.length; k++) if (edge[k] > -2 * s) {
       const [line, far] = draw((2 * (X(k) - middle.x)) / cell, (2 * (Y(k) - middle.y)) / cell, along(X(k)));
@@ -44,19 +45,19 @@ export function blobTop(frame, area, readings, { puff, most, laceSize, laceDepth
       const slope = Math.max(1e-3, Math.hypot(strong[k + 1] - strong[k - 1], strong[k + nx] - strong[k - nx]) / (2 * s));
       let steps = 0;
       CUTS.forEach((cut, i) => { steps += Math.min(past((cut - strong[k]) / slope), past(away[k] - (LINE + SLOPE) / 2 - i * LEDGE)); });
-      if (dip) steps = Math.min(steps, CUTS.length * clamp((dip[k] - 0.2) / 0.6, 0, 1));
-      sunk[k] = (deep * steps * past(edge[k] - RIM - SLOPE / 2)) / CUTS.length;
+      cuts[k] = steps * past(edge[k] - RIM - SLOPE / 2);
     }
-    sunk.set(blur(sunk, nx, ny, 0.2 / s));
   }
+  const sink = (low) => blur(cuts.map((c, k) => (deep / CUTS.length) * (low ? Math.min(c, CUTS.length * clamp((low[k] - 0.2) / 0.6, 0, 1)) : c)), nx, ny, 0.2 / s);
+  const sunk = sink(dip);
   const nearPin = (k) => pins.some((p) => Math.hypot(p.x - X(k), p.y - Y(k)) < pin / 2 + ROOF);
   // The top of the blob above a wall this high, with something solid left under it.
-  const top = (wall) => round.map((u, k) => {
+  const top = (wall, lower = sunk) => round.map((u, k) => {
     if (edge[k] <= 0) return 0;
     const z = u + wall(k), least = Math.min(z, nearPin(k) ? PIN_DEPTH + ROOF : FLOOR);
-    return Math.max(least, z - sunk[k]);
+    return Math.max(least, z - lower[k]);
   });
-  return { top, round, sunk, tall, deep, cell, middle, draw, along };
+  return { top, sink, round, sunk, tall, deep, cell, middle, draw, along };
 }
 
 // The same lace on an upright wall. It fades out near the floor and the rim,

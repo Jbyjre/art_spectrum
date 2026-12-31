@@ -2,6 +2,7 @@
 
 import { layOut, roomiest } from './areas.js';
 import { blobTop, numberTall, PIN_DEPTH, pinsAndNumber, wallLace } from './blobs.js';
+import { dipsFor, owner } from './marks.js';
 import { skin } from './skin.js';
 import { box, oval, post, solidFrom, stampBelow, word } from './solids.js';
 
@@ -13,21 +14,21 @@ const BASE_TALL = 13, SLOT_FLOOR = 2.6;
 const FRONT = [[1, 0, 0], [0, 0, -1], [0, 1, 0]];
 const BACK = [[-1, 0, 0], [0, 0, 1], [0, 1, 0]];
 
-export function puffy(K, map, readings, set, spacing) {
+export function puffy(K, map, readings, set, spacing, { outlines, marks }) {
   let width = set.size, tall = (set.size * map.height) / map.width;
   if (tall > 1.03 * set.size) { width *= (1.03 * set.size) / tall; tall = 1.03 * set.size; }
-  const frame = layOut(map, readings.map((r) => r[r.length >> 1]), { width, tall, round: 0.042 * set.soft, spacing });
+  const frame = layOut(map, outlines, { most: set.blobs, width, tall, round: 0.042 * set.soft, spacing });
   if (!frame) return null;
   const { nx, ny, x0, y0, areas, edge } = frame, s = frame.spacing;
   const X = (k) => x0 + (k % nx) * s, Y = (k) => y0 + Math.floor(k / nx) * s;
 
   const lowest = areas.reduce((low, a) => { const k = a.mask.indexOf(1); return Math.min(low, Y(k)); }, Infinity);
   const lift = BASE_TALL + 0.6 - lowest, middle = width / 2;
-  const parts = [], pins = [], numbers = [];
+  const parts = [], pins = [], numbers = [], owners = marks.map((m) => (m.kind === 'paint' ? null : owner(frame, areas, m)));
   let reach = 0, weight = 0, pullX = 0;
   areas.forEach((area, i) => {
     const spots = pinsAndNumber(frame, area, set.pin);
-    const round = blobTop(frame, area, readings[area.color], { ...set, most: 0.176 * width, pins: spots.pins, pin: set.pin.diameter });
+    const round = blobTop(frame, area, readings[area.color], { ...set, most: 0.176 * width, pins: spots.pins, pin: set.pin.diameter, dip: dipsFor(frame, area, marks.filter((_, m) => owners[m] === i), marks.filter((m) => m.kind === 'paint')) });
     area.blob = round;
     spots.pins.forEach((p) => pins.push(p));
     if (spots.number) numbers.push({ text: String(i + 1), ...spots.number });
@@ -38,9 +39,10 @@ export function puffy(K, map, readings, set, spacing) {
       return drill(K, solidFrom(K, skin(frame, area.edge, top, rim, wall > 9 && set.laceDepth ? wallLace(round, set.laceDepth) : null)), spots, set, `${i + 1}`);
     };
     const step = set.step * Math.max(0, 1 - center.y / tall), front = make(step);
+    area.face = (dip) => { const wall = SIDE + step; return skin(frame, area.edge, round.top(() => wall, round.sink(dip)), new Float32Array(area.edge.length).fill(wall)); };
     reach = Math.max(reach, front.boundingBox().max[2]);
-    parts.push({ id: `${i + 1}F`, color: area.color, side: 'front', label: center, solid: front, turn: FRONT, move: [-middle, -HALF, lift], pull: [0, -1, 0] });
-    if (set.backs) parts.push({ id: `${i + 1}B`, color: area.color, side: 'back', solid: (step ? make(0) : front).mirror([1, 0, 0]), turn: BACK, move: [-middle, HALF, lift], pull: [0, 1, 0] });
+    parts.push({ id: `${i + 1}F`, blob: i, color: area.color, side: 'front', label: center, solid: front, turn: FRONT, move: [-middle, -HALF, lift], pull: [0, -1, 0] });
+    if (set.backs) parts.push({ id: `${i + 1}B`, blob: i, color: area.color, side: 'back', solid: (step ? make(0) : front).mirror([1, 0, 0]), turn: BACK, move: [-middle, HALF, lift], pull: [0, 1, 0] });
   });
   if (!set.backs) parts.forEach((p) => { p.id = p.id.slice(0, -1); p.side = ''; });
 

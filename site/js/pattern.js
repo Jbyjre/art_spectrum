@@ -52,6 +52,7 @@ export function lace(readings) {
 
 // The plain sum, squeezed to -1..1, for wobbling an outline.
 export function wobble(shares) {
+  if (!shares) return () => 0;
   const strong = strengths(shares);
   return (u, v) => Math.tanh(1.2 * ringing(strong, u, v)[0]);
 }

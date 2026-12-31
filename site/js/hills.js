@@ -4,6 +4,7 @@
 import { layOut, roomiest } from './areas.js';
 import { blobTop, numberTall, PIN_DEPTH, pinsAndNumber, wallLace } from './blobs.js';
 import { blur } from './grid.js';
+import { dipsFor, owner } from './marks.js';
 import { skin } from './skin.js';
 import { post, solidFrom, stampBelow, word } from './solids.js';
 
@@ -12,10 +13,10 @@ const FLOOR = 4.2, RIM = 3, WALL = 3.2;
 const PIN_IN_TRAY = 3.4;
 const UP = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
-export function hills(K, map, readings, set, spacing) {
+export function hills(K, map, readings, set, spacing, { outlines, marks }) {
   let width = set.size, deep = (SQUASH * set.size * map.height) / map.width;
   if (deep > 0.93 * set.size) { width *= (0.93 * set.size) / deep; deep = 0.93 * set.size; }
-  const frame = layOut(map, readings.map((r) => r[r.length >> 1]), { width, tall: deep, round: 0.042 * set.soft, spacing });
+  const frame = layOut(map, outlines, { most: set.blobs, width, tall: deep, round: 0.042 * set.soft, spacing });
   if (!frame) return null;
   const { nx, ny, y0, edge, areas } = frame, s = frame.spacing, inside = edge.map((e) => (e > 0 ? 1 : 0));
   const low = 0.105 * set.size, high = 0.61 * set.size * set.rise;
@@ -23,15 +24,16 @@ export function hills(K, map, readings, set, spacing) {
   // The ground climbs from front to back, smoothed so tops lean gently.
   const sum = blur(inside, nx, ny, 6 / s), climb = blur(inside.map((v, k) => v * Math.min(1, Math.max(0, (y0 + Math.floor(k / nx) * s) / deep))), nx, ny, 6 / s).map((v, k) => v / Math.max(sum[k], 1e-3));
 
-  const parts = [], pins = [], numbers = [], move = [-width / 2, -deep / 2, FLOOR];
+  const parts = [], pins = [], numbers = [], move = [-width / 2, -deep / 2, FLOOR], owners = marks.map((m) => (m.kind === 'paint' ? null : owner(frame, areas, m)));
   areas.forEach((area, i) => {
     const spots = pinsAndNumber(frame, area, set.pin);
-    const round = blobTop(frame, area, readings[area.color], { ...set, most: 0.147 * width, pins: spots.pins, pin: set.pin.diameter });
+    const round = blobTop(frame, area, readings[area.color], { ...set, most: 0.147 * width, pins: spots.pins, pin: set.pin.diameter, dip: dipsFor(frame, area, marks.filter((_, m) => owners[m] === i), marks.filter((m) => m.kind === 'paint')) });
     area.blob = round;
     let rows = 0, cells = 0;
     area.mask.forEach((v, k) => { if (v) { cells++; rows += y0 + Math.floor(k / nx) * s; } });
     const place = rows / cells / deep;
     const rim = climb.map((f) => Math.max(10, low + (high - low) * (0.72 * place + 0.28 * f) - 0.04 * set.size));
+    area.face = (dip) => skin(frame, area.edge, round.top((k) => rim[k], round.sink(dip)), rim);
     let solid = solidFrom(K, skin(frame, area.edge, round.top((k) => rim[k]), rim, set.laceDepth ? wallLace(round, set.laceDepth) : null));
     if (spots.pins.length) solid = solid.subtract(K.Manifold.union(spots.pins.map((p) => post(K, p.x, p.y, -1, PIN_DEPTH + 1, (set.pin.diameter + set.fit) / 2))));
     pins.push(...spots.pins);
@@ -41,7 +43,7 @@ export function hills(K, map, readings, set, spacing) {
       solid = stampBelow(solid, [mark]);
     }
     const [center] = roomiest(frame, area.edge, 1, 0, 0);
-    parts.push({ id: `${i + 1}`, color: area.color, side: '', label: center, solid, turn: UP, move, pull: [(1.1 * (center.x - width / 2)) / width, (1.1 * (center.y - deep / 2)) / deep, 0.25] });
+    parts.push({ id: `${i + 1}`, blob: i, color: area.color, side: '', label: center, solid, turn: UP, move, pull: [(1.1 * (center.x - width / 2)) / width, (1.1 * (center.y - deep / 2)) / deep, 0.25] });
   });
   parts.push({ id: 'tray', color: -1, solid: trayFor(K, frame, pins, numbers, set), turn: UP, move: [-width / 2, -deep / 2, 0], pull: [0, 0, -0.6] });
   return { parts, areas, frame, pins: { count: pins.length, long: PIN_DEPTH + PIN_IN_TRAY - 0.4 }, slot: null };
