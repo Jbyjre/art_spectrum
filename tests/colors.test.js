@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { colorMap } from '../site/js/colormap.js';
-import { find, paintOf } from '../site/js/find.js';
+import { find, paintOf, prepare } from '../site/js/find.js';
+import { blur } from '../site/js/grid.js';
 import { closestByColor, closestByReading, guess, pickRolls, shares } from '../site/js/match.js';
 import { nameAll } from '../site/js/names.js';
 import { lace } from '../site/js/pattern.js';
 import { NONE } from '../site/js/shapemap.js';
 import { SPOOLS } from '../site/js/spools.js';
+import { trouble } from '../site/js/trouble.js';
 import { painting, paintingMap, PAINTS, TAPS } from './helpers.js';
 
 test('every tapped color gets its own area, and the paper around it gets none', () => {
@@ -85,4 +87,12 @@ test('lace repeats, stays between 0 and 1, and shifts from the left touch to the
     assert.equal(onlyRed(u, v, 0)[0], onlyRed(u, v, 1)[0]);
   }
   assert.ok(different > 60);
+});
+
+test('a photo that cannot work says why: too dark, blurry, or all one color', () => {
+  const said = (change) => { const picture = painting(); change(picture.data, picture.width); const ready = prepare(picture); return trouble(ready, find(picture, { ready })); };
+  assert.equal(said(() => {}), '');
+  assert.match(said((d) => d.forEach((v, k) => { if (k % 4 < 3) d[k] = v * 0.1; })), /very dark/);
+  assert.match(said((d) => d.forEach((v, k) => { if (k % 4 < 3) d[k] = 120 + v / 40; })), /nearly the same/);
+  assert.match(said((d, w) => { for (let c = 0; c < 3; c++) blur(Float32Array.from({ length: d.length / 4 }, (_, k) => d[4 * k + c]), w, d.length / 4 / w, 4).forEach((v, k) => { d[4 * k + c] = v; }); }), /blurry/);
 });

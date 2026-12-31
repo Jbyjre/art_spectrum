@@ -4,7 +4,7 @@ import init from '../vendor/manifold.js';
 import { Problem } from './bands.js';
 import { roomiest } from './areas.js';
 import { triangles } from './files3d.js';
-import { artIn } from './eye.js';
+import { artIn, warmUp } from './eye.js';
 import { find, prepare, shapeAt } from './find.js';
 import { dipsFor, owner, rowsFor } from './marks.js';
 import { shaded, shadedSkin } from './mesh.js';
@@ -126,6 +126,7 @@ if (typeof WorkerGlobalScope !== 'undefined') {
     }
   };
   engine().catch(() => {});     // have it ready, also for when the internet drops
+  if (self.name === 'finder' && !navigator.connection?.saveData) warmUp();
   let before = Promise.resolve();
   self.onmessage = ({ data }) => { before = before.then(() => run(data)); };
 }

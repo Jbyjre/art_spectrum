@@ -13,7 +13,7 @@ import { deflateSync } from 'node:zlib';
 import { photo } from './photos.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const SITE = new URL('../site/', import.meta.url).pathname, TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.svg': 'image/svg+xml' };
+const SITE = new URL('../site/', import.meta.url).pathname, TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.svg': 'image/svg+xml' };
 const server = createServer(async (ask, reply) => {
   const path = new URL(ask.url, 'http://x').pathname, file = join(SITE, path === '/' ? 'index.html' : path);
   try { const body = await readFile(file); reply.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' }).end(body); } catch { reply.writeHead(404).end(); }
@@ -63,7 +63,7 @@ describe('the page', { concurrency: 3 }, () => {
     const { page, words, pick, done } = await open(), jpeg = Buffer.from(await page.evaluate(() => { const c = document.createElement('canvas'); [c.width, c.height] = [400, 200]; const x = c.getContext('2d'); x.fillStyle = '#c33'; x.fillRect(0, 0, 200, 200); x.fillStyle = '#36c'; x.fillRect(200, 0, 200, 200); return c.toDataURL('image/jpeg').split(',')[1]; }), 'base64');
     // A phone's note that the photo has to be turned a quarter.
     const turned = Buffer.concat([jpeg.subarray(0, 2), Buffer.from('ffe1002245786966000049492a000800000001001201030001000000060000000000000000', 'hex').subarray(0, 36), jpeg.subarray(2)]);
-    const size = () => page.evaluate(async () => { const [saved] = JSON.parse(localStorage.getItem('art-spectrum-piece')).photos.slice(-1), i = new Image(); i.src = saved; await i.decode(); const c = document.createElement('canvas'); c.width = c.height = 1; c.getContext('2d').drawImage(i, 0, 0, 3, 3, 0, 0, 1, 1); return [i.naturalWidth, i.naturalHeight, ...c.getContext('2d').getImageData(0, 0, 1, 1).data]; });
+    const size = () => page.evaluate(async () => { const { photos, now } = JSON.parse(localStorage.getItem('art-spectrum-piece')), i = new Image(); i.src = photos[JSON.parse(now).photo]; await i.decode(); const c = document.createElement('canvas'); c.width = c.height = 1; c.getContext('2d').drawImage(i, 0, 0, 3, 3, 0, 0, 1, 1); return [i.naturalWidth, i.naturalHeight, ...c.getContext('2d').getImageData(0, 0, 1, 1).data]; });
     const kinds = {
       'sideways.jpg': [turned, 'image/jpeg', ([w, h]) => h > w], 'see-through.png': [png(kid, (x) => x < 0.1), 'image/png', ([, , r, g, b]) => r > 240 && g > 240 && b > 240],
       'small.png': [png(resized(kid, 90, 68)), 'image/png', () => true], 'huge.png': [png(resized(kid, 6000, 4500)), 'image/png', ([w]) => w === 1200], 'wide.png': [png(resized(kid, 900, 120)), 'image/png', ([w, h]) => w > 4 * h],
@@ -75,7 +75,9 @@ describe('the page', { concurrency: 3 }, () => {
       await page.waitForFunction((n) => {
         if (document.querySelector('#photo-note.bad')) return true;
         const saved = JSON.parse(localStorage.getItem('art-spectrum-piece') || 'null');
-        return saved?.photos.length === n && JSON.parse(saved.now).photo === n - 1 && JSON.parse(saved.now).found;
+        if (!saved) return false;
+        const now = JSON.parse(saved.now), all = saved.photos.filter((p) => /^data:/.test(p));
+        return all.length === n && saved.photos[now.photo] === all[n - 1] && now.found;
       }, ++count);
       assert.equal(await page.locator('#photo-note.bad').count(), 0, `${name}: ${await words('photo-note')}`);
       const seen = await size();
@@ -158,6 +160,58 @@ describe('the page', { concurrency: 3 }, () => {
     await done();
   });
 
+  test('a circle around one piece crops to it, and shapes can be changed by hand and taken back', async () => {
+    const { page, words, pick, done } = await open(), count = async () => +/^\d+/.exec(await words('blob-count'))[0], settled = () => page.waitForFunction(() => !/Looking/.test(document.querySelector('.step:not([hidden]) .now').textContent));
+    // Draws on the photo, with places from 0 to 1 across what shows of it.
+    const draw = async (points) => {
+      const { x, y, w, h } = await page.evaluate(() => { const c = document.getElementById('photo-view'), r = c.getBoundingClientRect(), crop = JSON.parse(JSON.parse(localStorage.getItem('art-spectrum-piece')).now).crop, whole = document.querySelector('[data-step=photo]').getAttribute('aria-selected') === 'true', wide = whole ? 1 : crop.right - crop.left, tall = whole ? 1 : crop.bottom - crop.top, pw = 320 * wide, ph = 240 * tall, s = Math.min((r.width - 36) / pw, (r.height - 36) / ph); return { x: r.x + (r.width - pw * s) / 2, y: r.y + (r.height - ph * s) / 2, w: pw * s, h: ph * s }; });
+      await page.mouse.move(x + points[0][0] * w, y + points[0][1] * h);
+      await page.mouse.down();
+      for (const [u, v] of points.slice(1)) await page.mouse.move(x + u * w, y + v * h, { steps: 6 });
+      await page.mouse.up();
+    };
+    await pick('art.png', png(kid));
+    await page.waitForSelector('#tab-rub:not([disabled])');
+    await settled();
+    await page.click('#take-ring');
+    await draw(Array.from({ length: 25 }, (_, i) => [0.46 + 0.3 * Math.cos(i / 4), 0.52 + 0.36 * Math.sin(i / 4)]));
+    await page.waitForFunction(() => document.getElementById('take-ring').ariaPressed === 'true' && !/Looking|Draw/.test(document.getElementById('take-now').textContent));
+    await page.waitForTimeout(500);
+    const crop = await page.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem('art-spectrum-piece')).now).crop);
+    assert.ok(crop.left > 0.08 && crop.right < 0.85, JSON.stringify(crop));
+    await page.click('#take-whole');
+    await page.click('#tab-blobs');
+    await settled();
+    await page.waitForTimeout(600);
+
+    const start = await count();
+    await page.click('#tool-split');
+    await draw([[0.3, 0.02], [0.32, 0.98]]);
+    await page.waitForTimeout(300);
+    const cut = await count();
+    assert.ok(cut === start + 1, `${start} shapes, then ${cut}: ${await words('blobs-note')}`);
+    await page.click('#tool-join');
+    // The new half is still picked, so one more tap says what it belongs with.
+    await page.locator('#chips button[aria-pressed=false]').first().click();
+    assert.equal(await count(), cut - 1);
+    await page.click('#tool-add');
+    await draw([[0.05, 0.05], [0.15, 0.06], [0.16, 0.12]]);
+    await page.waitForTimeout(300);
+    assert.equal(await count(), cut);
+    await page.fill('#shape-name', 'the kite');
+    assert.match(await words('chips'), /the kite/);
+    await page.click('#leave-out');
+    assert.equal(await count(), cut - 1);
+    for (let i = 0; i < 5; i++) await page.click('#undo');
+    assert.equal(await count(), start);
+    if (await page.isVisible('#lost')) { await page.locator('#lost-chips button').first().click(); await page.waitForTimeout(300); assert.ok(await count() >= start, 'a dropped color comes back'); }
+    await page.click('#tab-shape');
+    await page.waitForFunction(() => !document.getElementById('svg').disabled);
+    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#dxf')]), dxf = await readFile(await file.path(), 'utf8');
+    assert.ok(/P1F?_OUTLINE/.test(dxf) && /_LACE1_1-0MM/.test(dxf));
+    await done();
+  });
+
   test('blocked storage, a private window: everything works, and the page says it is not saved', async () => {
     const { page, words, pick, done } = await open({ before: "Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('denied', 'SecurityError'); } }); Object.defineProperty(window, 'indexedDB', { get() { throw new DOMException('denied', 'SecurityError'); } });" });
     await pick('art.png', png(kid));
@@ -224,8 +278,9 @@ describe('the page', { concurrency: 3 }, () => {
     await page.waitForTimeout(2500);
     assert.equal(await words('chips'), first, 'the slow photo does not land on top');
     await pick('third.png', png(photo('a pet')));
-    await page.waitForFunction((old) => !['', old].includes(document.getElementById('chips').textContent.trim()), first);
+    await page.waitForFunction(() => document.querySelector('[data-step=photo]').getAttribute('aria-selected') === 'true');
     await page.click('#tab-blobs');
+    await page.waitForFunction((old) => !['', old].includes(document.getElementById('chips').textContent.trim()), first);
     await found();
     const last = await words('chips');
     assert.notEqual(last, first);

@@ -17,10 +17,10 @@ import { fresh, freshColor, fromFile, History, loadRolls, saveRolls, toFile } fr
 import { View } from './view3d.js';
 
 const STEPS = { photo: drawPhotoStep, blobs: drawBlobsStep, rub: drawRubStep, shape: drawShapeStep, print: drawPrintStep };
-const newWorker = () => new Worker('js/worker.js', { type: 'module' });
-const derive = new Derived(), worker = newWorker(), waiting = new Map(), history = new History();
+const newWorker = (name) => new Worker('js/worker.js', { type: 'module', name });
+const derive = new Derived(), worker = newWorker('finder'), waiting = new Map(), history = new History();
 // A second one adds the fine detail, so it never holds up the next change.
-const sharpener = navigator.hardwareConcurrency >= 4 ? newWorker() : null;
+const sharpener = navigator.hardwareConcurrency >= 4 ? newWorker('detail') : null;
 let image = null, turns = 0, shaping = '', wanted = '', asked = 0, timer = 0, sharpening = false, looking = false, later = null, wish = null, touching = false;
 
 const app = {
@@ -40,7 +40,7 @@ const app = {
   },
   plan() {
     const { work, derived } = app;
-    return { map: derived.map, readings: derived.colors.map((c) => c.shares), marks: derived.marks, set: work.set, must: work.colors.flatMap((c, i) => (c.mine ? [i] : [])) };
+    return { map: derived.map, readings: derived.colors.map((c) => c.shares), marks: derived.marks, set: work.set, must: work.colors.map((_, i) => i) };
   },
 
   // `coming` is a project or the promise of one. Only the newest counts, so a big
@@ -196,7 +196,7 @@ const app = {
     app.made = made;
     app.view.show(app.colored(made));
     const left = app.derived.colors.filter((_, i) => !made.parts.some((part) => part.color === i)).map((c) => c.name);
-    say($('shape-note'), left.length && app.step !== 'rub' ? `Too small to print at this width: ${left.join(', ')}. Make the sculpture wider in step 4, or draw it bigger in step 2.` : '');
+    say($('shape-note'), left.length && app.step !== 'rub' ? `No room at this width for ${left.join(', ')}. Make the sculpture wider in step 4, or draw it bigger in step 2.` : '');
     STEPS[app.step](app);
     app.drawStage();
   },

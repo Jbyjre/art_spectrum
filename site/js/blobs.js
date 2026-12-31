@@ -44,20 +44,29 @@ export function blobTop(frame, area, readings, { puff, most, laceSize, laceDepth
     const calm = low && blur(low, nx, ny, 0.6 / s);
     return { tops, ...geode(frame, area, { tops, floors, draw, cell, middle, along, low: calm, ...(laced ? { rim: side + 1.3 } : {}) }) };
   };
-  return { carved, round, tall, cell, middle, draw, along, side };
+  // How far in from a point on the rim the blob is still wider than it is deep there.
+  // Lace from both sides of a narrow part would meet and leave bits hanging.
+  const at = (x, y) => { const i = clamp((x - x0) / s, 0, nx - 1.001), j = clamp((y - y0) / s, 0, ny - 1.001), p = Math.floor(i), q = Math.floor(j), a = i - p, b = j - q, k = q * nx + p; return (edge[k] * (1 - a) + edge[k + 1] * a) * (1 - b) + (edge[k + nx] * (1 - a) + edge[k + nx + 1] * a) * b; };
+  const inward = ({ x, y }) => {
+    const gx = at(x + s, y) - at(x - s, y), gy = at(x, y + s) - at(x, y - s), long = Math.hypot(gx, gy) || 1;
+    let far = 0;
+    while (far < side + 2 && at(x + ((far + 0.5) * gx) / long, y + ((far + 0.5) * gy) / long) > far - 0.4) far += 0.5;
+    return clamp(far - 1.5, 0, side);
+  };
+  return { carved, round, tall, cell, middle, draw, along, inward };
 }
 
 // The same lace on an upright wall. It starts above the pins, fades out near the rim, and a
 // whole number of repeats fits around, so it closes on itself. Going up, the wall
 // may only come back out 1 mm for every mm of height, so every opening gets a
 // sloping roof and nothing hangs.
-export function wallLace({ cell, draw, along, side: deep }) {
+export function wallLace({ cell, draw, along, inward }) {
   const step = 0.4, columns = new Map();
   return (around, z, p, long) => {
     const id = Math.round(around * long * 4);
     let column = columns.get(id);
     if (!column) {
-      const repeats = Math.max(1, Math.round(long / cell)), count = Math.ceil(p.z / step) + 2, u = 2 * repeats * around;
+      const deep = inward(p), repeats = Math.max(1, Math.round(long / cell)), count = Math.ceil(p.z / step) + 2, u = 2 * repeats * around;
       column = new Float32Array(count);
       for (let i = 0; i < count; i++) {
         const h = i * step, fade = clamp((h - PIN_DEPTH - ROOF) / 3, 0, 1) * clamp((p.z - 2 - h) / 3, 0, 1);

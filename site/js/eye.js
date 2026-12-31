@@ -5,6 +5,8 @@ const SIZE = 320, MEAN = [0.485, 0.456, 0.406], SPREAD = [0.229, 0.224, 0.225];
 const vendor = (name) => new URL(`../vendor/${name}`, import.meta.url);
 
 let opening = null;
+// Loads the network ahead of time, so it is there when the internet drops.
+export const warmUp = () => { opening ||= open(); opening.catch(() => { opening = null; }); };
 async function open() {
   const ort = await import('../vendor/ort.wasm.min.mjs');
   Object.assign(ort.env.wasm, { numThreads: 1, wasmPaths: vendor('').href });
@@ -35,8 +37,7 @@ export function squeezed({ width: w, height: h, data }) {
 // to 1. `whole` is above 0 when the art fills the photo, and below when it is a
 // piece in a room. Close to 0 means it isn't sure.
 export async function artIn(picture, opened = null) {
-  opening ||= open();
-  opening.catch(() => { opening = null; });
+  if (!opened) warmUp();
   const { ort, session } = await (opened || opening), [name] = session.inputNames;
   const answer = await session.run({ [name]: new ort.Tensor('float32', squeezed(picture), [1, 3, SIZE, SIZE]) }), [look, whole] = session.outputNames.map((n) => answer[n].data);
   return { look: Float32Array.from(look), whole: whole[0] };

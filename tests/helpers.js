@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import init from '../site/vendor/manifold.js';
 import { colorMap } from '../site/js/colormap.js';
 import { openEdges, triangles } from '../site/js/files3d.js';
-import { opened, sample } from '../site/js/grid.js';
+import { nearestTo, opened, sample } from '../site/js/grid.js';
 import { guess, shares } from '../site/js/match.js';
 import { quick, sculpt, START } from '../site/js/sculpture.js';
 import { SPOOLS } from '../site/js/spools.js';
@@ -63,17 +63,43 @@ export function middleOf(solids) {
 // Goes up through a part the way a printer does. Each layer may lean out over the
 // one below by a little more than its own height, and nothing may start in the air.
 // Pin holes are short bridges, so counting starts above them.
-export function hanging(solid, layer = 0.2, from = 5.3) {
-  const top = solid.boundingBox().max[2];
-  let before = solid.slice(from - layer), most = 0, all = 0, floating = 0;
-  for (let z = from; z < top; z += layer) {
-    const now = solid.slice(z), over = now.subtract(before.offset(1.25 * layer, 'Round', 2, 12)).offset(-0.1, 'Round', 2, 8).area();
+export function hanging(solid, layer = 0.2, from = 5.313) {
+  const { min, max } = solid.boundingBox(), c = 0.2, nx = Math.ceil((max[0] - min[0]) / c) + 6, ny = Math.ceil((max[1] - min[1]) / c) + 6, x0 = min[0] - 3 * c, y0 = min[1] - 3 * c;
+  // A slice as a grid of 0.2 mm squares.
+  const slice = (z) => {
+    const cut = solid.slice(z), out = new Uint8Array(nx * ny), rows = Array.from({ length: ny }, () => []);
+    for (const ring of cut.toPolygons()) ring.forEach(([ax, ay], i) => {
+      const [bx, by] = ring[(i + 1) % ring.length], low = Math.min(ay, by), high = Math.max(ay, by);
+      for (let j = Math.max(0, Math.floor((low - y0) / c - 0.5)); j < ny; j++) { const y = y0 + (j + 0.5) * c; if (y >= high) break; if (y >= low) rows[j].push(ax + ((y - ay) * (bx - ax)) / (by - ay)); }
+    });
+    rows.forEach((row, j) => { row.sort((a, b) => a - b); for (let q = 0; q + 1 < row.length; q += 2) out.fill(1, j * nx + Math.max(0, Math.ceil((row[q] - x0) / c - 0.5)), j * nx + Math.max(0, Math.ceil((row[q + 1] - x0) / c - 0.5))); });
+    cut.delete();
+    return out;
+  };
+  const where = [];
+  let before = slice(from - layer), most = 0, all = 0, floating = 0;
+  for (let z = from; z < max[2]; z += layer) {
+    // Each layer may lean out a bit over the one below. More than that hangs.
+    const now = slice(z), { far } = nearestTo(before, nx, ny), limit = ((1.25 * layer + 0.1) / c + 0.5) ** 2;
+    let over = 0;
+    now.forEach((v, k) => { if (v && far[k] > limit) over += c * c; });
     all += over;
     most = Math.max(most, over);
-    for (const piece of now.decompose()) if (piece.area() > 0.4 && piece.intersect(before).area() < 0.02) floating++;
+    // Each piece of this layer has to touch the one below somewhere, or come within
+    // 0.3 mm of it, which is less than the width of a printed line.
+    // Slivers under 0.4 mm are too thin for a nozzle, so a slicer leaves them out.
+    const seen = new Uint8Array(now.length);
+    for (let start = 0; start < now.length; start++) {
+      if (!now[start] || seen[start]) continue;
+      const stack = [start];
+      let size = 0, held = false, wide = false;
+      seen[start] = 1;
+      while (stack.length) { const k = stack.pop(); size++; if (far[k] <= 2) held = true; if (now[k + 1] && now[k + nx] && now[k + nx + 1]) wide = true; for (const q of [k - 1, k + 1, k - nx, k + nx]) if (now[q] && !seen[q]) { seen[q] = 1; stack.push(q); } }
+      if (!held && wide && size * c * c > 0.4) { floating++; where.push([x0 + (start % nx) * c, y0 + Math.floor(start / nx) * c, z, size * c * c].map((v) => +v.toFixed(1))); }
+    }
     before = now;
   }
-  return { most, all, floating };
+  return { most, all, floating, where };
 }
 
 // How much of the skin faces down steeply enough to droop, above the pin holes.

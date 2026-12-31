@@ -33,7 +33,7 @@ async function blobs(picture) {
   const found = await seek({ picture, most: 12 }, (p) => artIn(p, opened));
   let width = 170, tall = (170 * found.height) / found.width;
   if (tall > 175) { width *= 175 / tall; tall = 175; }
-  const f = layOut(found, { width, tall, spacing: 0.74 }), at = (u, v) => {
+  const f = layOut(found, { width, tall, spacing: 0.74, must: found.shapes.map((_, i) => i) }), at = (u, v) => {
     const k = f && u >= 0 && v >= 0 && u <= 1 && v <= 1 ? Math.round(((1 - v) * tall - f.y0) / f.spacing) * f.nx + Math.round((u * width - f.x0) / f.spacing) : -1, area = k < 0 ? null : f.areas.find((a) => a.mask[k]);
     return area ? found.shapes[area.color].hex : null;
   };
