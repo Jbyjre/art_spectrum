@@ -1,12 +1,20 @@
 // Step 4: adjust the sculpture.
 
-import { $, give, say } from './page.js';
+import { $, give, make, say } from './page.js';
+import { lace } from './pattern.js';
 import { LIMITS, START } from './sculpture.js';
+import { tileFrom, tilePicture } from './tile-file.js';
+import { packTile, roundSteps, tilesFor, unpackTile } from './tiles.js';
 
 // Each slider with what it says beside it.
 const mm = (v) => `${v} mm`, percent = (v) => `${Math.round(100 * v)}%`;
-const SLIDERS = { size: mm, puff: percent, soft: percent, laceSize: percent, laceDepth: (v) => (v ? mm(v) : 'none'), step: (v) => (v ? mm(v) : 'none'), rise: percent, fit: mm };
+const SLIDERS = { size: mm, puff: percent, soft: percent, laceSize: percent, laceDepth: (v) => (v ? mm(v) : 'none'), tileDepth: mm, step: (v) => (v ? mm(v) : 'none'), rise: percent, fit: mm };
 export const FULL = { puffy: 170, hills: 150 }, SMALL = 100;
+const ABOUT = {
+  lace: 'Lace drawn from each color, with rooms under it.', layers: "Three colors' rings above each other, in steps.", ripples: "Waves from each color's own numbers, cut like steps.",
+  stars: 'Four screens of stars, each finer and deeper.', whirlpool: 'Stars that turn as they go down.', mine: '',
+};
+let asking = false, drawn = '';         // true while the steps for an own pattern are open without one
 
 export function setUpShape(app) {
   const { view } = app;
@@ -18,6 +26,31 @@ export function setUpShape(app) {
       app.changed();
     };
   }
+  const use = (pattern) => { asking = false; app.work.set.pattern = pattern; app.changed(); };
+  for (const radio of document.querySelectorAll('[name=pattern]')) {
+    radio.onchange = () => {
+      if (radio.value !== 'mine' || app.work.mine) { use(radio.value); return; }
+      asking = true;
+      drawShapeStep(app);
+      $('own').scrollIntoView({ block: 'nearest' });
+    };
+  }
+  const own = (name, tile, notes) => { app.work.mine = { name: name.slice(0, 40), tile: packTile(tile), notes }; use('mine'); };
+  app.readOwn = async (file) => {
+    asking = !app.work.mine || asking;
+    say($('own-said'), 'Reading the file.');
+    try {
+      const { ok, tile, notes } = await tileFrom(await file.arrayBuffer());
+      if (ok) own(file.name.replace(/\.\w+$/, ''), tile, notes);
+      drawShapeStep(app);
+      if (!ok) { say($('own-said'), `${notes[0]}${app.work.mine ? ' Your last pattern is still here.' : ''}`, true); $('own-notes').replaceChildren(); }
+    } catch (problem) {
+      app.explain($('own-said'), problem);
+    }
+  };
+  $('own-file').onchange = (e) => { const [file] = e.target.files; if (file) app.readOwn(file); e.target.value = ''; };
+  $('own-example').onclick = () => own('Example', roundSteps(), []);
+  $('own-back').onclick = () => use('lace');
   for (const key of Object.keys(SLIDERS)) {
     const [min, max] = LIMITS[key];
     Object.assign($(`set-${key}`), { min, max, oninput: (e) => { app.work.set[key] = +e.target.value; app.changed(key); } });
@@ -27,7 +60,7 @@ export function setUpShape(app) {
   // Fronts only and in one color, so all of it goes on one plate.
   $('size-small').onclick = () => { Object.assign(app.work.set, { size: SMALL, backs: false }); app.work.oneColor = true; app.changed(); };
   $('size-full').onclick = () => { Object.assign(app.work.set, { size: FULL[app.work.set.shape], backs: true }); app.work.oneColor = false; app.changed(); };
-  $('start-values').onclick = () => { const { shape, title, blobs } = app.work.set; app.work.set = { ...START, shape, title, blobs, size: FULL[shape] }; app.changed(); };
+  $('start-values').onclick = () => { const { shape, pattern, title, blobs } = app.work.set; app.work.set = { ...START, shape, pattern, title, blobs, size: FULL[shape] }; app.changed(); };
   $('to-print').onclick = () => app.go('print');
 
   for (const [kind, type] of [['dxf', 'application/dxf'], ['svg', 'image/svg+xml']]) {
@@ -36,7 +69,7 @@ export function setUpShape(app) {
       try {
         const { words } = await app.ask('flat', { ...app.plan(), kind, hexes: app.derived.colors.map((c) => c.roll.hex) });
         give(`${app.work.title || 'sculpture'} outlines.${kind}`, words, type);
-        say($('flat-note'), 'Saved, with one layer for each blob and each depth of its lace.');
+        say($('flat-note'), 'Saved, with one layer for each blob and each depth of its pattern.');
       } catch (problem) {
         app.explain($('flat-note'), problem);
       }
@@ -51,7 +84,40 @@ export function setUpShape(app) {
   $('look-top').onclick = () => view.look(0, 1.45);
 }
 
-export function drawShapeStep({ work: { set }, made }) {
+function plus(canvas) {
+  const ctx = canvas.getContext('2d'), n = canvas.width;
+  ctx.clearRect(0, 0, n, n);
+  ctx.fillStyle = '#5b686e';
+  ctx.fillRect(0.3 * n, 0.47 * n, 0.4 * n, 0.06 * n);
+  ctx.fillRect(0.47 * n, 0.3 * n, 0.06 * n, 0.4 * n);
+}
+// Small pictures of the patterns, in the first color and from its numbers.
+function drawPatterns(reads, hex, mine) {
+  const key = JSON.stringify([reads, hex, mine?.tile]);
+  if (key === drawn) return;
+  drawn = key;
+  const rgb = [1, 3, 5].map((i) => 40 + 0.84 * parseInt(hex.slice(i, i + 2), 16)), n = 120, line = lace([reads[0]]);
+  const deep = Float32Array.from({ length: n * n }, (_, k) => { const [, away] = line((2.4 * (k % n)) / n, (2.4 * Math.floor(k / n)) / n), [, fine] = line((5 * (k % n)) / n + 0.4, (5 * Math.floor(k / n)) / n); return away < 0.09 ? 1 : away < 0.14 ? 0.8 : away < 0.19 ? 0.6 : fine < 0.1 ? 0.3 : 0; });
+  const paint = (canvas, tile, repeats) => canvas.getContext('2d').putImageData(new ImageData(tilePicture(tile, canvas.width, repeats, rgb), canvas.width), 0, 0);
+  for (const radio of document.querySelectorAll('[name=pattern]')) {
+    const canvas = radio.nextElementSibling, tile = radio.value === 'lace' ? deep : tilesFor(radio.value, reads, mine?.tile)[0];
+    if (tile) paint(canvas, tile, 1);
+    else plus(canvas);
+  }
+  if (mine) paint($('own-picture'), unpackTile(mine.tile), 2);
+}
+
+export function drawShapeStep({ work: { set, mine }, made, derived }) {
+  const picked = asking ? 'mine' : set.pattern;
+  document.querySelector(`[name=pattern][value=${picked}]`).checked = true;
+  say($('pattern-note'), ABOUT[picked]);
+  $('own').hidden = picked !== 'mine';
+  say($('own-said'), picked === 'mine' && mine ? `${mine.name} is on the sculpture now.` : '');
+  $('own-notes').replaceChildren(...(mine?.notes || []).map((words) => make('li', {}, words)));
+  $('own-picture').hidden = !mine;
+  $('set-laceDepth').parentElement.hidden = set.pattern !== 'lace';
+  $('set-tileDepth').parentElement.hidden = set.pattern === 'lace';
+  if (derived.colors.length) drawPatterns(derived.colors.map((c) => c.shares[0]), derived.colors[0].roll.hex, mine);
   $('svg').disabled = $('dxf').disabled = !made;
   document.querySelector(`[name=shape][value=${set.shape}]`).checked = true;
   for (const [key, words] of Object.entries(SLIDERS)) {

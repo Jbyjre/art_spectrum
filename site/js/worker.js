@@ -41,11 +41,11 @@ const shown = (solid) => solid.slice(1).simplify(0.2).toPolygons().filter((ring)
 
 // Once in a while a shape has a spot the 3D library can't close. A slightly
 // different grid gets around it.
-function shape(K, { map, readings, marks, must, set }, spacing, hint = false) {
+function shape(K, { map, readings, marks, must, set, mine }, spacing, hint = false) {
   if (Math.max(map.width / map.height, map.height / map.width) > 5) throw new Problem(NARROW);
   for (const stretch of [1, 1.05, 0.93]) {
     try {
-      const made = sculpt(K, map, readings, set, spacing * stretch, { marks, must, hint });
+      const made = sculpt(K, map, readings, set, spacing * stretch, { marks, must, hint, mine });
       if (!made) throw new Problem(EMPTY);
       if (made.parts.every((p) => p.solid.status() === 'NoError' && !p.solid.isEmpty())) return made;
     } catch (problem) {

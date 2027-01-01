@@ -146,12 +146,41 @@
         <label><input type="radio" name="shape" value="puffy"> <span><b>Puffy blobs</b> Stands up on a small base</span></label>
         <label><input type="radio" name="shape" value="hills"> <span><b>Soft hills</b> Lies in a tray, tallest at the back</span></label>
       </fieldset>
+      <fieldset class="choice patterns"><legend>Pattern</legend>
+        <label><input type="radio" name="pattern" value="lace"><canvas width="96" height="96" aria-hidden="true"></canvas> Deep lace</label>
+        <label><input type="radio" name="pattern" value="layers"><canvas width="96" height="96" aria-hidden="true"></canvas> Color layers</label>
+        <label><input type="radio" name="pattern" value="ripples"><canvas width="96" height="96" aria-hidden="true"></canvas> Ripples</label>
+        <label><input type="radio" name="pattern" value="stars"><canvas width="96" height="96" aria-hidden="true"></canvas> Star screens</label>
+        <label><input type="radio" name="pattern" value="whirlpool"><canvas width="96" height="96" aria-hidden="true"></canvas> Whirlpool</label>
+        <label><input type="radio" name="pattern" value="mine"><canvas width="96" height="96" aria-hidden="true"></canvas> My own</label>
+      </fieldset>
+      <p class="small" id="pattern-note"></p>
+      <div id="own" class="group" hidden>
+        <h3>Make your own pattern</h3>
+        <svg viewBox="30 24 300 122" class="how-box" role="img" aria-label="A box 40 mm wide, 40 mm deep and 14 mm tall, with shapes cut into its top and 2 mm left at the bottom">
+          <path d="M40 62 130 34 232 62 142 94Z"/><path d="M40 62V106L142 138V94Z"/><path d="M142 94V138L232 106V62Z"/>
+          <path class="cut" d="M92 63 131 50 180 63 142 78Z"/><path class="cut" d="M92 63 142 78 180 63 143 70Z"/><path class="floor" d="M40 99 142 131 232 99"/>
+          <text x="78" y="136">40 mm</text><text x="192" y="138">40 mm</text><text x="238" y="82">14 mm tall</text><text x="238" y="108">2 mm floor</text>
+        </svg>
+        <ol class="small">
+          <li>In Fusion, make a box 40 mm wide, 40 mm deep and 14 mm tall.</li>
+          <li>Cut your pattern into the top. Stop 2 mm above the bottom, so 12 mm is the deepest cut.</li>
+          <li>The box repeats like a tile. A shape that runs over one side has to come back in on the opposite side.</li>
+          <li>Right-click the body in the list on the left, pick Save As Mesh, choose STL, and save it.</li>
+        </ol>
+        <div class="row"><label class="button" for="own-file">Choose the file</label><input type="file" id="own-file" class="hidden-file" accept=".stl,.3mf,.obj"><button class="link" type="button" id="own-example">Try an example</button></div>
+        <p id="own-said" role="status"></p>
+        <ul class="small" id="own-notes"></ul>
+        <canvas id="own-picture" width="360" height="360" role="img" aria-label="Your pattern from above, repeated twice each way" hidden></canvas>
+        <button class="button quiet" type="button" id="own-back">Back to deep lace</button>
+      </div>
       <label class="slider">Width <output id="out-size"></output><input type="range" id="set-size" step="5"></label>
       <div class="row"><button class="link" type="button" id="size-full">Full size</button><button class="link" type="button" id="size-small">Small, one color, one plate</button></div>
       <label class="slider">Puffiness <output id="out-puff"></output><input type="range" id="set-puff" step="0.05"></label>
       <label class="slider">Rounded outlines <output id="out-soft"></output><input type="range" id="set-soft" step="0.05"></label>
-      <label class="slider">Lace size <output id="out-laceSize"></output><input type="range" id="set-laceSize" step="0.05"></label>
-      <label class="slider">Lace depth <output id="out-laceDepth"></output><input type="range" id="set-laceDepth" step="0.5"></label>
+      <label class="slider">Pattern size <output id="out-laceSize"></output><input type="range" id="set-laceSize" step="0.05"></label>
+      <label class="slider">Pattern depth <output id="out-laceDepth"></output><input type="range" id="set-laceDepth" step="0.5"></label>
+      <label class="slider">Pattern depth <output id="out-tileDepth"></output><input type="range" id="set-tileDepth" step="0.5"></label>
       <div id="only-puffy" class="group">
         <label class="slider">Bring the bottom forward <output id="out-step"></output><input type="range" id="set-step" step="2"></label>
         <label class="check"><input type="checkbox" id="set-backs"> Blobs on the back too</label>
@@ -162,7 +191,7 @@
       </div>
       <label class="slider">Room around pins <output id="out-fit"></output><input type="range" id="set-fit" step="0.05"></label>
       <p class="small">If pins won't go in, raise this by 0.05 mm. The practice blob in step 5 is a quick way to find out.</p>
-      <div class="row"><span class="small">Flat outlines for Fusion, with a layer for each depth of the lace:</span><button class="link" type="button" id="dxf">DXF</button><button class="link" type="button" id="svg">SVG</button></div>
+      <div class="row"><span class="small">Flat outlines for Fusion, with a layer for each depth of the pattern:</span><button class="link" type="button" id="dxf">DXF</button><button class="link" type="button" id="svg">SVG</button></div>
       <p class="small" id="flat-note" role="status"></p>
       <div class="row"><button class="button" type="button" id="to-print">Next: print</button><button class="link" type="button" id="start-values">Back to starting values</button></div>
     </div>

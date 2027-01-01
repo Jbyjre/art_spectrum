@@ -17,7 +17,7 @@ You can go through all five steps without a sensor. Rub a crayon over thin paper
 1. **Photo.** Open a photo of a painting, a drawing, a clay piece, anything. The page finds the art, crops to it and fades the room. If it got that wrong, draw a line around your piece, or tap "The whole photo".
 2. **Shapes.** The page finds up to 12 of them, and thin ones like a river get wide enough to print. Tap a color that is missing and it gets its own shape, even a tiny sun in an empty sky. You can also draw, erase, split, join, rename or leave out shapes. Colors that went into the shape next to them are listed below, and one tap brings each one back.
 3. **Scan.** Connect the sensor and hold the bare board like a pencil: steep, with the short edge next to the chip on the art. The first slide goes over a smooth table, so the page learns how steady your hand is. Then it shows a dot and an arrow on one blob at a time. Touch down at the dot, slide to the arrow in about 3 seconds, and lift. The lace appears while your hand moves, and a short sound tells you it was kept, so you can watch the art. One slide for each blob is enough, more rows give more detail, and you can do them in any order or skip some. If too much or too little lace shows up, one slider changes how much roughness counts, also for slides you already made.
-4. **Sculpture.** Choose puffy blobs or soft hills, look at it from all sides, and change the size, the roundness and the lace. You can also save flat outlines as DXF or SVG for Fusion.
+4. **Sculpture.** Choose puffy blobs or soft hills, and pick a pattern or upload one you made. Look at it from all sides and change the size, the roundness and how deep the pattern goes. You can also save flat outlines as DXF or SVG for Fusion.
 5. **Print.** Download one 3MF file for each filament, every part as an STL, and a parts list with the order to put it together. Any filament works. The page suggests the rolls closest to your paint.
 
 Everything can be undone, also after you close the page. The photo and the readings stay in your browser. Use Save project to keep a copy or move it to another computer.
@@ -53,9 +53,30 @@ A geode looks plain from outside, and through the gap you see crystals farther i
 
 Nothing hangs, so it needs no supports. A printer can lean out by 45 degrees and no more, so every line of lace rises from a column as a pointed arch, and the page puts a column wherever a line would otherwise reach too far ([`geode.js`](site/js/geode.js)).
 
+## The other patterns
+
+It starts with the deep lace, and step 4 has four more. They all follow the sensor the same way. Smooth stays smooth, rough gets the pattern, and the rougher the art, the deeper it goes.
+
+- **Color layers** stacks the rings of three colors. The blob's own are on top, and below them are the two colors that differ most from it.
+- **Ripples** adds up waves from the color's own numbers and cuts them like steps, with a thread on every edge.
+- **Star screens** has four screens of eight-pointed stars, each finer and deeper than the one above.
+- **Whirlpool** has stars that turn 8 degrees with every step down.
+
+These are cut straight down from above, so nothing hangs and they print without supports too. One repeat is 40 mm wide, with its middle on the fattest spot of the blob. On slim blobs it shrinks, down to 25 mm.
+
+### Make your own pattern
+
+1. In Fusion, make a box 40 mm wide, 40 mm deep and 14 mm tall. Any other program that makes solid shapes works too.
+2. Cut your pattern into the top, from above. Leave 2 mm at the bottom, so 12 mm is the deepest cut.
+3. The box repeats like a tile, so a shape that runs over one side has to come back in on the opposite side.
+4. Right-click the body, pick Save As Mesh, choose STL, and save it. 3MF and OBJ files work too.
+5. In step 4 of the page, pick "My own" and choose the file.
+
+If something is wrong with the file, the page says what it is. It fixes what it can, like a file in inches, a box lying on its side, a hole all the way through, or walls too thin to print. Your pattern shows on the sculpture right away and is saved with your project, and one tap brings the lace back. No Fusion? "Try an example" puts a pattern of round steps on your sculpture.
+
 ## For Fusion 360
 
-Step 4 saves a DXF and an SVG in millimeters. Every blob has its outline on one layer and each lace depth on its own, named after the part and the depth: `P1F_LACE1_1-0MM` is the first ledge of blob 1F, 1.0 mm down. Insert the DXF on a sketch, then cut each layer to the depth in its name. `ROOM1` is the hollow under lace 1, and lace 2 is its floor.
+Step 4 saves a DXF and an SVG in millimeters. Every blob has its outline on one layer and each lace depth on its own, named after the part and the depth: `P1F_LACE1_1-0MM` is the first ledge of blob 1F, 1.0 mm down. Insert the DXF on a sketch, then cut each layer to the depth in its name. `ROOM1` is the hollow under lace 1, and lace 2 is its floor. The other patterns have one layer for each step, like `P1F_PATTERN_3-7MM`.
 
 ## Build the sensor
 
