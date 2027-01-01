@@ -164,3 +164,25 @@ test('a cup beside the piece that was mostly seen once does not widen the crop',
   const painting = grid((x, y) => (x > 60 && x < 200 && y > 60 && y < 200 ? 0.5 : 0)), house = grid((x, y) => (x > 100 && x < 130 && y > 100 && y < 130 ? 1 : 0));
   assert.ok(closer(painting, house).left < 0.2);
 });
+
+// Green land with a dark mountain on it, seen from the side. Its snow has the color of the
+// table. `sure` says how well the network sees each part.
+function clay(sure, spots = () => 0) {
+  const w = 320, h = 240, data = new Uint8ClampedArray(4 * w * h), seen = new Float32Array(320 * 320), low = (y) => y >= 150 && y < 210;
+  const what = (x, y) => (low(y) && x >= 60 && x < 260 ? 'land' : low(y) && x >= 260 && x < 300 ? 'shadow' : y > 50 && y < 150 && Math.abs(x - 160) < 0.6 * (y - 50) ? (y < 90 ? 'snow' : 'rock') : 'table');
+  const color = { land: [30, 90, 45], rock: [80, 80, 84], snow: [150, 150, 152], shadow: [148, 148, 150], table: [150, 150, 152] };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data.set([...color[what(x, y)], 255], 4 * (y * w + x));
+  for (let y = 0; y < 320; y++) for (let x = 0; x < 320; x++) { const j = Math.floor((y * h) / 320); seen[y * 320 + x] = spots(x, j) || sure[what(x, j)]; }
+  const { labels } = find({ width: w, height: h, data }, { seen, how: 'piece' });
+  return { inside: (list) => { for (const [x, y] of list) assert.notEqual(labels[y * w + x], NONE, `${what(x, y)} at ${x}, ${y}`); }, outside: (list) => { for (const [x, y] of list) assert.equal(labels[y * w + x], NONE, `${what(x, y)} at ${x}, ${y}`); } };
+}
+test('a snowy peak as gray as the table stays on its mountain, and the shadow beside it stays out', () => {
+  const { inside, outside } = clay({ land: 1, rock: 0.6, snow: 0.45, shadow: 0.35, table: 0.02 });
+  inside([[160, 180], [160, 120], [160, 80], [158, 62]]);
+  outside([[280, 180], [265, 160], [30, 30], [190, 70]]);
+});
+test('a part of the piece that the network sees less well counts as a whole', () => {
+  const { inside, outside } = clay({ land: 0.43, rock: 1, snow: 1, shadow: 0.1, table: 0.02 }, (x, y) => (x >= 70 && x < 130 && y >= 155 && y < 170 ? 0.8 : 0));
+  inside([[100, 160], [160, 180], [240, 200], [70, 200], [160, 120]]);
+  outside([[280, 180], [30, 30]]);
+});

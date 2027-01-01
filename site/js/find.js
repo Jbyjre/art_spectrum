@@ -10,6 +10,7 @@ const OUT = NONE;
 export const MOST = 12;         // shapes, unless someone asks for more or fewer
 const FAR = 0.12;                // things apart from the piece and this much smaller are something else
 const SURE = 0.42, MAYBE = 0.1;   // how much the network has to see art in a patch, by itself or next to a sure one
+const PALE = 0.18;               // what it has to see at least in a few spots of a patch that is mostly table
 
 // `seen` is how much each spot of the picture looks like the thing the photo is of,
 // from 0 to 1 on a 320 by 320 grid, or null when that isn't known.
@@ -38,9 +39,9 @@ const trusted = ({ mask, size }, both) => { let n = 0; if (both) mask.forEach((v
 // patches, which follow the colors. Where piece and table look alike, one patch covers
 // some of both, and the network's own edge decides. Specks go, small gaps close.
 export function pieceOf({ w, h, labels, count }, look, agreed = null) {
-  const much = averages(labels, count, look), yes = averages(labels, count, look.map((v) => (v > 0.6 ? 1 : 0))), size = new Float64Array(count);
+  const much = averages(labels, count, look), yes = averages(labels, count, look.map((v) => (v > 0.6 ? 1 : 0))), no = averages(labels, count, look.map((v) => (v < 0.15 ? 1 : 0))), size = new Float64Array(count);
   labels.forEach((v) => { size[v]++; });
-  const both = yes.map((v, i) => (v < 0.93 && v * size[i] > 40 && (1 - v) * size[i] > 40 ? 1 : 0));
+  const both = yes.map((v, i) => (v < 0.93 && v * size[i] > 40 && (1 - v) * size[i] > 40 && no[i] > 0.05 ? 1 : 0));
   // What the network saw close by in the same patch.
   const nearby = (k) => { const i = k % w; let sum = 2 * look[k], n = 2; for (const [dx, dy] of CLOSE) { const x = i + dx, q = k + dy * w + dx; if (x >= 0 && x < w && q >= 0 && q < labels.length && labels[q] === labels[k]) { sum += look[q]; n++; } } return sum / n; };
   // Only a real chunk counts there, not the thin blur along an edge.
@@ -48,6 +49,27 @@ export function pieceOf({ w, h, labels, count }, look, agreed = null) {
   // The far end of a piece is often seen less clearly. It counts when it touches the rest.
   for (const p of islands(Uint8Array.from(labels, (v, k) => (mask[k] || (much[v] > MAYBE && !both[v]) ? 1 : 0)), w, h)) if (p.mask.some((v, k) => v && mask[k])) p.mask.forEach((v, k) => { if (v) maybe.add(k); });
   for (const k of maybe) mask[k] = 1;
+  // A snowy peak can have the gray of the table behind it, and then it's in the table's patch.
+  // The network sees it about half as well as the rock right beside it, or better. A shadow it
+  // sees less. In a corner between two parts of the piece the blur of both adds up, so there
+  // it has to see more. Thin slivers along an edge don't count.
+  const pale = opened(Uint8Array.from(labels, (v, k) => (!mask[k] && nearby(k) > PALE ? 1 : 0)), w, h, 2), deep = pale.some(Boolean) && distanceTo(pale.map((v) => 1 - v), w, h);
+  for (const p of deep ? islands(pale, w, h) : []) {
+    let sum = 0, beside = 0, touching = 0, thick = 0;
+    p.mask.forEach((v, k) => {
+      if (!v) return;
+      sum += look[k];
+      thick = Math.max(thick, deep[k]);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const i = (k % w) + dx, q = k + dy * w + dx, further = k + 6 * (dy * w + dx);
+        if (i < 0 || i >= w || !mask[q]) continue;
+        beside += i + 5 * dx >= 0 && i + 5 * dx < w && mask[further] ? look[further] : look[q];
+        touching++;
+      }
+    });
+    const sees = sum / p.size, along = touching / Math.sqrt(p.size);
+    if (thick > 0.0125 * w && along > 0.5 && sees > (along > 2.6 ? 0.5 : 0.42) * (beside / touching)) p.mask.forEach((v, k) => { if (v && look[k] > sees / 2) mask[k] = 1; });
+  }
   const parts = islands(mask, w, h), least = parts.length ? Math.max(0.0015 * w * h, 0.02 * parts[0].size) : 0, main = parts.length ? distanceTo(parts[0].mask, w, h) : null;
   for (const p of parts) {
     let apart = Infinity;
