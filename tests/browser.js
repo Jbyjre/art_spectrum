@@ -554,6 +554,14 @@ describe('the page', { concurrency: 3 }, () => {
     await page.click('#undo');
     await page.waitForTimeout(900);
     assert.deepEqual([await pattern(1), await pattern(2)], ['lace', 'whirlpool']);
+    // To the other piece and right back: the one on the page is also the one after a reload.
+    await page.evaluate(() => { const [one, two] = document.querySelectorAll('.piece'); two.click(); one.click(); });
+    await page.waitForTimeout(900);
+    const open1 = () => page.evaluate(() => [...document.querySelectorAll('.piece')].findIndex((p) => p.getAttribute('aria-pressed') === 'true'));
+    assert.equal(await open1(), 0);
+    await page.reload();
+    await page.waitForFunction(() => document.querySelectorAll('.piece').length === 2);
+    assert.equal(await open1(), 0);
     await done();
   });
 
