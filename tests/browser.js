@@ -102,6 +102,31 @@ describe('the page', { concurrency: 3 }, () => {
     await done();
   });
 
+  // The drawn clay landscape the way an iPhone saves it: on its side and in stronger colors.
+  // Chrome on Windows can't open that by itself, and doesn't know what kind of file it is.
+  test('an iPhone photo opens the right way up, in normal colors, also with the wrong name', async () => {
+    const { page, words, done } = await open(), phone = [...await readFile(new URL('./phone.heic', import.meta.url))];
+    assert.match(await page.getAttribute('#photo', 'accept'), /image.*heic/);
+    for (const [name, type] of [['IMG_0001.HEIC', ''], ['IMG_0001.jpg', 'image/jpeg']]) {
+      const [size, ...spots] = await page.evaluate(async ([bytes, called, kind]) => {
+        const { openPhoto } = await import('./js/photo.js'), { photo } = await openPhoto(new File([new Uint8Array(bytes)], called, { type: kind })), i = new Image();
+        i.src = photo; await i.decode();
+        const c = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+        return [[i.naturalWidth, i.naturalHeight], ...[[448, 340], [288, 312], [220, 296]].map(([x, y]) => { c.drawImage(i, x - 4, y - 4, 9, 9, 0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data.slice(0, 3)]; })];
+      }, [phone, name, type]);
+      assert.deepEqual(size, [640, 480]);
+      for (const [n, [what, right]] of [['river', [39, 113, 179]], ['land', [34, 95, 46]], ['hill', [160, 189, 101]]].entries()) assert.ok(spots[n].every((v, c) => Math.abs(v - right[c]) < 11), `${name}: the ${what} is ${spots[n]}, not ${right}`);
+    }
+    // Without the internet it says what is missing.
+    await page.route('**/vendor/heif.mjs', (r) => r.abort());
+    await page.setInputFiles('#photo', { name: 'IMG_0002.HEIC', mimeType: '', buffer: Buffer.from(phone) });
+    await page.waitForFunction(() => /didn't load. Check the internet/.test(document.querySelector('#photo-note.bad')?.textContent)).catch(async () => assert.fail(await words('photo-note')));
+    await page.unroute('**/vendor/heif.mjs');
+    await page.setInputFiles('#photo', { name: 'IMG_0002.HEIC', mimeType: '', buffer: Buffer.from(phone) });
+    await page.waitForSelector('#tab-shape:not([disabled])');
+    await done();
+  });
+
   test('files that are no use say why, and leave the work alone', async () => {
     const { page, words, pick, done } = await open();
     await pick('good.png', png(kid));
