@@ -122,7 +122,7 @@ test('the files for Fusion have a layer for every step of a pattern', async () =
 
 test('a pattern somebody made is saved with the project, and can be taken back', () => {
   const work = { ...fresh(), photo: PHOTO, mine: { name: 'Waves', tile: mine, notes: ['One note.'] }, set: { ...START, pattern: 'mine' } };
-  const back = fromFile(JSON.stringify(JSON.parse(toFile(work, { mine: [], off: [] }, []))), 'a.json').work;
+  const back = fromFile(JSON.stringify(JSON.parse(toFile(work, { mine: [], off: [] }, []))), 'a.json').pieces[0].work;
   assert.deepEqual([back.mine, back.set.pattern], [work.mine, 'mine']);
   const history = new History();
   history.note(work);

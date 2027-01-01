@@ -114,7 +114,7 @@ export async function seek({ picture, how = '', ring = null, most, zoom = false 
 }
 export const grow = ({ picture, at }) => ({ runs: shapeAt(patchesOf(picture), at) });
 
-export async function files(K, plan) {
+export async function files(K, plan, now = () => {}) {
   const { set, printer, rolls, baseRoll, title, names, picture, project, guessed } = plan, made = shape(K, plan, fine(set.size));
   const { plates, tooBig } = sortPlates(partsToPrint(made, rolls, baseRoll, { printed: set.pin.diameter > 2 }), PRINTERS[printer]);
   if (tooBig.length) throw new Problem(`${tooBig.map((t) => t.name).join(', ')} won't fit on that printer. Make the sculpture smaller.`);
@@ -122,7 +122,7 @@ export async function files(K, plan) {
   const extras = [['parts-list.html', partsList({ title, made, plates: named, names, rolls, baseRoll, printer, picture, set, guessed })]];
   if (project) extras.push(['project.json', project]);
   if (project) { const layers = flatLayers(made); extras.push(['outlines.svg', toSVG(layers, (l) => rolls[l.color].hex)], ['outlines.dxf', toDXF(layers)]); }
-  return { name: `${fileName(title)}.zip`, bytes: await printSet({ title, plates: named, extras }) };
+  return { name: `${fileName(title)}.zip`, bytes: await printSet({ title, plates: named, extras, now }) };
 }
 
 // Only the flat outlines, in 'dxf' or 'svg'.
@@ -132,12 +132,12 @@ export function flat(K, plan) {
 }
 
 if (typeof WorkerGlobalScope !== 'undefined') {
-  const JOBS = { look: async (plan) => look(await engine(), plan), files: async (plan) => files(await engine(), plan), flat: async (plan) => flat(await engine(), plan), blob, find: seek, grow };
+  const JOBS = { look: async (plan) => look(await engine(), plan), files: async (plan, now) => files(await engine(), plan, now), flat: async (plan) => flat(await engine(), plan), blob, find: (plan) => seek(plan), grow };
   // Big answers move to the page instead of being copied.
   const heavy = { look: ({ parts }) => parts.map((p) => p.mesh.buffer), files: ({ bytes }) => [bytes.buffer], blob: ({ mesh }) => (mesh ? [mesh.buffer] : []), find: ({ labels }) => (labels ? [labels.buffer] : []), grow: () => [], flat: () => [] };
   const run = async ({ id, job, plan }) => {
     try {
-      const answer = await JOBS[job](plan);
+      const answer = await JOBS[job](plan, (now) => self.postMessage({ id, now }));
       self.postMessage({ id, answer }, heavy[job](answer));
     } catch (problem) {
       self.postMessage({ id, problem: problem.message, known: problem instanceof Problem });

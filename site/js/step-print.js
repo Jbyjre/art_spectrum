@@ -23,16 +23,18 @@ export function setUpPrint(app) {
     const words = button.textContent;
     making = true;
     $('download').disabled = $('download-practice').disabled = true;
-    button.textContent = 'Making the files';
+    button.textContent = 'Making the parts';
+    $('stop-files').hidden = false;
     $('print-note').textContent = '';
     try {
-      const { name, bytes } = await job();
+      const { name, bytes } = await job((now) => { button.textContent = now; });
       give(name, bytes, 'application/zip');
       app.tell($('print-note'), `Saved ${name}. Unzip it and open parts-list.html first.`);
     } catch (problem) {
       app.explain($('print-note'), problem);
     }
     making = $('download-practice').disabled = false;
+    $('stop-files').hidden = true;
     button.textContent = words;
     app.draw();
   };
@@ -40,12 +42,14 @@ export function setUpPrint(app) {
     const { work, derived } = app;
     return { ...app.plan(), printer: work.printer, rolls: derived.colors.map((c) => c.roll), baseRoll: derived.baseRoll, names: derived.colors.map((c) => c.name), guessed: derived.colors.filter((c) => c.guessed).map((c) => c.name) };
   };
-  $('download').onclick = () => download($('download'), async () => app.ask('files', { ...plan(), title: app.work.title || 'sculpture', picture: app.portrait(), project: toFile(app.work, app.rolls, await app.readings.of(app.work.piece)) }));
-  $('download-practice').onclick = () => download($('download-practice'), () => {
+  $('stop-files').onclick = () => app.slow.stop('Stopped. No files were saved.');
+  // Everything about the piece is taken down first, so someone can go on to the next one meanwhile.
+  $('download').onclick = () => download($('download'), async (now) => { const all = { ...plan(), title: app.label(), picture: app.portrait() }, { work, rolls } = app; return app.slow.ask('files', { ...all, project: toFile(work, rolls, await app.slidesOf(work)) }, { now }); });
+  $('download-practice').onclick = () => download($('download-practice'), (now) => {
     // One round blob of the first color, on a small base of its own.
     const n = 60, labels = Uint8Array.from({ length: n * n }, (_, k) => (Math.hypot((k % n) - 29.5, Math.floor(k / n) - 29.5) < 26 ? 0 : 255));
     const all = plan(), one = (list) => list.slice(0, 1);
-    return app.ask('files', { ...all, map: { width: n, height: n, labels }, marks: [], must: [], readings: one(all.readings), rolls: one(all.rolls), names: one(all.names), guessed: one(all.names).filter((x) => all.guessed.includes(x)), set: { ...all.set, shape: 'puffy', size: 52, puff: 1.7, title: '', step: 0 }, title: 'practice blob', picture: null, project: null });
+    return app.slow.ask('files', { ...all, map: { width: n, height: n, labels }, marks: [], must: [], readings: one(all.readings), rolls: one(all.rolls), names: one(all.names), guessed: one(all.names).filter((x) => all.guessed.includes(x)), set: { ...all.set, shape: 'puffy', size: 52, puff: 1.7, title: '', step: 0 }, title: 'practice blob', picture: null, project: null }, { now });
   });
 }
 

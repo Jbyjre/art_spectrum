@@ -46,9 +46,29 @@ before(async () => {
 });
 after(async () => { await browser.close(); server.close(); });
 
+// What the browser keeps of the piece that is open.
+const SAVED = `window.saved = async () => {
+  const get = (ask) => new Promise((done, fail) => { ask.onsuccess = () => done(ask.result); ask.onerror = () => fail(ask.error); });
+  const base = await get(indexedDB.open('art-spectrum-shelf')), id = JSON.parse(localStorage.getItem('art-spectrum-open')), all = base.transaction(['steps', 'big']), steps = id && await get(all.objectStore('steps').get(id));
+  if (!steps) { base.close(); return null; }
+  const range = IDBKeyRange.bound([id], [id, []]), [keys, big] = await Promise.all([get(all.objectStore('big').getAllKeys(range)), get(all.objectStore('big').getAll(range))]), long = (n) => big[keys.findIndex(([, k]) => k === n)], now = JSON.parse(steps.now.packed);
+  base.close();
+  return { ...now, photo: long(now.photo), mine: now.mine && { ...now.mine, tile: long(now.mine.tile) } };
+};`;
+
+// Waits until what the browser keeps is right.
+async function kept(page, right, more, long = 30000) {
+  for (const end = Date.now() + long; ;) {
+    if (await page.evaluate(right, more)) return;
+    assert.ok(Date.now() < end, `waited too long for ${right}`);
+    await page.waitForTimeout(150);
+  }
+}
+
 // The page with a pretend Pico. `before` runs in the page ahead of everything else.
 async function open({ before: first = '', ...how } = {}) {
   const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: true, ...how });
+  await context.addInitScript({ content: SAVED });
   await context.addInitScript({ content: `(() => { ${pretend}; const { serial, world } = pretendSerial(); Object.defineProperty(Navigator.prototype, 'serial', { get: () => serial, configurable: true }); Object.assign(window, { pico: world, waves }); })(); ${first}` });
   const page = await context.newPage(), errors = [];
   page.setDefaultTimeout(20000);
@@ -79,22 +99,22 @@ describe('the page', { concurrency: 3 }, () => {
     const { page, words, pick, done } = await open(), jpeg = Buffer.from(await page.evaluate(() => { const c = document.createElement('canvas'); [c.width, c.height] = [400, 200]; const x = c.getContext('2d'); x.fillStyle = '#c33'; x.fillRect(0, 0, 200, 200); x.fillStyle = '#36c'; x.fillRect(200, 0, 200, 200); return c.toDataURL('image/jpeg').split(',')[1]; }), 'base64');
     // A phone's note that the photo has to be turned a quarter.
     const turned = Buffer.concat([jpeg.subarray(0, 2), Buffer.from('ffe1002245786966000049492a000800000001001201030001000000060000000000000000', 'hex').subarray(0, 36), jpeg.subarray(2)]);
-    const size = () => page.evaluate(async () => { const { photos, now } = JSON.parse(localStorage.getItem('art-spectrum-piece')), i = new Image(); i.src = photos[JSON.parse(now).photo]; await i.decode(); const c = document.createElement('canvas'); c.width = c.height = 1; c.getContext('2d').drawImage(i, 0, 0, 3, 3, 0, 0, 1, 1); return [i.naturalWidth, i.naturalHeight, ...c.getContext('2d').getImageData(0, 0, 1, 1).data]; });
+    const size = () => page.evaluate(async () => { const { photo } = await window.saved(), i = new Image(); i.src = photo; await i.decode(); const c = document.createElement('canvas'); c.width = c.height = 1; c.getContext('2d').drawImage(i, 0, 0, 3, 3, 0, 0, 1, 1); return [i.naturalWidth, i.naturalHeight, ...c.getContext('2d').getImageData(0, 0, 1, 1).data]; });
     const kinds = {
       'sideways.jpg': [turned, 'image/jpeg', ([w, h]) => h > w], 'see-through.png': [png(kid, (x) => x < 0.1), 'image/png', ([, , r, g, b]) => r > 240 && g > 240 && b > 240],
       'small.png': [png(resized(kid, 90, 68)), 'image/png', () => true], 'huge.png': [png(resized(kid, 6000, 4500)), 'image/png', ([w]) => w === 1200], 'wide.png': [png(resized(kid, 900, 120)), 'image/png', ([w, h]) => w > 4 * h],
       'drawing.svg': [Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 150"><rect width="200" height="150" fill="#fff"/><circle cx="70" cy="70" r="50" fill="#d33"/><rect x="120" y="60" width="60" height="70" fill="#36c"/></svg>'), 'image/svg+xml', () => true],
     };
-    let count = 0;
+    let last = '';
     for (const [name, [bytes, type, right]] of Object.entries(kinds)) {
       await pick(name, bytes, type);
-      await page.waitForFunction((n) => {
+      await kept(page, async (before) => {
         if (document.querySelector('#photo-note.bad')) return true;
-        const saved = JSON.parse(localStorage.getItem('art-spectrum-piece') || 'null');
-        if (!saved) return false;
-        const now = JSON.parse(saved.now), all = saved.photos.filter((p) => /^data:/.test(p));
-        return all.length === n && saved.photos[now.photo] === all[n - 1] && now.found;
-      }, ++count);
+        const now = await window.saved();
+        return !!now?.found && now.stamp !== before;
+      }, last);
+      last = (await page.evaluate(() => window.saved())).stamp;
+      assert.ok(await page.isHidden('#shelf'), 'a photo nobody did anything with gives its place to the next one');
       assert.equal(await page.locator('#photo-note.bad').count(), 0, `${name}: ${await words('photo-note')}`);
       const seen = await size();
       assert.ok(right(seen), `${name}: ${seen}`);
@@ -132,7 +152,7 @@ describe('the page', { concurrency: 3 }, () => {
     await pick('good.png', png(kid));
     await page.waitForSelector('#tab-shape:not([disabled])');
     const whole = png(kid), kinds = {
-      'tiny.png': [png(resized(kid, 12, 9)), 'image/png', /too small/], 'broken.jpg': [Buffer.from([255, 216, 255, 224, 0, 16, 74, 70, 73, 70, 1, 2, 3]), 'image/jpeg', /damaged/], 'half.png': [whole.subarray(0, 60), 'image/png', /empty/], 'empty.png': [Buffer.alloc(0), 'image/png', /damaged/],
+      'tiny.png': [png(resized(kid, 12, 9)), 'image/png', /too small/], 'broken.jpg': [Buffer.from([255, 216, 255, 224, 0, 16, 74, 70, 73, 70, 1, 2, 3]), 'image/jpeg', /damaged/], 'half.png': [whole.subarray(0, 60), 'image/png', /empty/], 'empty.png': [Buffer.alloc(0), 'image/png', /is empty/],
       'phone.heic': [Buffer.from('....ftypheic....'), 'image/heic', /HEIC/], 'homework.pdf': [Buffer.from('%PDF-1.4'), 'application/pdf', /PDF/], 'clip.mp4': [Buffer.from('....ftypmp42'), 'video/mp4', /not a picture/], 'notes.txt': [Buffer.from('hello'), 'text/plain', /JPG or PNG/],
     };
     for (const [name, [bytes, type, why]] of Object.entries(kinds)) {
@@ -209,7 +229,7 @@ describe('the page', { concurrency: 3 }, () => {
     const { page, words, pick, done } = await open(), count = async () => +/^\d+/.exec(await words('blob-count'))[0], settled = () => page.waitForFunction(() => !/Looking/.test(document.querySelector('.step:not([hidden]) .now').textContent));
     // Draws on the photo, with places from 0 to 1 across what shows of it.
     const draw = async (points) => {
-      const { x, y, w, h } = await page.evaluate(() => { const c = document.getElementById('photo-view'), r = c.getBoundingClientRect(), crop = JSON.parse(JSON.parse(localStorage.getItem('art-spectrum-piece')).now).crop, whole = document.querySelector('[data-step=photo]').getAttribute('aria-selected') === 'true', wide = whole ? 1 : crop.right - crop.left, tall = whole ? 1 : crop.bottom - crop.top, pw = 320 * wide, ph = 240 * tall, s = Math.min((r.width - 36) / pw, (r.height - 36) / ph); return { x: r.x + (r.width - pw * s) / 2, y: r.y + (r.height - ph * s) / 2, w: pw * s, h: ph * s }; });
+      const { x, y, w, h } = await page.evaluate(async () => { const c = document.getElementById('photo-view'), r = c.getBoundingClientRect(), { crop } = await window.saved(), whole = document.querySelector('[data-step=photo]').getAttribute('aria-selected') === 'true', wide = whole ? 1 : crop.right - crop.left, tall = whole ? 1 : crop.bottom - crop.top, pw = 320 * wide, ph = 240 * tall, s = Math.min((r.width - 36) / pw, (r.height - 36) / ph); return { x: r.x + (r.width - pw * s) / 2, y: r.y + (r.height - ph * s) / 2, w: pw * s, h: ph * s }; });
       await page.mouse.move(x + points[0][0] * w, y + points[0][1] * h);
       await page.mouse.down();
       for (const [u, v] of points.slice(1)) await page.mouse.move(x + u * w, y + v * h, { steps: 6 });
@@ -222,7 +242,7 @@ describe('the page', { concurrency: 3 }, () => {
     await draw(Array.from({ length: 25 }, (_, i) => [0.46 + 0.3 * Math.cos(i / 4), 0.52 + 0.36 * Math.sin(i / 4)]));
     await page.waitForFunction(() => document.getElementById('take-ring').ariaPressed === 'true' && !/Looking|Draw/.test(document.getElementById('take-now').textContent));
     await page.waitForTimeout(500);
-    const crop = await page.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem('art-spectrum-piece')).now).crop);
+    const { crop } = await page.evaluate(() => window.saved());
     assert.ok(crop.left > 0.08 && crop.right < 0.85, JSON.stringify(crop));
     await page.click('#take-whole');
     await page.click('#tab-blobs');
@@ -258,7 +278,7 @@ describe('the page', { concurrency: 3 }, () => {
   });
 
   test('a small piece in a big room: the page crops to it by itself, and one tap takes the whole photo again', async () => {
-    const { page, words, pick, done } = await open(), work = async () => { await page.waitForTimeout(600); return page.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem('art-spectrum-piece')).now)); }, looked = () => page.waitForFunction(() => { const t = document.getElementById('take-now').textContent; return t && !/Looking|Draw/.test(t); });
+    const { page, words, pick, done } = await open(), work = async () => { await page.waitForTimeout(600); return page.evaluate(() => window.saved()); }, looked = () => page.waitForFunction(() => { const t = document.getElementById('take-now').textContent; return t && !/Looking|Draw/.test(t); });
     await pick('desk.jpg', await readFile(new URL('./real/mountains-far.jpg', import.meta.url)), 'image/jpeg');
     await looked();
     const near = await work();
@@ -289,6 +309,72 @@ describe('the page', { concurrency: 3 }, () => {
     assert.equal(await words('shape-note'), '');
     await page.click('#undo');
     assert.ok(await page.isEnabled('#redo'));
+    await done();
+  });
+
+  const real = async (...names) => Promise.all(names.map(async (name) => ({ name: `${name}.jpg`, mimeType: 'image/jpeg', buffer: await readFile(new URL(`./real/${name}.jpg`, import.meta.url)) })));
+  const opened = (page) => page.waitForFunction(() => !document.getElementById('adding').textContent && !/^Opening/.test(document.getElementById('photo-note').textContent));
+
+  test('many photos at once: every good one opens, and the others get one plain sentence', async () => {
+    const { page, words, done } = await open(), good = await real('camel', 'swan', 'barn', 'toucan', 'trees');
+    await page.setInputFiles('#photo', [...good.slice(0, 2), { name: 'broken.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([255, 216, 255, 224, 0, 16]) }, good[0], ...good.slice(2), { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') }]);
+    await opened(page);
+    assert.equal(await page.locator('.piece').count(), 5);
+    assert.equal(await words('photo-note'), "5 photos opened. camel.jpg was already here. These didn't open: broken.jpg and notes.txt. They may be damaged, or no pictures at all. JPG and PNG always work.");
+    assert.equal(await words('same-words'), 'Do these 5 photos show the same art?');
+    // Each piece keeps what was done to it, whatever happens in between.
+    const title = async (n, name) => { await page.click(`#pieces li:nth-child(${n}) .piece`); await page.click('#tab-photo'); await page.fill('#title', name); };
+    for (const n of [1, 2, 3, 4, 5]) await title(n, `number ${n}`);
+    for (let i = 0; i < 12; i++) await page.evaluate((n) => document.querySelectorAll('.piece')[n].click(), (i * 3) % 5);
+    await page.click('#pieces li:nth-child(2) .off');
+    await page.click('#undo');
+    await page.waitForFunction(() => document.querySelectorAll('.piece').length === 5);
+    await page.waitForTimeout(500);
+    const names = () => page.evaluate(() => [...document.querySelectorAll('.piece b')].map((b) => b.textContent));
+    assert.deepEqual(await names(), [1, 2, 3, 4, 5].map((n) => `number ${n}`));
+    const [file] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);
+    assert.equal(file.suggestedFilename(), 'art spectrum, 5 pieces.json');
+    await page.reload();
+    await page.waitForFunction(() => document.querySelectorAll('.piece').length === 5);
+    assert.deepEqual(await names(), [1, 2, 3, 4, 5].map((n) => `number ${n}`));
+    await page.click('#start-over');
+    await page.waitForFunction(() => !document.querySelector('.piece') && !document.getElementById('try-example').hidden);
+    await page.setInputFiles('#open', { name: 'all.json', mimeType: 'application/json', buffer: await readFile(await file.path()) });
+    await page.waitForFunction(() => document.querySelectorAll('.piece').length === 5);
+    assert.deepEqual(await names(), [1, 2, 3, 4, 5].map((n) => `number ${n}`));
+    await done();
+  });
+
+  test('photos of the same art stay together, and the shapes come from the best one', async () => {
+    const { page, words, done } = await open(), used = async () => (await page.evaluate(() => window.saved())).stamp;
+    await page.setInputFiles('#photo', await real('mountains-far', 'mountains-close', 'mountains-side'));
+    await opened(page);
+    await page.click('#same-answers button');
+    await page.waitForFunction(() => /shows your art best/.test(document.getElementById('photo-note').textContent), null, { timeout: 60000 });
+    assert.match(await words('photo-note'), /^Photo 2 shows your art best/, 'not the one from far away');
+    assert.equal(await page.locator('.shot').count(), 3);
+    assert.ok(await page.isHidden('#shelf'), 'three photos, one piece');
+    await page.waitForTimeout(500);
+    const best = await used();
+    // A scan goes along to the same color in another photo.
+    await page.click('#tab-rub');
+    await page.click('[data-tool=paint]');
+    await page.waitForFunction(() => document.getElementById('shaping').hidden);
+    const box = await page.locator('#photo-view').boundingBox();
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.4);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.56, box.y + box.height * 0.42, { steps: 5 });
+    await page.mouse.up();
+    await page.click('#tab-photo');
+    await page.click('.shot:nth-child(3)');
+    await page.waitForFunction(() => /photo 3 now/.test(document.getElementById('photo-note').textContent));
+    assert.match(await words('photo-note'), /One scan moved along/);
+    await page.click('#own-piece');
+    await page.waitForFunction(() => document.querySelectorAll('.piece').length === 2 && document.querySelectorAll('.shot').length === 2);
+    for (let i = 0; i < 2; i++) await page.click('#undo');
+    await page.waitForFunction(() => document.querySelectorAll('.shot').length === 3 && document.getElementById('shelf').hidden);
+    await page.waitForTimeout(500);
+    assert.equal(await used(), best);
     await done();
   });
 
@@ -354,8 +440,11 @@ describe('the page', { concurrency: 3 }, () => {
     const last = await words('chips');
     assert.notEqual(last, first);
     await page.evaluate(() => { for (const shiftKey of [false, true]) for (let i = 0; i < 6; i++) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, shiftKey })); });
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(600);
+    await page.waitForFunction(() => document.getElementById('redo').disabled && !document.getElementById('undo').disabled);
+    await page.click('#tab-blobs');
     assert.equal(await words('chips'), last);
+    assert.ok(await page.isHidden('#shelf'), 'one photo took the place of the other');
     await page.click('#find-again');
     await page.waitForTimeout(1500);
     assert.equal(await words('chips'), last, 'the picture on screen belongs to these blobs');
@@ -364,7 +453,7 @@ describe('the page', { concurrency: 3 }, () => {
 
   test('every step has one big button to go on, and the extras open with one click', async () => {
     const { page, pick, done } = await open(), big = () => page.evaluate(() => [...document.querySelectorAll('.panel .button:not(.quiet), .panel label.button:not(.quiet)')].filter((b) => b.offsetParent).map((b) => b.textContent.trim()));
-    assert.deepEqual(await big(), ['Choose a photo']);
+    assert.deepEqual(await big(), ['Choose photos']);
     await pick('art.png', png(kid));
     await page.waitForFunction(() => { const words = document.getElementById('take-now').textContent; return words && !/Looking/.test(words); });
     for (const [want, next] of [[['Next: Shapes'], 'to-blobs'], [['Next: Scan'], 'to-rub'], [['Connect the sensor'], 'to-shape'], [['Next: Print'], 'to-print'], [['Download the print files'], null]]) {
@@ -416,7 +505,7 @@ describe('the page', { concurrency: 3 }, () => {
 
   test('every pattern can be picked, also one from a file, and taken back', async () => {
     const { page, words, done } = await open(), made = async () => { await page.waitForTimeout(250); await page.waitForFunction(() => document.getElementById('shaping').hidden); };
-    const pattern = (name) => page.check(`[name=pattern][value=${name}]`), picked = () => page.evaluate(() => { const { photos, now } = JSON.parse(localStorage.getItem('art-spectrum-piece')), { set, mine } = JSON.parse(now); return [set.pattern, mine?.name ?? '', !!photos[mine?.tile]]; });
+    const pattern = (name) => page.check(`[name=pattern][value=${name}]`), picked = () => page.evaluate(async () => { const { set, mine } = await window.saved(); return [set.pattern, mine?.name ?? '', !!mine?.tile]; });
     const upload = async (name, buffer, want) => { await page.setInputFiles('#own-file', { name, mimeType: 'model/stl', buffer }); await page.waitForFunction((w) => new RegExp(w).test(document.getElementById('own-said').textContent), want, { timeout: 8000 }).catch(async () => assert.fail(`${name}: ${await words('own-said')}`)); await made(); };
     await page.click('#try-example');
     await made();

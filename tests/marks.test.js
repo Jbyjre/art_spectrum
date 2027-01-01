@@ -66,39 +66,36 @@ test('a crayon rubbing shows its dark lines as bumps', () => {
 });
 
 test('every change can be taken back, also after a reload', () => {
-  const box = new Map(), old = globalThis.localStorage;
-  Object.defineProperty(globalThis, 'localStorage', { value: { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) }, configurable: true, writable: true });
-  const first = new History(), work = { ...first.work, photo: PHOTO };
+  const first = new History(), work = { ...first.work, photo: PHOTO }, again = ({ big, past, now, next }) => new History(JSON.parse(JSON.stringify({ big, past, now, next })));
   first.note(work);
   for (let i = 1; i <= 5; i++) first.note({ ...work, marks: Array.from({ length: i }, (_, n) => slid(n)) });
   first.note({ ...work, set: { ...work.set, puff: 1.2 } }, 'puff');
   first.note({ ...work, set: { ...work.set, puff: 1.3 } }, 'puff');
-  first.saveNow();
-  const next = new History();
+  const next = again(first);
   assert.equal(next.work.set.puff, 1.3);
   assert.equal(next.back().marks.length, 5, 'dragging a slider is one step');
   assert.equal(next.back().marks.length, 4);
   assert.equal(next.forward().marks.length, 5);
   assert.equal(next.back().photo, PHOTO);
-  next.saveNow();
-  assert.equal(new History().next.length, 2);
-  Object.defineProperty(globalThis, 'localStorage', { value: old, configurable: true, writable: true });
+  assert.equal(again(next).next.length, 2);
+  // What the page finds by itself is no step of its own, and doesn't take Redo away.
+  next.note({ ...next.work, photo: PHOTO, advice: 'dark' }, 'found', true);
+  assert.equal(next.next.length, 2);
+  next.note({ ...next.work, title: 'by hand' });
+  assert.equal(next.next.length, 0);
 });
 
-test('a full browser drops the oldest steps and keeps the work', () => {
-  const box = new Map(), old = globalThis.localStorage;
-  Object.defineProperty(globalThis, 'localStorage', { value: { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => { if (v.length > 6000) throw new Error('full'); box.set(k, v); } }, configurable: true, writable: true });
+test('with little room the oldest steps go and the work stays', () => {
   const history = new History();
   for (let i = 0; i < 40; i++) history.note({ ...history.work, title: `step ${i}` });
-  assert.equal(history.saveNow(), true);
-  assert.equal(new History().work.title, 'step 39');
-  Object.defineProperty(globalThis, 'localStorage', { value: old, configurable: true, writable: true });
+  while (history.shorten());
+  assert.deepEqual([history.work.title, history.past.length, history.next.length], ['step 39', 0, 0]);
 });
 
 test('project files open again, also from the first version', () => {
   const work = { ...fresh(), photo: PHOTO, map: pack({ width: 32, height: 24, labels: new Uint8Array(32 * 24) }), colors: [{ ...freshColor(), name: 'the sea' }], marks: [slid(), { kind: 'paint', deep: true, r: 0.1, points: [[0.1, 0.1]] }] };
-  assert.deepEqual(fromFile(toFile(work, { mine: [] }), 'a.json').work, work);
-  const { work: older } = fromFile(JSON.stringify({ kind: 'art-spectrum', version: 1, photo: PHOTO, colors: [{ taps: [{ x: 0.5, y: 0.5 }], roll: null, touches: [{ x: 0.4, y: 0.5, level: [1, 2, 3, 4, 5, 6, 7, 8] }] }], outs: [], set: { size: 120 }, rolls: [] }), 'b.json');
+  assert.deepEqual(fromFile(toFile(work, { mine: [] }), 'a.json').pieces[0].work, work);
+  const { work: older } = fromFile(JSON.stringify({ kind: 'art-spectrum', version: 1, photo: PHOTO, colors: [{ taps: [{ x: 0.5, y: 0.5 }], roll: null, touches: [{ x: 0.4, y: 0.5, level: [1, 2, 3, 4, 5, 6, 7, 8] }] }], outs: [], set: { size: 120 }, rolls: [] }), 'b.json').pieces[0];
   assert.equal(older.version, 3);
   assert.deepEqual(older.colors[0].taps, [{ x: 0.5, y: 0.5 }]);
   assert.equal(older.set.size, 120);

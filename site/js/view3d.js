@@ -130,8 +130,10 @@ export class View {
       }
       return { ...p, ...this.load(p.mesh), whole: p.color < 0, color: linear(p.hex) };
     });
-    this.center = low.map((v, k) => (v + high[k]) / 2);
-    this.radius = Math.hypot(...minus(high, low)) / 2;
+    if (parts.length) {
+      this.center = low.map((v, k) => (v + high[k]) / 2);
+      this.radius = Math.hypot(...minus(high, low)) / 2;
+    }
     this.draw();
   }
 
