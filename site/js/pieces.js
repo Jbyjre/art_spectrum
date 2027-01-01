@@ -11,7 +11,7 @@ import { settle, together } from './views.js';
 
 const queue = { files: [], now: null, total: 0, done: 0, added: [], bad: [], twice: [], running: false, stopped: false };
 const ahead = { running: new Set(), taken: new Set(), failed: new Set() };
-let question = null, drawn = '';     // what the newest photos show, and what the row shows now
+let question = null, drawn = '', shown = '';     // what the newest photos show, what the row shows now, and which piece it went to
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const few = (list) => (list.length > 4 ? [...list.slice(0, 3), `${list.length - 3} more`] : list);
@@ -45,6 +45,8 @@ export async function addFiles(app, files, { instead = false } = {}) {
     }
   } finally { queue.running = false; }
   const { added } = queue;
+  // Asks the browser not to clear this when the disk gets full. Firefox would show a question for that.
+  if (added.length && !/Firefox/.test(navigator.userAgent)) navigator.storage?.persist?.().catch(() => {});
   if (old && added.length) await app.shelf.take([old]);
   if (added.length) {
     app.moved({
@@ -105,7 +107,6 @@ function report(app) {
 export async function takeOff(app, ids) {
   const list = app.shelf.list().map((c) => c.id), open = app.steps.id, next = list.find((id, i) => !ids.includes(id) && i > list.indexOf(open)) || list.filter((id) => !ids.includes(id)).at(-1);
   const name = app.shelf.nameOf(ids[0]), go = async () => { if (ids.includes(app.steps.id)) await app.openPiece(next || null); await app.shelf.take(ids); };
-  question = null;
   await go();
   app.moved({ back: async () => { await app.shelf.bring(ids); await app.openPiece(ids.includes(open) ? open : app.steps.id); }, again: go });
   say($('photo-note'), `${ids.length > 1 ? `${ids.length} pieces are` : `${name} is`} off the page. Undo brings ${ids.length > 1 ? 'them' : 'it'} back.`);
@@ -113,19 +114,19 @@ export async function takeOff(app, ids) {
 }
 
 // While nothing else goes on, the page looks at photos nobody opened yet. First the other
-// photos of the open piece, because someone is waiting for those, with both helpers at once.
+// photos of the open piece, because someone is waiting for those. Weak computers stop there.
 const waitingFor = (app) => (app.work.found ? app.work.views.filter((v) => !v.found && !ahead.failed.has(v.piece)) : []);
 const quiet = (app, who) => new Promise((done) => {
   const look = () => (queue.running || app.sliding || who.busy || (!waitingFor(app).length && performance.now() - app.touchedAt < 800) ? setTimeout(look, 250) : done());
   look();
 });
-function nextLook(app, who) {
+function nextLook(app) {
   const view = waitingFor(app).find((v) => !ahead.taken.has(v.piece));
   if (view) return { key: view.piece, id: app.steps.id, photo: view };
-  const card = who === app.spare && app.shelf.list().find((c) => (!c.looked || c.rest) && c.id !== app.steps.id && !ahead.failed.has(c.id));
+  const card = app.strong && app.shelf.list().find((c) => (!c.looked || c.rest) && c.id !== app.steps.id && !ahead.failed.has(c.id) && !ahead.taken.has(c.id));
   return card ? { key: card.id, id: card.id, photo: null } : null;
 }
-export const lookAhead = (app) => [app.spare, app.shaper].forEach((who) => { if (who && !ahead.running.has(who)) lookWith(app, who); });
+export const lookAhead = (app) => app.finders.forEach((who) => { if (!ahead.running.has(who)) lookWith(app, who); });
 async function lookWith(app, who) {
   // Only photos nobody has looked at get the answer, and only when it's still about that photo.
   const into = (work, photo, found) => {
@@ -135,7 +136,7 @@ async function lookWith(app, who) {
   ahead.running.add(who);
   for (;;) {
     await quiet(app, who);
-    const next = nextLook(app, who);
+    const next = nextLook(app);
     if (!next) break;
     ahead.taken.add(next.key);
     try {
@@ -182,7 +183,13 @@ export function drawPieces(app) {
   if (key !== drawn) {
     drawn = key;
     $('pieces').replaceChildren(...(many ? list.map((card) => chip(app, card)) : []));
-    $('pieces').querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  if (many && app.steps.id !== shown) {
+    // Only the row moves, never the page under someone's finger.
+    const box = $('pieces'), open = box.querySelector('[aria-pressed=true]')?.parentElement, a = box.getBoundingClientRect(), b = open?.getBoundingClientRect();
+    if (b && (b.left < a.left || b.right > a.right)) box.scrollLeft += b.left - a.left - 8;
+    if (b && (b.top < a.top || b.bottom > a.bottom)) box.scrollTop += b.top - a.top - 3;
+    shown = app.steps.id;
   }
   drawQuestion(app);
   const gone = app.shelf.gone();
@@ -204,7 +211,7 @@ function drawQuestion(app) {
   $('same-art').hidden = !question;
   if (!question) return;
   const here = (id) => app.shelf.cards.get(id) && !app.shelf.cards.get(id).gone, ids = question.ids.filter(here), before = here(question.before) ? question.before : null, n = ids.length;
-  if (n + (before ? 1 : 0) < 2) { question = null; $('same-art').hidden = true; return; }
+  if (n + (before ? 1 : 0) < 2) { $('same-art').hidden = true; return; }      // Undo can bring the others back
   const answer = (words, job) => make('button', { type: 'button', className: 'button quiet', textContent: words, onclick: () => { question = null; job(); app.draw(); } });
   $('same-words').textContent = before ? (n === 1 ? 'What does the new photo show?' : `What do the ${n} new photos show?`) : `Do these ${n} photos show the same art?`;
   $('same-answers').replaceChildren(...[

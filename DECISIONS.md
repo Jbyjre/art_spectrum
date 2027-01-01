@@ -49,7 +49,12 @@
 - Two photos of the same art have different light, but the colors have to come out the same on average. The page uses that to tell which color is which, so a scan can move along to another photo.
 - Pieces are kept in the browser's database, which has far more room than its other storage. A photo is written once, and only the small steps after it change.
 - When two tabs change the same piece, both versions are kept. Picking one would throw somebody's work away.
-- The heavy work runs in two helpers beside the page. When one crashes, a new one takes over and tries the same job once more.
+- The heavy work runs in helpers beside the page: one for the sculpture, one for its fine detail and one or two that look for the art in photos. When one crashes, a new one takes over and tries the same job once more. Those that look at photos need over 200 MB each, so they go away after 15 seconds without work and come back for the next photo. A weak computer gets fewer helpers.
+- The browser keeps a copy of all the page's files (`sw.js`) for when the internet is gone. With internet the newest files always win, so an update shows up right away.
+- `js/version.js` holds a number that has to go up with every version that goes live. A page that was open before that would mix old and new parts, so it asks to be reloaded.
+- When the browser has no room left, pieces that don't fit stay in memory and go in once something else is taken off.
+- Smooth has to be certain, because it leaves a part without a pattern. A slide under 1.8 seconds, over 6 seconds or with a long stop in it can hide bumps, so the page asks for that row again. A sensor that floats above the art shows in the light: it drifts by more than a fifth, where one that rests on the art stays steady.
+- Pattern files are read in parts of 3 MB, so the finest setting in Fusion works too. In a test, a file with two million triangles took about a second.
 - The page sends the Pico its program at every connection. The two can't be different versions, and the files on the Pico stay as they were.
 - The LEDs run at 10 mA. Waveshare doesn't publish a limit, so the program refuses more than 20.
 - The sculpture has the colors of the art until step 5, where it gets the colors of the filament. People compare it with their photo first, and a light green hill that showed up yellow there looked like a mistake.

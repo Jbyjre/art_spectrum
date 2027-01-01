@@ -23,18 +23,19 @@ import { View } from './view3d.js';
 
 const STEPS = { photo: drawPhotoStep, blobs: drawBlobsStep, rub: drawRubStep, shape: drawShapeStep, print: drawPrintStep };
 const derive = new Derived(), shelf = new Shelf();
-// The first helper shapes the sculpture. A second one adds the fine detail and looks at
-// photos nobody opened yet, so it never holds up the next change.
-const shaper = new Helper('finder', () => { shaping = ''; });
-const spare = navigator.hardwareConcurrency >= 4 && !(navigator.deviceMemory < 4) ? new Helper('detail') : null;
+// One helper shapes the sculpture, and on a good computer another one adds the fine detail, so
+// that never holds up the next change. Finders look for the art in photos. Those need a lot
+// of memory, so they go away when there is nothing left to look at.
+const cores = navigator.hardwareConcurrency || 2, strong = cores >= 4 && !(navigator.deviceMemory < 4), REST = 15000;
+const shaper = new Helper('shaper', { fresh: () => { shaping = ''; } }), spare = strong ? new Helper('detail') : null;
+const finders = [new Helper('finder', { rest: REST }), ...(strong && cores >= 8 && !(navigator.deviceMemory < 8) ? [new Helper('finder 2', { rest: REST, late: true })] : [])];
 let image = null, turns = 0, shaping = '', wanted = '', timer = 0, sharpening = false, looking = false, later = null, wish = null, touching = false, going = Promise.resolve();
 
 const app = {
   steps: new History(), rolls: loadRolls(), readings: new Readings(), step: 'photo', derived: null, made: null, sliding: false, finding: false, view: new View($('view')),
-  shelf, spare, shaper, moves: { done: [], undone: [] }, touchedAt: 0,
+  shelf, finders, strong, moves: { done: [], undone: [] }, touchedAt: 0,
   get work() { return app.steps.work; },
   set work(work) { app.steps.work = work; },
-  get busy() { return shaper.busy || looking; },
 
   tell: (el, words) => say(el, words),
   // The shape on screen, unless it was made for another crop, photo or set of taps.
@@ -47,6 +48,7 @@ const app = {
   },
 
   ask: (job, plan, how) => shaper.ask(job, plan, how),
+  look: (job, plan, how) => (finders.find((f) => !f.busy) || finders[0]).ask(job, plan, { ...how, first: true }),
   lookAhead: () => lookAhead(app),
   slow: spare || shaper,        // for long jobs, so the page can go on
   plan() {
@@ -151,7 +153,7 @@ const app = {
         app.finding = search = id + key;
         app.draw();
       };
-      const found = await seek(app.work, image, app.ask, { zoom, closer, stale });
+      const found = await seek(app.work, image, app.look, { zoom, closer, stale });
       if (!found || stale()) return;
       Object.assign(app.work, found);
       app.finding = false;
@@ -428,7 +430,11 @@ document.addEventListener('keydown', (e) => {
 });
 for (const how of ['pointerdown', 'keydown']) document.addEventListener(how, () => { app.touchedAt = performance.now(); }, { passive: true, capture: true });
 
-shelf.told = (ok) => { $('not-saved').hidden = ok; drawPieces(app); };
+shelf.told = (ok, full) => {
+  $('not-saved').hidden = ok;
+  $('not-saved').textContent = full ? 'There is no room left in this browser to keep all your work. Take off pieces you don\'t need, or press Save project before you close the page.' : "This browser won't let the page keep your work. Use Save project before you close it.";
+  drawPieces(app);
+};
 shelf.parted = () => { say($('photo-note'), 'This piece was changed in another tab too. Both are kept, and this tab has its own copy now.'); drawPieces(app); };
 // Another tab changed something. The piece shown here follows, unless someone is busy with it.
 const follow = async () => {
@@ -468,3 +474,5 @@ try {
   app.explain($('photo-note'), problem);
 }
 lookAhead(app);
+// From now on the page also opens without the internet.
+if (!navigator.connection?.saveData) navigator.serviceWorker?.register('sw.js').catch(() => {});

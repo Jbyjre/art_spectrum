@@ -73,7 +73,7 @@ export async function edited(app, line) {
     if (full(app)) return;
     let next = tap ? null : brushed(map, line, wide, fresh);
     if (tap) {
-      const { width, height, data } = picture, { runs } = await app.ask('grow', { picture: { width, height, data }, at: line[0] });
+      const { width, height, data } = picture, { runs } = await app.look('grow', { picture: { width, height, data }, at: line[0] });
       if (app.derived.map !== map) return;
       next = placed(map, runs, fresh);
     }

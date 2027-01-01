@@ -203,8 +203,9 @@ function moving(bumps, swing, line) {
 }
 
 // What a slide says: its dips from 0 to 100 along the way, how strongly the
-// light swung, its eight bands, and whether it is any good.
-export function judge(heard, { hand = null } = {}) {
+// light swung, its eight bands, and whether it is any good. For white and black paper
+// only the light counts, and then `bands` is true.
+export function judge(heard, { hand = null, bands = false } = {}) {
   const samples = heard.filter((s) => !s.air), all = netOf(samples);
   let net = all.length > 40 ? onTheArt(all) : all;
   const long = net.length ? (net.at(-1).ms - net[0].ms) / 1000 : 0;
@@ -216,12 +217,14 @@ export function judge(heard, { hand = null } = {}) {
 
   if (long > 0.98 * (LONGEST / 1000)) return { ok: false, words: 'That took more than two minutes, so it stopped by itself. Slide for about 3 seconds.' };
   const usually = median(net.map((s) => s.level)), darks = samples.filter((s) => !s.lit && s.ms >= net[0].ms && s.ms <= net.at(-1).ms);
-  if (usually < 2.5 * median(net.map((s) => s.grain))) return { ok: false, words: "Hardly any light came back. Look at the sensor: its two small lights should be on. If they are, rest its front edge on the art." };
+  // With less light than this, smooth and rough look the same.
+  if (usually < (bands ? 2.5 : 20) * median(net.map((s) => s.grain))) return { ok: false, words: "Hardly any light came back. Look at the sensor: its two small lights should be on. If they are, rest its front edge on the art." };
   const jumps = darks.length > 5 ? median(darks.slice(1).map((s, i) => Math.abs(s.clear - darks[i].clear))) / usually : 0;
   if (jumps > SHAKY) return { ok: false, words: 'The light in the room flickers too much. Turn that lamp off, or shade the sensor with your hand, and slide again.' };
 
   let { which, groups, steps, out, bumps } = bumpsIn(net);
-  const swing = swingOf(bumps), line = linesFor(1, hand)[1];
+  const swing = swingOf(bumps), line = linesFor(1, hand)[1], [a, b] = stopped(bumps), still = ((b - a) * long) / bumps.length, rests = swingOf([...bumps.slice(0, a), ...bumps.slice(b)]) > line && still > Math.max(0.7, 0.18 * long);
+  if (!bands && rests && still > Math.max(4, 0.5 * long)) return { ok: false, words: `Your hand stopped for ${Math.round(still)} seconds on the way. Slide again in one go.` };
   let [from, to] = moving(bumps, swing, line);
   // A hand that rests before it starts leaves light without bumps, and so does a
   // smooth part of the art. Only a short rest is left out.
@@ -250,26 +253,32 @@ export function judge(heard, { hand = null } = {}) {
   net.forEach((s, i) => { if (kinds[i] === main) { seen[s.half]++; s.bands.forEach((v, b) => { light[4 * s.half + b] += v; }); } });
   light.forEach((v, b) => { light[b] = v / (seen[b >> 2] || 1); });
 
+  // Bumps go by too fast or too slowly then, so smooth might not be true.
+  if (!bands && plainPart === 1 && long < 1.8) return { ok: false, words: "That was too quick to tell if it's smooth or rough. Slide for about 3 seconds." };
+  if (!bands && long > 6 && plainPart > (long > 8 ? 0.7 : 0.999)) return { ok: false, words: `That took ${Math.round(long)} seconds, too long to tell smooth from rough. Slide in one go, in about 3 seconds.` };
+  // A sensor that rests on the art keeps its distance. One that floats above it doesn't.
+  const drift = sorted(blur(steps.slice(from, to), 15).slice(12, -12)), floats = swing < 0.1 && drift.length > 40 && 1 - Math.exp(at(drift, 0.05) - at(drift, 0.95)) > 0.22;
+
   const room = median(net.map((s) => s.room / (s.room + s.level))), colors = groups.filter((g) => g.count > 0.12 * net.length).length;
   const notes = [];
   if (plainPart === 1) notes.push('It feels smooth here, so this part stays plain.');
-  else notes.push(`${plainPart > 0.25 ? 'Part of it is smooth and stays plain. The rest is rough' : 'It feels rough'}: the light jumped by ${Math.round(100 * swing)}%.`);
+  else notes.push(`${plainPart > 0.25 ? 'Part of it is smooth and stays plain. The rest is rough' : 'It feels rough'}: the light jumped by ${Math.round(100 * Math.max(swing, at(sorted(rough), 0.9) / 1000))}%.`);
+  if (floats) notes.push('The light drifted a lot. If the sensor floated above the art, do this row again with its front edge resting on it.');
   if (colors > 1) notes.push('It crossed into another color, and the page allowed for that.');
   if (room > 0.5) notes.push('A lot of room light got in. Shading the sensor with your hand helps.');
   if (lost > 0.1) notes.push('Some readings got lost, and the gaps were filled in.');
-  const still = (stopped(bumps) * long) / bumps.length;
-  if (swing > line && still > Math.max(0.7, 0.18 * long)) notes.push(`The light stayed the same for ${still.toFixed(1)} seconds in the middle. If your hand stopped there, do this row again.`);
+  if (rests) notes.push(`The light stayed the same for ${still.toFixed(1)} seconds in the middle. If your hand stopped there, do this row again.`);
   if (long < 1.8) notes.push('That was quick. About 3 seconds reads better.');
-  if (long > 9) notes.push('That was slow. About 3 seconds reads better.');
+  if (long > 6) notes.push('That was slow. About 3 seconds reads better.');
   return { ok: true, words: notes.join(' '), dips, rough, swing, light, room, lost, colors, long, span: [start, start + span] };
 }
 
 // The longest stretch without a bump that has bumps on both sides. A hand that stopped leaves one.
 function stopped(bumps) {
-  const jumps = lively(bumps), calm = Math.max(0.03, 0.4 * at(sorted(jumps), 0.7)), edge = 0.12 * jumps.length;
-  let from = 0, most = 0;
-  for (let i = 0; i <= jumps.length; i++) if (i === jumps.length || jumps[i] > calm) { if (from > edge && i < jumps.length - edge) most = Math.max(most, i - from); from = i + 1; }
-  return most;
+  const jumps = lively(bumps), calm = Math.max(0.03, 0.4 * at(sorted(jumps), 0.7)), edge = Math.min(40, 0.12 * jumps.length);
+  let from = 0, longest = [0, 0];
+  for (let i = 0; i <= jumps.length; i++) if (i === jumps.length || jumps[i] > calm) { if (from > edge && i < jumps.length - edge && i - from > longest[1] - longest[0]) longest = [from, i]; from = i + 1; }
+  return longest;
 }
 
 // White paper that comes out darker than black paper means they were swapped.

@@ -69,9 +69,30 @@ test('blocks with something wrong say what it is, in plain words', async () => {
     [block(), false, /top is flat/], [block().subtract(hole(20, 20, 9, 20)), true, /all the way through/], [block().subtract(bars(0.5)), true, /thinner than 0.8 mm/],
     [well().scale(1 / 25.4), true, /another unit/], [well().scale(0.1), true, /another unit/], [well().scale([0.75, 1, 1]), true, /30.0 x 40.0 mm instead of 40 x 40/],
     [block().subtract(hole(3, 20, 9, 8)), true, /sides don't match/], [well().rotate([-90, 0, 0]), true, /lying on its side/], [well().rotate([180, 0, 0]), true, /underside/],
-    [well().subtract(Manifold.cube([30, 50, 3]).translate([5, -5, 1])), true, /hidden under an edge/],
+    [well().subtract(Manifold.cube([30, 50, 3]).translate([5, -5, 1])), true, /hollow where you can't see it/], [well().subtract(Manifold.cube([36, 36, 1.4]).translate([2, 2, 0.3])), true, /hollow where you can't see it/],
   ];
   for (const [solid, ok, why] of cases) { const got = await said(solid); assert.equal(got.ok, ok, `${why} ${got.notes}`); assert.match(got.notes.join(' '), why); }
+});
+
+test('a file of any size is read in parts, and a copy that stopped halfway says so', async () => {
+  // Two million triangles, like a wavy top saved with the finest setting: 105 MB.
+  const n = 1024, view = new DataView(new ArrayBuffer(84 + 50 * (2 * n * n + 2))), at = (i, j) => [(40 * i) / n, (40 * j) / n, 9 + 5 * Math.sin((6 * Math.PI * i) / n) * Math.sin((4 * Math.PI * j) / n)];
+  let k = 0;
+  const put = (...corners) => { corners.forEach((c, i) => c.forEach((v, j) => view.setFloat32(84 + 50 * k + 12 + 12 * i + 4 * j, v, true))); k++; };
+  put([0, 0, 0], [40, 40, 0], [40, 0, 0]);
+  put([0, 0, 0], [0, 40, 0], [40, 40, 0]);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { put(at(i, j), at(i + 1, j), at(i + 1, j + 1)); put(at(i, j), at(i + 1, j + 1), at(i, j + 1)); }
+  view.setUint32(80, k, true);
+  const got = await tileFrom(new Blob([view.buffer]));
+  assert.ok(got.ok);
+  assert.ok(Math.abs(mean(got.tile) - 0.5) < 0.01, `${mean(got.tile)}`);
+  const small = new Uint8Array(file(well()));
+  const half = await tileFrom(small.slice(0, small.length / 2).buffer);
+  assert.equal(half.ok, false);
+  assert.match(half.notes[0], /Part of this file is missing/);
+  const wordy = `solid well\n${'facet normal 0 0 0\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\n'.repeat(60000)}endsolid`;
+  assert.match((await tileFrom(words(wordy))).notes[0], /flat/, 'written-out files are read in parts too');
+  await assert.rejects(tileFrom(Object.assign(new Blob(['x']), { slice: () => ({ arrayBuffer: () => Promise.reject(new Error('gone')) }) })), /can't be read right now/);
 });
 
 test('turning, flipping and other units give the same pattern', async () => {
