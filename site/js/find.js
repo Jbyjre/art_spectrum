@@ -4,7 +4,7 @@
 import { toHex, toLinearByte } from './color.js';
 import { distanceTo, islands, opened } from './grid.js';
 import { NONE, pack } from './shapemap.js';
-import { calm, labOf, patches, shapesFrom, unlike } from './regions.js';
+import { calm, labOf, patches, shapesFrom, sharp, unlike } from './regions.js';
 
 const OUT = NONE;
 export const MOST = 12;         // shapes, unless someone asks for more or fewer
@@ -26,14 +26,18 @@ const averages = (labels, count, values) => {
 };
 
 export function prepare(picture) {
-  const { width: w, height: h } = picture, raw = labOf(picture), lab = calm(raw, w, h), { labels, count } = patches(lab, w, h);
+  const { width: w, height: h } = picture, raw = labOf(picture), lab = sharp(calm(raw, w, h), w, h), { labels, count } = patches(lab, w, h);
   return { w, h, raw, lab, labels, count };
 }
+
+// The network looks twice, and `both` is what it saw each time. A cup beside the piece
+// that it mostly saw once stays out.
+const trusted = ({ mask, size }, both) => { let n = 0; if (both) mask.forEach((v, k) => { n += v && both[k] > 0.35; }); return !both || n > 0.25 * size; };
 
 // The part of the picture that is the piece, by what the network saw. Edges come from the
 // patches, which follow the colors. Where piece and table look alike, one patch covers
 // some of both, and the network's own edge decides. Specks go, small gaps close.
-export function pieceOf({ w, h, labels, count }, look) {
+export function pieceOf({ w, h, labels, count }, look, agreed = null) {
   const much = averages(labels, count, look), yes = averages(labels, count, look.map((v) => (v > 0.6 ? 1 : 0))), size = new Float64Array(count);
   labels.forEach((v) => { size[v]++; });
   const both = yes.map((v, i) => (v < 0.93 && v * size[i] > 40 && (1 - v) * size[i] > 40 ? 1 : 0));
@@ -48,7 +52,7 @@ export function pieceOf({ w, h, labels, count }, look) {
   for (const p of parts) {
     let apart = Infinity;
     if (p.size < FAR * parts[0].size) p.mask.forEach((v, k) => { if (v && main[k] < apart) apart = main[k]; });
-    if (p.size < least || (p.size < FAR * parts[0].size && apart > 0.025 * w)) p.mask.forEach((v, k) => { if (v) mask[k] = 0; });
+    if (p.size < least || (p.size < FAR * parts[0].size && apart > 0.025 * w) || (p !== parts[0] && !trusted(p, agreed))) p.mask.forEach((v, k) => { if (v) mask[k] = 0; });
   }
   for (const gap of islands(mask.map((v) => 1 - v), w, h)) {
     if (gap.size > 0.05 * w * h) continue;
@@ -66,8 +70,9 @@ export function pieceOf({ w, h, labels, count }, look) {
 
 // A crop around the piece when it takes up only part of the photo, or null. Looked at
 // closely it shows more, and photos taken from near and far end up the same.
-export function closer(look, size = 320) {
-  const parts = islands(Uint8Array.from(look, (v) => (v > 0.35 ? 1 : 0)), size, size).filter((p, _, all) => p.size > FAR * all[0].size && p.size > 0.002 * size * size);
+export function closer(look, both = null, size = 320) {
+  const big = islands(Uint8Array.from(look, (v) => (v > 0.35 ? 1 : 0)), size, size).filter((p, _, all) => p.size > FAR * all[0].size && p.size > 0.002 * size * size);
+  const agreed = big.filter((p) => trusted(p, both)), parts = agreed.length ? agreed : big;
   if (!parts.length) return null;
   let [left, top, right, bottom] = [size, size, 0, 0];
   for (const { mask } of parts) mask.forEach((v, k) => { if (v) { const x = k % size, y = Math.floor(k / size); left = Math.min(left, x); right = Math.max(right, x + 1); top = Math.min(top, y); bottom = Math.max(bottom, y + 1); } });
@@ -131,9 +136,9 @@ export function shapeAt({ w, h, lab }, { x, y }) {
 
 // how: 'piece' keeps what the network saw, 'whole' keeps the whole picture. `ring` is a
 // mask of what someone drew a line around. More shapes means smaller differences count.
-export function find(picture, { seen = null, how = 'whole', ring = null, most = MOST, stop = 15 * Math.min(2, Math.max(0.5, (MOST / most) ** 1.3)), ready = prepare(picture) } = {}) {
+export function find(picture, { seen = null, both = null, how = 'whole', ring = null, most = MOST, stop = 15 * Math.min(2, Math.max(0.5, (MOST / most) ** 1.3)), ready = prepare(picture) } = {}) {
   const { w, h, lab } = ready, look = seen && lookup(picture, seen);
-  let mask = how === 'piece' && look ? pieceOf(ready, look) : null;
+  let mask = how === 'piece' && look ? pieceOf(ready, look, both && lookup(picture, both)) : null;
   if (ring) {
     // The line is drawn loosely. Inside it the network finds the edge, unless it sees next to nothing there.
     const both = mask?.map((v, k) => v & ring[k]), much = (m) => m.reduce((a, b) => a + b, 0);

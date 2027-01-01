@@ -1,6 +1,7 @@
 // Works out everything that follows from the saved work: the color map, the
 // colors, what the sensor said about them and the roll for each one.
 
+import { lit } from './color.js';
 import { colorMap } from './colormap.js';
 import { paintOf } from './find.js';
 import { inCrop } from './marks.js';
@@ -89,7 +90,7 @@ export class Derived {
     const lists = work.colors.map((c, i) => (reads[i] && (work.paper.white || c.reads) ? closestByReading(reads[i], usable) : closestByColor(hexes[i], usable)));
     const picks = pickRolls(lists, hexes);
     out.colors = work.colors.map((c, i) => ({
-      hex: hexes[i], name: c.name || names[i], plain: names[i], guessed: !reads[i], shares: [shares(reads[i] || guesses[i])], photo: shares(guesses[i]), closest: lists[i],
+      hex: hexes[i], shown: lit(hexes[i]), name: c.name || names[i], plain: names[i], guessed: !reads[i], shares: [shares(reads[i] || guesses[i])], photo: shares(guesses[i]), closest: lists[i],
       roll: work.oneColor ? out.baseRoll : findRoll(c.roll) || picks[i], chosen: !!findRoll(c.roll),
     }));
     return out;

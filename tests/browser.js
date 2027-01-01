@@ -41,7 +41,7 @@ let browser, address, pretend;
 before(async () => {
   await new Promise((done) => server.listen(0, done));
   address = `http://localhost:${server.address().port}/`;
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });      // 3D without a graphics card
   pretend = (await readFile(new URL('./pretend.js', import.meta.url), 'utf8')).replace(/^export /gm, '');
 });
 after(async () => { await browser.close(); server.close(); });
@@ -356,6 +356,39 @@ describe('the page', { concurrency: 3 }, () => {
     await done();
   });
 
+  test('steps 3 and 4 show the colors of the art, and step 5 the colors of the filament', async () => {
+    const { page, pick, words, done } = await open(), width = 480, height = 360, data = new Uint8ClampedArray(4 * width * height);
+    // A purple square on paper. No filament in the list is purple.
+    for (let k = 0; k < width * height; k++) { const x = k % width, y = Math.floor(k / width); data.set(x > 110 && x < 370 && y > 70 && y < 290 ? [142, 36, 170, 255] : [250, 249, 246, 255], 4 * k); }
+    await pick('purple.png', png({ width, height, data }));
+    await page.waitForFunction(() => { const words = document.getElementById('take-now').textContent; return words && !/Looking/.test(words); });
+    const purple = async (step) => {
+      await page.click(`#tab-${step}:not([disabled])`);
+      await page.waitForTimeout(300);
+      await page.waitForFunction(() => document.getElementById('shaping').hidden);
+      await page.waitForTimeout(400);
+      return page.evaluate(async (shot) => {
+        const image = new Image(), c = document.createElement('canvas');
+        image.src = `data:image/png;base64,${shot}`;
+        await image.decode();
+        [c.width, c.height] = [image.width, image.height];
+        c.getContext('2d').drawImage(image, 0, 0);
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        let n = 0;       // left of the small pictures in the corner
+        for (let k = 0; k < d.length; k += 4) n += (k / 4) % c.width < 0.7 * c.width && d[k] > 1.5 * d[k + 1] && d[k + 2] > 1.1 * d[k];
+        return n;
+      }, (await page.locator('#view').screenshot()).toString('base64'));
+    };
+    const [scan, sculpture, print, back] = [await purple('rub'), await purple('shape'), await purple('print'), await purple('shape')];
+    assert.ok(scan > 3000 && sculpture > 3000 && back > 3000 && print < 100, `${scan}, ${sculpture}, ${print}, ${back} purple dots`);
+    assert.match(await words('same-roll'), /^Purple will print in .+, because no roll in the list is very close to it/);
+    // In one color it is that color everywhere.
+    await page.click('#tab-print');
+    await page.check('#one-color');
+    assert.ok((await purple('shape')) < 100);
+    await done();
+  });
+
   test('every pattern can be picked, also one from a file, and taken back', async () => {
     const { page, words, done } = await open(), made = async () => { await page.waitForTimeout(250); await page.waitForFunction(() => document.getElementById('shaping').hidden); };
     const pattern = (name) => page.check(`[name=pattern][value=${name}]`), picked = () => page.evaluate(() => { const { photos, now } = JSON.parse(localStorage.getItem('art-spectrum-piece')), { set, mine } = JSON.parse(now); return [set.pattern, mine?.name ?? '', !!photos[mine?.tile]]; });
@@ -370,14 +403,14 @@ describe('the page', { concurrency: 3 }, () => {
     await upload('flat.stl', file(box), 'top is flat');
     await page.waitForTimeout(400);
     assert.deepEqual(await picked(), ['lace', '', false], 'the lace stays until there is a pattern to use');
-    await upload('bowl.stl', file(box.subtract(Manifold.sphere(16, 48).translate([20, 20, 16]))), 'bowl is on the sculpture');
+    await upload('bowl.stl', file(box.subtract(Manifold.sphere(16, 48).translate([20, 20, 16]))), 'now: bowl');
     await upload('flat.stl', file(box), 'last pattern is still here');
     await page.waitForTimeout(400);
     assert.deepEqual(await picked(), ['mine', 'bowl', true]);
     await page.reload();
     await page.click('#tab-shape');
     await made();
-    assert.match(await words('own-said'), /bowl is on the sculpture/);
+    assert.match(await words('own-said'), /on the sculpture now: bowl/);
     const [saved] = await Promise.all([page.waitForEvent('download', { timeout: 40000 }), page.evaluate(() => document.getElementById('dxf').click())]);
     assert.match(await readFile(await saved.path(), 'latin1'), /P1F?_PATTERN_\d+-\dMM/);
     await page.click('#own-back');

@@ -66,7 +66,7 @@ export class Link {
     try {
       port = await this.serial.requestPort({ filters: PICOS });
     } catch {
-      throw new Problem('No Pico was picked. If the list was empty, the cable may only carry power. Try the cable from a phone or camera that copies files, or do step 2 of Build the sensor first.');
+      throw new Problem('No Pico was picked. If the list was empty, the cable may only carry power. Try the cable from a phone or camera that copies files, or do step 3 of Build the sensor first.');
     }
     await this.open(port);
   }
@@ -135,7 +135,7 @@ export class Link {
       await this.send(`\r${RAW}`);
       if (await this.until(/raw REPL[^>]*>/, 700 + 300 * turn)) break;
       heard += this.heard;
-      if (turn >= 3) throw new Problem(heard.trim() ? "The Pico is running something the page can't stop. Do step 2 of Build the sensor, then connect again." : "The Pico is there, but it isn't running CircuitPython yet. Do step 2 of Build the sensor, then connect again.");
+      if (turn >= 3) throw new Problem(heard.trim() ? "The Pico is running something the page can't stop. Do step 3 of Build the sensor, then connect again." : "The Pico is there, but it isn't running CircuitPython yet. Do step 3 of Build the sensor, then connect again.");
     }
     this.heard = '';
     this.about = null;

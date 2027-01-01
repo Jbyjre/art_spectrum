@@ -4,7 +4,7 @@ import init from '../vendor/manifold.js';
 import { Problem } from './bands.js';
 import { roomiest } from './areas.js';
 import { triangles } from './files3d.js';
-import { artIn, warmUp } from './eye.js';
+import { artIn, twice, warmUp } from './eye.js';
 import { closer, find, prepare, shapeAt } from './find.js';
 import { dipsFor, owner, rowsFor } from './marks.js';
 import { shaded, shadedSkin } from './mesh.js';
@@ -82,22 +82,37 @@ export function blob({ area: which, marks, live }) {
   return { mesh: shadedSkin(mine.face(dipsFor(frame, mine, here.filter((m) => m.kind !== 'paint'), all.filter((m) => m.kind === 'paint')))) };
 }
 
-let ready = null;               // the picture it looked at last, for adding a shape with one tap
+// What the network saw in the last few pictures. Asking for more shapes, or drawing a line
+// around the piece, needs no new look.
+const looks = new Map();
+const markOf = ({ width, height, data }) => { let n = 2166136261; for (let k = 0; k < data.length; k++) n = Math.imul(n ^ data[k], 16777619); return `${width} ${height} ${n}`; };
+
+// The same goes for the patches of one color in the picture it worked on last.
+let patched = { key: '', ready: null };
+function patchesOf(picture) {
+  const key = markOf(picture);
+  if (patched.key !== key) patched = { key, ready: prepare(picture) };
+  return patched.ready;
+}
 
 // Finds the art in a picture and the shapes in the art. `how` is empty until
 // someone says which one it is, so then the network decides.
 // With `zoom` the answer can be only a crop around the piece, to look at again from closer by.
 export async function seek({ picture, how = '', ring = null, most, zoom = false }, see = artIn) {
-  let seen = null, blind = false;
-  try { seen = await see(picture); } catch (problem) { console.error(problem); blind = true; }
-  const kind = how || (seen && seen.whole <= 0 ? 'piece' : 'whole'), near = zoom && seen && !ring && kind === 'piece' && closer(seen.look);
+  const key = see === artIn && markOf(picture), known = (key && looks.get(key)) || {};
+  let blind = false;
+  try { known.once ||= await see(picture); } catch (problem) { console.error(problem); blind = true; }
+  const kind = how || (known.once && known.once.whole <= 0 ? 'piece' : 'whole');
+  if (known.once && kind === 'piece') try { known.twice ||= await twice(picture, known.once, see); } catch (problem) { console.error(problem); }
+  const seen = (kind === 'piece' && known.twice) || known.once || null;
+  if (key) { looks.delete(key); looks.set(key, known); if (looks.size > 4) looks.delete(looks.keys().next().value); }
+  const near = zoom && seen && !ring && kind === 'piece' && closer(seen.look, seen.both);
   if (near) return { closer: near, sure: Math.abs(seen.whole) > 0.8 };
-  ready = prepare(picture);
-  const found = find(picture, { seen: seen?.look, how: kind, ring: ring && within(picture, ring), most, ready });
+  const ready = patchesOf(picture), found = find(picture, { seen: seen?.look, both: seen?.both, how: kind, ring: ring && within(picture, ring), most, ready });
   const { width, height, labels, shapes, lost } = found;
   return { width, height, labels, shapes, lost, how: ring ? 'ring' : found.how, sure: !!how || !!ring || Math.abs(seen?.whole ?? 0) > 0.8, blind, trouble: trouble(ready, found) };
 }
-export const grow = ({ picture, at }) => { if (ready?.w !== picture.width || ready?.h !== picture.height) ready = prepare(picture); return { runs: shapeAt(ready, at) }; };
+export const grow = ({ picture, at }) => ({ runs: shapeAt(patchesOf(picture), at) });
 
 export async function files(K, plan) {
   const { set, printer, rolls, baseRoll, title, names, picture, project, guessed } = plan, made = shape(K, plan, fine(set.size));

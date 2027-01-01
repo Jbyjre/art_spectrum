@@ -33,6 +33,16 @@ export function squeezed({ width: w, height: h, data }) {
   return out;
 }
 
+// The network can miss a gray clay mountain on a gray table in one photo and find it in
+// the mirror image of it. So it looks twice, and the average of both counts. `both` is
+// what it saw each time.
+export async function twice(picture, first, see) {
+  const { width: w, height: h, data } = picture, turned = new Uint8ClampedArray(data.length);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) for (let c = 0, k = 4 * (j * w + i), m = 4 * (j * w + w - 1 - i); c < 4; c++) turned[k + c] = data[m + c];
+  const { look } = await see({ width: w, height: h, data: turned }), other = first.look.map((_, k) => look[k - (k % SIZE) + SIZE - 1 - (k % SIZE)]);
+  return { ...first, look: first.look.map((v, k) => (v + other[k]) / 2), both: first.look.map((v, k) => Math.min(v, other[k])) };
+}
+
 // `look` says for a 320 by 320 grid how much each spot belongs to the art, from 0
 // to 1. `whole` is above 0 when the art fills the photo, and below when it is a
 // piece in a room. Close to 0 means it isn't sure.
