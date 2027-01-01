@@ -125,7 +125,7 @@ The list starts with 15 rolls I read with this sensor. Another sensor, or anothe
 
 ## What was tested, and what wasn't
 
-`npm test` scores the page on 61 pictures: clay, pottery, folded paper, crayon, watercolor, cloth, walls and more, with hands, shadows and messy tables around them. 55 are real photos and 6 are drawn views of a clay landscape on a desk. For each one I wrote down which shapes have to be there and which things belong to the room. The last run kept 91.3 percent of the shapes, let in 2.6 percent of the room, and gave the same answer 94.8 percent of the time when the crop, the size or the light changed. With the same photos shrunk to 200 pixels wide it still kept 87.9 percent. A change to the code that makes one of these much worse fails the test.
+`npm test` scores the page on 61 pictures: clay, pottery, folded paper, crayon, watercolor, cloth, walls and more, with hands, shadows and messy tables around them. 55 are real photos and 6 are drawn views of a clay landscape on a desk. For each one I wrote down which shapes have to be there and which things belong to the room. The last run kept 91.3 percent of the shapes, let in 2.6 percent of the room, and gave the same answer 94.4 percent of the time when the crop, the size or the light changed. With the same photos shrunk to 200 pixels wide it still kept 87.9 percent. A change to the code that makes one of these much worse fails the test.
 
 It also takes 18 drawn pictures all the way to print files, from a kid's crayon drawing to a nearly blank page. Every part has to be closed, pinned, inside the bed of both printers, and printable without supports. Then it makes:
 
