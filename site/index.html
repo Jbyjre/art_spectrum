@@ -38,7 +38,7 @@
       <h1>Step 1: Photo</h1>
       <p id="photo-intro">Pick a photo of your art. It can be a painting, a drawing, clay, anything. Every shape in it turns into a puffy blob you can 3D print.</p>
       <div class="row">
-        <label class="button" for="photo" id="photo-label">Choose a photo</label><input class="hidden-file" type="file" id="photo" accept="image/*">
+        <label class="button" for="photo" id="photo-label">Choose a photo</label><input class="hidden-file" type="file" id="photo" accept="image/*,.heic,.heif">
         <button class="button quiet" type="button" id="try-example">Use the example</button>
       </div>
       <p class="small" id="photo-private">Your photo stays on this computer.</p>
@@ -68,7 +68,7 @@
       <h2>Step 2: Shapes</h2>
       <p id="blob-count" class="now" role="status"></p>
       <p class="note" id="blobs-note" role="status"></p>
-      <p id="if-right">If they look like your art, press Next. Click a shape to rename it or leave it out.</p>
+      <p id="if-right" hidden></p>
       <div class="chips" id="chips" role="group" aria-label="Shapes"></div>
       <div id="one-shape" class="group" hidden>
         <label class="field">Name of this shape <input type="text" id="shape-name" maxlength="30" autocomplete="off"></label>
@@ -123,7 +123,7 @@
       </div>
       <div id="with-rubbing" class="group" hidden>
         <p>Lay thin paper on this part of your art and rub it with the side of a crayon. Take a photo of the paper from straight above.</p>
-        <div class="row"><label class="button" for="rubbing">Choose the photo of the rubbing</label><input class="hidden-file" type="file" id="rubbing" accept="image/*"></div>
+        <div class="row"><label class="button" for="rubbing">Choose the photo of the rubbing</label><input class="hidden-file" type="file" id="rubbing" accept="image/*,.heic,.heif"></div>
       </div>
       <div id="with-paint" class="group" hidden>
         <p>On a part nobody has touched yet, the pattern goes only where you paint.</p>
@@ -318,7 +318,7 @@
 </main>
 
 <footer class="foot">
-  <p><a href="https://github.com/Jbyjre/art_spectrum">The code</a> is free to use under the MIT license. The art finder is <a href="vendor/art-LICENSE.txt">U2-Net-p</a>, run by <a href="vendor/ort-LICENSE.txt">ONNX Runtime Web</a>, and the 3D shapes come from <a href="vendor/manifold-LICENSE.txt">Manifold</a>.</p>
+  <p><a href="https://github.com/Jbyjre/art_spectrum">The code</a> is free to use under the MIT license. The art finder is <a href="vendor/art-LICENSE.txt">U2-Net-p</a>, run by <a href="vendor/ort-LICENSE.txt">ONNX Runtime Web</a>, the 3D shapes come from <a href="vendor/manifold-LICENSE.txt">Manifold</a>, and iPhone photos open with <a href="vendor/heif-LICENSE.txt">libheif</a>.</p>
 </footer>
 <script type="module" src="js/app.js"></script>
 </body>

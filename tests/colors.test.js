@@ -96,6 +96,10 @@ test('a photo that cannot work says why: too dark, blurry, or all one color', ()
   assert.equal(said(() => {}), '');
   assert.match(said((d) => d.forEach((v, k) => { if (k % 4 < 3) d[k] = v * 0.1; })), /very dark/);
   assert.match(said((d) => d.forEach((v, k) => { if (k % 4 < 3) d[k] = 120 + v / 40; })), /nearly the same/);
+  // A pen drawing on white paper is neither dark nor all one color, and a tiny one is small.
+  const pen = (size) => (d, w) => { for (let k = 0; k < d.length / 4; k++) { const x = ((k % w) - w / 4) / size, y = (Math.floor(k / w) - w / 4) / size, ink = x > 0 && x < 60 && Math.abs(y - 8 * Math.sin(x / 8)) < 4; for (let c = 0; c < 3; c++) d[4 * k + c] = ink ? 30 : 235; } };
+  assert.equal(said(pen(4)), '');
+  assert.match(said(pen(1)), /very small/);
   assert.match(said((d, w) => { for (let c = 0; c < 3; c++) blur(Float32Array.from({ length: d.length / 4 }, (_, k) => d[4 * k + c]), w, d.length / 4 / w, 4).forEach((v, k) => { d[4 * k + c] = v; }); }), /blurry/);
 });
 

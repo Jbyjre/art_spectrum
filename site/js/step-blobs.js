@@ -107,6 +107,7 @@ export function drawBlobsStep(app) {
   const count = work.colors.length, name = names[chosen];
   $('blob-count').textContent = finding ? 'Looking for the shapes in your photo.' : count ? `${count} ${count === 1 ? 'shape' : 'shapes'} found.` : 'No shapes yet.';
   $('if-right').hidden = !count;
+  $('if-right').textContent = count === 1 ? 'If it looks like your art, press Next. To get more shapes, open Fix the shapes.' : 'If they look like your art, press Next. Click a shape to rename it or leave it out.';
   $('fix-words').textContent = `Fix the shapes${!finding && work.lost.length ? ` (${work.lost.length} ${work.lost.length === 1 ? 'color' : 'colors'} left out)` : ''}`;
   if (!count && !finding && work.map) $('fix').open = true;
   $('holding').textContent = {

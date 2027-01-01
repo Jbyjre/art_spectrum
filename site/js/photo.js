@@ -2,6 +2,7 @@
 
 import { Problem } from './bands.js';
 import { MAP_WIDTH } from './colormap.js';
+import { isHeic, openHeic } from './heic.js';
 
 const MOST = 1200;              // pixels on the long side, plenty to tap on
 
@@ -15,7 +16,8 @@ export async function openPhoto(file) {
   } catch {
     picture = await asImage(file);
   }
-  if (!picture) throw new Problem(/\.hei[cf]$/i.test(file.name) || /hei[cf]/.test(file.type) ? "This browser can't open iPhone HEIC photos. Save it as a JPG and choose that, or open this page in Safari." : "That file won't open as a picture. It may be damaged. Try a JPG or PNG.");
+  if (!picture && await isHeic(file)) picture = await openHeic(file);
+  if (!picture) throw new Problem("That file won't open as a picture. It may be damaged. Try a JPG or PNG.");
   const width = picture.width || 1000, height = picture.height || 1000;
   if (Math.min(width, height) < 24) throw new Problem(`That picture is only ${width} by ${height} dots, too small to find shapes in. Use a bigger one.`);
   if (blank(picture)) throw new Problem('That picture is empty, one flat color from edge to edge. The file may be damaged. Try another photo.');

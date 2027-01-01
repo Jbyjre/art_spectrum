@@ -163,7 +163,7 @@ export function setUpRub(app) {
     app.touch(blob);
     if (stay) pick(app, blob);
     else { const next = nextBlob(app); if (next >= 0) pick(app, next); else pick(app, blob); }
-    say(note, `Kept, on the ${name}. ${said.words}${other ? ` The paint looked more like the ${other}. If you were on that one, move the slide in the list below.` : ''}`);
+    say(note, `Kept, on the ${name}. ${said.words}${other ? ` The paint looked more like the ${other}. If you were on that one, open All parts and move the slide there.` : ''}`);
   }
 
   function live() {
