@@ -60,6 +60,7 @@ label:has(+ .hidden-file:focus-visible) { outline: 3px solid var(--go); outline-
 .tabs button[aria-selected='true'] { background: var(--go); border-color: var(--go); color: #fff; font-weight: bold; }
 /* every piece in a row, to go from one to the next */
 .work.many { grid-template-rows: auto auto minmax(0, 1fr); }
+.work:has(> [inert]) { cursor: progress; }
 .shelf { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 1rem; border-bottom: 1px solid var(--line); min-width: 0; }
 .shelf > b, .shelf > button, #adding { flex: none; white-space: nowrap; }
 .shelf ul { display: flex; flex-wrap: wrap; gap: 0.4rem; list-style: none; margin: 0; padding: 3px; max-height: 6.4rem; overflow: auto; min-width: 0; }

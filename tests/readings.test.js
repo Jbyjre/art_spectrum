@@ -31,6 +31,27 @@ test('the spreadsheet has every reading, what the hand was doing, and every slid
   assert.ok(rows.at(-1).includes(`"'=HYPERLINK(""x""), ""green"""`), 'a name never turns into a formula');
 });
 
+test('when the browser closes its database, as after a long sleep, it opens again', async () => {
+  const rows = new Map(), all = [], list = () => ({ result: [...rows.values()] });
+  const database = { open() {
+    const ask = {}, base = { shut: false, close() {}, transaction() {
+      if (base.shut) throw new Error('closed');
+      const work = { objectStore: () => ({ put: (s) => rows.set(s.id, s), count: () => ({ result: rows.size }), index: () => ({ getAll: list }), getAll: list, clear() {} }) };
+      setTimeout(() => work.oncomplete());
+      return work;
+    } };
+    all.push(base);
+    ask.result = base;
+    setTimeout(() => ask.onsuccess());
+    return ask;
+  } }, readings = new Readings(database), { slide: one } = slide(), { slide: two } = slide();
+  await readings.add(one);
+  for (const base of [...all]) { base.shut = true; base.onclose?.(); }
+  await readings.add(two);
+  assert.equal(rows.size, 2);
+  assert.equal((await readings.of(one.piece)).length, 2);
+});
+
 test('a browser that blocks its database still keeps the slides until the page closes', async () => {
   for (const database of [undefined, { open() { throw new Error('blocked'); } }, { open() { const ask = {}; setTimeout(() => ask.onerror()); return ask; } }]) {
     const all = new Readings(database), { slide: one } = slide(), { slide: two } = slide({ piece: 'b' });
