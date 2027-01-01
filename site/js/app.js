@@ -29,7 +29,7 @@ const derive = new Derived(), shelf = new Shelf();
 const cores = navigator.hardwareConcurrency || 2, strong = cores >= 4 && !(navigator.deviceMemory < 4), REST = 15000;
 const shaper = new Helper('shaper', { fresh: () => { shaping = ''; } }), spare = strong ? new Helper('detail') : null;
 const finders = [new Helper('finder', { rest: REST }), ...(strong && cores >= 8 && !(navigator.deviceMemory < 8) ? [new Helper('finder 2', { rest: REST, late: true })] : [])];
-let image = null, turns = 0, shaping = '', wanted = '', timer = 0, sharpening = false, looking = false, later = null, wish = null, touching = false, going = Promise.resolve(), opening = Promise.resolve(), held = null;
+let image = null, turns = 0, shaping = '', wanted = '', timer = 0, sharpening = false, looking = false, later = null, wish = null, touching = false, going = Promise.resolve(), opening = Promise.resolve(), switching = false, held = null;
 
 const app = {
   steps: new History(), rolls: loadRolls(), readings: new Readings(), step: 'photo', derived: null, made: null, sliding: false, finding: false, view: new View($('view')),
@@ -57,8 +57,9 @@ const app = {
   },
 
   // Puts other work on the page, for the same piece. Only the newest counts, so a photo that
-  // opens slowly never lands on top of a later one.
+  // opens slowly never lands on top of a later one. With another piece on its way it's too late.
   async start(work, noted = true, join = false) {
+    if (switching) return false;
     const turn = ++turns, same = work.photo === app.work.photo;
     let picture = null;
     hold(!same);
@@ -79,9 +80,10 @@ const app = {
   async switchTo(id, step) {
     const turn = ++turns, leaving = app.steps;
     hold(id !== leaving.id);
-    if (id === leaving.id) { app.go(step); return true; }
+    shelf.opened(id || '');       // also when somebody clicks right back to the one that is still on the page
+    switching = id !== leaving.id;
+    if (!switching) { app.go(step); return true; }
     restSensor();
-    shelf.opened(id || '');
     try {
       if (leaving.work.photo) await shelf.write(leaving);
       const steps = (id && await shelf.open(id)) || new History(), picture = steps.work.photo ? await pictureFrom(steps.work.photo) : null;
@@ -95,7 +97,7 @@ const app = {
       if (turn !== turns) return false;
       shelf.opened(leaving.id);
       throw new Problem(`The photo of ${shelf.nameOf(id)} can't be read any more. Add that photo again. The other pieces are fine.`, { cause: problem });
-    } finally { if (turn === turns) hold(false); }
+    } finally { if (turn === turns) switching = hold(false); }
     for (const note of ['photo-note', 'blobs-note', 'rub-note', 'shape-note']) say($(note), '');
     app.go(step);
     app.findBlobs();
@@ -355,6 +357,7 @@ function hold(on) {
   clearTimeout(held);
   held = on ? setTimeout(hold, 4000, false) : null;       // never for good, whatever happens
   for (const el of document.querySelectorAll('#work > .tabs, #panel, #stage')) el.inert = on;
+  return on;
 }
 
 // The blobs as flat colored shapes, between the photo and the sculpture.
