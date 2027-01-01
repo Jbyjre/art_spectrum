@@ -13,6 +13,8 @@ const point = (p) => Array.isArray(p) && p.length === 2 && p.every(near);
 const numbers = (v, long) => Array.isArray(v) && v.length === long && v.every(number);
 const taps = (v) => list(v).filter((t) => near(t?.x) && near(t?.y)).map(({ x, y }) => ({ x, y }));
 
+export const steady = (v) => (number(v) && v > 0 && v < 0.1 ? v : null);
+
 const MARKS = {
   slide: (m) => point(m.from) && point(m.to) && numbers(m.dips, m.dips?.length) && m.dips.length > 1 && numbers(m.light, 8) && number(m.swing),
   rubbing: (m) => point(m.from) && point(m.to) && m.size > 1 && numbers(m.dips, m.size * m.size),
@@ -42,6 +44,7 @@ export function checkedWork({ smooth, outs, ...work }) {
     ...(old ? { smooth: between(smooth, [0, 8], 2), outs: taps(outs) } : {}),
     map: map ? { width: map.width, height: map.height, runs: work.map.runs } : null, colors: map || old ? colors : [], lost,
     marks: list(work.marks).filter((m) => Object.hasOwn(MARKS, m?.kind) && MARKS[m.kind](m)).map((m) => (m.rough && !numbers(m.rough, m.dips?.length) ? { ...m, rough: undefined } : m)),
+    hand: steady(work.hand),
     paper: Object.fromEntries(['white', 'black'].map((k) => [k, numbers(work.paper?.[k], 8) ? work.paper[k] : null])),
     printer: Object.hasOwn(PRINTERS, work.printer) ? work.printer : 'u1', baseRoll: words(work.baseRoll, 60) || 'black', oneColor: work.oneColor === true, example: work.example === true,
   };

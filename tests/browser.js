@@ -56,6 +56,12 @@ async function open({ before: first = '', ...how } = {}) {
   return { page, context, words, pick, errors, done: async () => { await context.close(); assert.deepEqual(errors, []); } };
 }
 const kid = photo('a kid’s crayon drawing');
+// The first slide goes over a smooth table.
+const overTable = async (page) => {
+  await page.waitForTimeout(700);
+  await page.evaluate(() => pico.slide({ seconds: 2, paint: () => 'wood' }));
+  await page.waitForFunction(() => /Got it/.test(document.getElementById('rub-note').textContent));
+};
 const arrow = (page) => page.waitForFunction(() => document.querySelectorAll('#blob-rows li').length > 0);
 
 describe('the page', { concurrency: 3 }, () => {
@@ -104,19 +110,24 @@ describe('the page', { concurrency: 3 }, () => {
 
   test('from a picture to print files, with the cable pulled on the way', async () => {
     const { page, words, pick, done } = await open(), marks = () => page.locator('.mark-row').count();
-    const slide = async (deep, seconds = 1.6, paint = 'gray') => { await page.evaluate(([d, s, p]) => pico.slide({ seconds: s, bumps: waves(3, d), paint: () => p }), [deep, seconds, paint]); await page.waitForFunction(() => !/^Reading/.test(document.getElementById('rub-note').textContent)); };
+    const slide = async (deep, seconds = 1.6, paint = 'gray') => { await page.evaluate(([d, s, p]) => pico.slide({ seconds: s, bumps: waves(12, d), paint: () => p }), [deep, seconds, paint]); await page.waitForFunction(() => !/^Reading/.test(document.getElementById('rub-note').textContent)); };
     await pick('art.png', png(kid));
     await page.waitForSelector('#tab-rub:not([disabled])');
     await page.click('#tab-rub');
     await page.click('#sensor-box button');
     await page.waitForSelector('#while-on:not([hidden])');
+    assert.match(await words('rub-now'), /smooth table/);
+    await page.waitForTimeout(700);
+    await slide(1.5);
+    assert.match(await words('rub-note'), /jumped a lot on that table/);
+    await overTable(page);
     await arrow(page);
     await page.waitForTimeout(900);
-    await slide(2.5);
+    await slide(1.5);
     assert.match(await words('rub-note'), /Kept/);
     assert.equal(await marks(), 1);
 
-    const cut = page.evaluate(() => pico.slide({ seconds: 2, bumps: waves(3, 2) }));
+    const cut = page.evaluate(() => pico.slide({ seconds: 2, bumps: waves(14, 1.5) }));
     await page.waitForTimeout(800);
     await page.evaluate(() => pico.unplug());
     await page.waitForFunction(() => /cut off/.test(document.getElementById('rub-note').textContent));
@@ -128,7 +139,7 @@ describe('the page', { concurrency: 3 }, () => {
 
     await slide(0);
     assert.match(await words('rub-note'), /smooth/);
-    await slide(2.5, 0.3);
+    await slide(1.5, 0.3);
     assert.match(await words('rub-note'), /quick.*Nothing was changed/);
     assert.equal(await marks(), 2);
 
@@ -149,7 +160,7 @@ describe('the page', { concurrency: 3 }, () => {
     assert.equal(await marks(), 2);
 
     await page.click('#kept-readings summary');
-    await page.waitForFunction(() => /from 6 slides/.test(document.getElementById('reading-count').textContent));
+    await page.waitForFunction(() => /from 8 slides/.test(document.getElementById('reading-count').textContent));
     const [table] = await Promise.all([page.waitForEvent('download'), page.click('#csv')]), rows = (await readFile(await table.path(), 'utf8')).split('\r\n');
     assert.ok(rows.length > 600 && /^slide,name,part/.test(rows[0]), `${rows.length} rows`);
 
@@ -269,9 +280,10 @@ describe('the page', { concurrency: 3 }, () => {
     await page.waitForFunction(() => /No Pico was picked/.test(document.getElementById('sensor-box').textContent));
     await page.click('#sensor-box button');
     await page.waitForSelector('#while-on:not([hidden])');
+    await overTable(page);
     await arrow(page);
     await page.waitForTimeout(700);
-    page.evaluate(() => pico.slide({ seconds: 3, bumps: waves(3, 2) })).catch(() => {});
+    page.evaluate(() => pico.slide({ seconds: 3, bumps: waves(14, 1.5) })).catch(() => {});
     await page.waitForFunction(() => /^Reading/.test(document.getElementById('rub-note').textContent));
     await pick('other.png', png(photo('a pet')));
     await page.waitForFunction(() => document.querySelector('[data-step=photo]').getAttribute('aria-selected') === 'true');
@@ -279,7 +291,7 @@ describe('the page', { concurrency: 3 }, () => {
     assert.equal(await page.locator('.mark-row').count(), 0, 'half a slide never lands on another picture');
     await arrow(page);
     await page.waitForTimeout(3500);
-    page.evaluate(() => pico.slide({ seconds: 3, bumps: waves(3, 2) })).catch(() => {});
+    page.evaluate(() => pico.slide({ seconds: 3, bumps: waves(14, 1.5) })).catch(() => {});
     await page.waitForFunction(() => /^Reading/.test(document.getElementById('rub-note').textContent));
     await page.reload();
     await page.waitForSelector('#tab-rub:not([disabled])');
@@ -323,9 +335,10 @@ describe('the page', { concurrency: 3 }, () => {
     await page.click('#tab-rub:not([disabled])');
     await page.click('#sensor-box button');
     await page.waitForSelector('#while-on:not([hidden])');
+    await overTable(page);
     await arrow(page);
     await page.waitForTimeout(700);
-    await page.evaluate(() => pico.slide({ seconds: 2, bumps: waves(3, 2) }));
+    await page.evaluate(() => pico.slide({ seconds: 2, bumps: waves(14, 1.5) }));
     await page.waitForFunction(() => document.querySelectorAll('.mark-row').length === 1);
     await page.goto(`${address}test.html`);
     await page.goBack();
@@ -352,18 +365,20 @@ describe('the page', { concurrency: 3 }, () => {
     await page.click('#tab-rub:not([disabled])');
     await page.click('#sensor-box button');
     await page.waitForSelector('#while-on:not([hidden])');
+    await page.click('#table');              // skips the table
+    assert.doesNotMatch(await words('rub-now'), /table/);
     await page.click('#kept-readings summary');
     await page.waitForTimeout(700);
-    await page.evaluate(() => pico.slide({ seconds: 1.5, bumps: waves(3, 2) }));
+    await page.evaluate(() => pico.slide({ seconds: 1.5, bumps: waves(14, 1.5) }));
     assert.match(await words('rub-note'), /no arrow yet/);
     await page.waitForFunction(() => /from 1 slide/.test(document.getElementById('reading-count').textContent));     // kept all the same
-    const hand = page.evaluate(() => pico.slide({ seconds: 7, bumps: waves(3, 2) }));
+    const hand = page.evaluate(() => pico.slide({ seconds: 7, bumps: waves(14, 1.5) }));
     await arrow(page);
     await page.waitForTimeout(400);
     assert.ok(await drawn(), 'the sculpture shows while the hand moves');
     await hand;
     assert.equal(await page.locator('.mark-row').count(), 0, 'nobody could know which row that was');
-    await page.evaluate(() => pico.slide({ seconds: 2, bumps: waves(3, 2) }));
+    await page.evaluate(() => pico.slide({ seconds: 2, bumps: waves(14, 1.5) }));
     await page.waitForFunction(() => document.querySelectorAll('.mark-row').length === 1);
     await done();
   });
@@ -388,7 +403,7 @@ describe('the page', { concurrency: 3 }, () => {
       await pick('art.png', png(kid));
       await page.waitForSelector('#tab-rub:not([disabled])');
       page.on('dialog', (d) => d.dismiss().catch(() => {}));
-      await page.evaluate(() => { HTMLAnchorElement.prototype.click = () => {}; setInterval(() => { if (Math.random() < 0.3) pico.slide({ seconds: 0.4 + 1.5 * Math.random(), bumps: waves(3, 2) }); }, 1500); });
+      await page.evaluate(() => { HTMLAnchorElement.prototype.click = () => {}; setInterval(() => { if (Math.random() < 0.3) pico.slide({ seconds: 0.4 + 1.5 * Math.random(), bumps: waves(14, 1.5) }); }, 1500); });
       for (let i = 0; i < 150; i++) {
         trail.push(await page.evaluate(([pickOne, a, b]) => {
           const seen = [...document.querySelectorAll('button, input:not([type=file]), select, canvas, summary, [role=tab]')].filter((e) => !e.disabled && e.offsetParent);

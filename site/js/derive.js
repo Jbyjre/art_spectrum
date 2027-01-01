@@ -78,7 +78,7 @@ export class Derived {
     const hexes = out.hexes.map((h) => h || '#808080'), names = nameAll(out.hexes), guesses = hexes.map((h) => guess(h, SPOOLS));
 
     // The slides are saved as they were felt. What counts as rough can change later.
-    out.marks = this.step('marks', [work.marks, JSON.stringify(work.crop), work.set.sense], () => inCrop(work.marks.map((m) => (m.kind === 'slide' ? { ...m, dips: laceFrom(m, work.set.sense) } : m)), work.crop));
+    out.marks = this.step('marks', [work.marks, JSON.stringify(work.crop), work.set.sense, work.hand], () => inCrop(work.marks.map((m) => (m.kind === 'slide' ? { ...m, dips: laceFrom(m, work.set.sense, work.hand) } : m)), work.crop));
     const slides = out.marks.filter((m) => m.kind === 'slide').map((m) => ({ light: m.light, color: colorUnder(out.map, m) })).filter((s) => s.color >= 0);
     out.white = whiteFrom(work.paper, slides, guesses);
     const reads = work.colors.map((c, i) => {

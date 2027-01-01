@@ -2,20 +2,21 @@
 // the rolls someone added. Nothing leaves this browser.
 
 import { Problem } from './bands.js';
-import { checkedRolls, checkedWork } from './checked.js';
+import { checkedRolls, checkedWork, steady } from './checked.js';
 import { newId } from './readings.js';
 import { START } from './sculpture.js';
 
-const WORK = 'art-spectrum-work', PIECE = 'art-spectrum-piece', ROLLS = 'art-spectrum-rolls', VERSION = 3;
+const WORK = 'art-spectrum-work', PIECE = 'art-spectrum-piece', ROLLS = 'art-spectrum-rolls', HAND = 'art-spectrum-hand', VERSION = 3;
 const MOST = 80;                // steps back
 
 // Marks, the crop and the line around a piece go from 0 to 1 across the whole photo.
 // `map` says which shape each spot of the crop belongs to, `lost` holds the colors
 // that went into another shape, and `how` what the photo shows: a 'piece' in a
 // room, the 'whole' picture, or '' to let the page decide. `kept` is what it chose.
+// `hand` is how much the light jumps when this hand slides over something smooth.
 export const fresh = () => ({
   version: VERSION, piece: newId(), title: '', photo: null, example: false, crop: { left: 0, top: 0, right: 1, bottom: 1 }, how: '', ring: null, near: false, found: '', kept: '', sure: true,
-  map: null, colors: [], lost: [], marks: [], paper: { white: null, black: null }, set: { ...START }, printer: 'u1', baseRoll: 'black', oneColor: false,
+  map: null, colors: [], lost: [], marks: [], hand: steady(kept(HAND)), paper: { white: null, black: null }, set: { ...START }, printer: 'u1', baseRoll: 'black', oneColor: false,
 });
 export const freshColor = () => ({ roll: null });
 export const noRolls = () => ({ mine: [], off: [] });
@@ -105,6 +106,8 @@ export function loadRolls() {
   const { mine, off } = { ...noRolls(), ...kept(ROLLS) };
   return { mine: checkedRolls(mine), off: Array.isArray(off) ? off : [] };
 }
+// A hand stays the same from one piece to the next.
+export const keepHand = (hand) => { keep(HAND, JSON.stringify(hand)); return hand; };
 export const saveRolls = (rolls) => keep(ROLLS, JSON.stringify(rolls));
 
 export const toFile = (work, rolls, slides = []) => JSON.stringify({ kind: 'art-spectrum', ...work, rolls: rolls.mine, slides }, null, 1);

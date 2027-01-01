@@ -1,13 +1,13 @@
 // A sensor that misbehaves in every way we could think of. Each time the page
-// has to end up with a good slide or a clear reason, never with made-up dips.
+// has to end up with a good slide or a clear reason, never with made-up lace.
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Link } from '../site/js/link.js';
 import { judge, laceFrom, parseSample, swapped, Watcher } from '../site/js/rub.js';
-import { follows, pretendSerial, slideLines, waves } from './pretend.js';
+import { pretendSerial, slideLines, waves } from './pretend.js';
 
-const BUMPS = waves(3, 2.5);
+const BUMPS = waves(14, 1.5);
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 // Feeds lines through the same steps as the page and returns what it says.
@@ -23,7 +23,7 @@ function join(serial, how = {}) {
   link.tabs = null;
   return link;
 }
-const inPlace = ({ dips }) => follows(dips, BUMPS) > 0.9;
+const laced = (said) => laceFrom(said).filter((v) => v >= 50).length / said.dips.length > 0.9;
 
 const FINE = {
   'a slow sensor': { each: 24, seconds: 4 },
@@ -31,16 +31,16 @@ const FINE = {
   'a third of the readings lost': { lose: 0.33 },
   'a flickering lamp': { room: 0.1, flicker: 0.8 },
   'a bright room': { room: 0.6, air: 4, gain: 5 },
-  'a hand that starts slowly and speeds up': { seconds: 4, pace: (t) => (t < 0 ? 0 : t ** 1.05) },
-  'a very slow hand': { seconds: 9 },
+  'a hand that starts slowly and speeds up': { seconds: 4, pace: (t) => (t < 0 ? 0 : t ** 1.2) },
+  'a slow hand': { seconds: 7 },
   'dark blue paint': { paint: () => 'blue' },
   'two paints with bumps across both': { paint: (x) => (x < 0.4 ? 'red' : 'green') },
 };
 for (const [name, how] of Object.entries(FINE)) {
-  test(`${name}: the dips still land in the right places`, () => {
+  test(`${name}: the bumps still come through`, () => {
     const { said } = hear(slideLines({ bumps: BUMPS, before: 1, after: 1, ...how }));
     assert.equal(said.length, 1, 'one slide');
-    assert.ok(said[0].ok && inPlace(said[0]), `${said[0].words} ${said[0].dips?.join(' ')}`);
+    assert.ok(said[0].ok && laced(said[0]), `${said[0].words} ${said[0].rough?.join(' ')}`);
   });
 }
 
@@ -48,7 +48,7 @@ test('a lamp switched on halfway through does not turn into a bump', () => {
   const lines = slideLines({ bumps: BUMPS, before: 1, after: 1, seconds: 4 }), bright = slideLines({ bumps: BUMPS, before: 1, after: 1, seconds: 4, room: 0.4, air: 3 });
   const { said } = hear(lines.map((l, i) => (i > lines.length / 2 ? bright[i] : l)));
   assert.equal(said.length, 1);
-  assert.ok(said[0].ok && inPlace(said[0]), said[0].dips.join(' '));
+  assert.ok(said[0].ok && laced(said[0]), said[0].rough.join(' '));
 });
 
 test('half of the readings lost gives a reason, not a slide', () => {
@@ -67,7 +67,7 @@ test('a flat surface is called smooth and gets no lace', () => {
   assert.ok(said.ok && said.swing < 0.03 && /stays plain/.test(said.words) && Math.max(...laceFrom(said)) < 50, said.words);
 });
 
-test('nothing happens while the foot is held in the air, even when the room changes', () => {
+test('nothing happens while the sensor is held in the air, even when the room changes', () => {
   const lines = Array.from({ length: 900 }, (_, i) => `S ${i} ${i * 11} ${i % 2} 6 ${+(i % 8 !== 7)} ${[40, 44, 39, 47, 180 + (i > 400 ? 600 : 0) + (i % 5), 3].join(' ')} 0`);
   assert.deepEqual(hear(lines).said, []);
 });
@@ -76,14 +76,14 @@ test('torn lines never become readings', () => {
   const lines = slideLines({ bumps: BUMPS, before: 1, after: 1 }), torn = lines.map((l, i) => (i % 9 === 0 ? l.slice(0, 6 + (i % 23)) : i % 11 === 0 ? `${l.slice(0, 20)}S 4 1` : l));
   const { said } = hear(torn);
   assert.equal(said.length, 1);
-  assert.ok(said[0].ok && inPlace(said[0]));
+  assert.ok(said[0].ok && laced(said[0]));
 });
 
 test('the Pico starts over in the middle of a slide: that slide is dropped and the next one is fine', () => {
   const half = slideLines({ bumps: BUMPS, before: 1, after: 1 }).slice(0, 200), { said, cuts } = hear([...half, ...slideLines({ bumps: BUMPS, before: 1.5, after: 1 })]);
   assert.equal(cuts.length, 1);
   assert.equal(said.length, 1);
-  assert.ok(said[0].ok && inPlace(said[0]));
+  assert.ok(said[0].ok && laced(said[0]));
 });
 
 test('white and black paper swapped is noticed, also when one is much dimmer', () => {
@@ -101,7 +101,7 @@ test('the cable is pulled in the middle of a slide, and the Pico comes back on a
   await wait(900);
   world.slide({ seconds: 2, bumps: BUMPS });
   await wait(700);
-  assert.ok(watcher.down, 'it noticed the foot');
+  assert.ok(watcher.down, 'it noticed the landing');
   world.unplug();
   await wait(200);
   assert.deepEqual([cuts.length, said.length, link.state], [1, 0, 'away']);
@@ -113,7 +113,7 @@ test('the cable is pulled in the middle of a slide, and the Pico comes back on a
   await world.slide({ seconds: 1.6, bumps: BUMPS });
   await link.close();
   assert.equal(said.length, 1);
-  assert.ok(said[0].ok && said[0].swing > 0.2, said[0].words);
+  assert.ok(said[0].ok && said[0].swing > 0.1, said[0].words);
 });
 
 test('a sensor stuck on one number is noticed, and so is its recovery', async () => {

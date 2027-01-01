@@ -1,67 +1,54 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { judge, laceFrom, parseSample, PLACES, soFar, Watcher } from '../site/js/rub.js';
-import { follows, slideLines, waves } from './pretend.js';
+import { handFrom, judge, laceFrom, parseSample, PLACES, soFar, Watcher } from '../site/js/rub.js';
+import { handLines, relief } from './hand.js';
+import { slideLines, waves } from './pretend.js';
 
 const slidesIn = (lines) => { const found = [], w = new Watcher({ lifted: (s) => found.push(s) }); lines.map((l) => parseSample(l)).filter(Boolean).forEach((s) => w.hear(s)); return found; };
-const only = (set) => { const found = slidesIn(slideLines(set)); assert.equal(found.length, 1, `${found.length} slides`); return judge(found[0]); };
+const only = (lines, how) => { const found = slidesIn(lines); assert.equal(found.length, 1, `${found.length} slides`); return judge(found[0], how); };
+const laced = (said, sense, hand) => laceFrom(said, sense, hand).filter((v) => v >= 50).length / PLACES;
 
-test('a slide over bumps comes back as dips in the right places', () => {
-  const got = only({ bumps: waves(4, 1.5) });
-  assert.ok(got.ok && follows(got.dips, waves(4, 1.5)) > 0.9, `${follows(got.dips, waves(4, 1.5))}`);
-  assert.ok(got.swing > 0.2 && got.swing < 0.35, `${got.swing}`);
-});
-
-test('it works for every paint, bright room or dark', () => {
+test('bumps give lace and a smooth surface stays plain, in every paint and any room', () => {
   for (const paint of ['white', 'gray', 'red', 'blue', 'green', 'black']) for (const [room, air] of [[0.02, 0.3], [0.3, 1.5], [0, 0.01]]) {
-    const got = only({ paint: () => paint, room, air, bumps: waves(3, 1.2), gain: paint === 'black' ? 8 : paint === 'white' ? 5 : 6 });
-    assert.ok(got.ok && follows(got.dips, waves(3, 1.2)) > 0.8, `${paint} in room ${room}: ${got.words} ${follows(got.dips, waves(3, 1.2)).toFixed(2)}`);
+    const how = { paint: () => paint, room, air, gain: paint === 'black' ? 9 : paint === 'white' ? 6 : 7 }, rough = only(handLines({ ...how, surface: relief(2, 8, 2) })), flat = only(handLines({ ...how, surface: relief(0, 5) }));
+    assert.ok(rough.ok && laced(rough) > 0.85 && /rough/.test(rough.words), `${paint} in room ${room}: ${rough.words} ${laced(rough)}`);
+    assert.ok(flat.ok && laced(flat) < 0.1, `${paint} in room ${room}: ${flat.words} ${laced(flat)}`);
   }
 });
 
-test('dark paint is not taken for a dip', () => {
-  const flat = only({ paint: (x) => (x < 0.5 ? 'white' : 'blue'), gain: 5 });
-  assert.ok(flat.ok && flat.colors === 2 && flat.swing < 0.06, `${flat.swing} ${flat.colors}`);
-  const bumpy = only({ paint: (x) => (x < 0.45 ? 'red' : 'green'), bumps: waves(5, 1.5) });
-  assert.ok(follows(bumpy.dips, waves(5, 1.5)) > 0.75, `${follows(bumpy.dips, waves(5, 1.5))}`);
-});
-
-test('a smooth surface stays plain, in any paint', () => {
-  for (const [paint, gain] of [['white', 5], ['red', 6], ['blue', 6], ['black', 8]]) {
-    const got = only({ bumps: () => 0, paint: () => paint, gain }), lace = laceFrom(got);
-    assert.ok(got.ok && Math.max(...lace) < 50 && /smooth/.test(got.words), `${paint}: ${got.words} ${lace}`);
-  }
-});
-
-test('smooth and rough parts of one slide are told apart', () => {
-  const rough = (x) => (x < 0.5 ? 0 : waves(9, 1.2)(x)), got = only({ bumps: rough }), lace = laceFrom(got), [smooth, bumpy] = [lace.slice(0, 0.38 * PLACES), lace.slice(0.6 * PLACES)];
-  assert.ok(Math.max(...smooth) < 50, `${smooth}`);
-  assert.ok(Math.max(...bumpy) > 80 && bumpy.filter((v) => v >= 50).length > 0.3 * bumpy.length, `${bumpy}`);
+test('dark paint is not taken for a bump', () => {
+  const flat = only(handLines({ surface: relief(0, 5), paint: (x) => (x < 0.5 ? 'white' : 'blue'), gain: 6 }));
+  assert.ok(flat.ok && flat.colors === 2 && laced(flat) < 0.1, `${flat.colors} ${flat.rough}`);
 });
 
 test('the line between smooth and rough can move later, for old slides too', () => {
-  const got = only({ bumps: waves(6, 0.25) }), open = (sense) => laceFrom(got, sense).filter((v) => v >= 50).length;
-  assert.ok(open(3) === 0 && open(0.3) > 10 && open(0.3) >= open(1), `${open(3)} ${open(1)} ${open(0.3)}`);
+  const got = only(handLines({ surface: relief(0.6, 4, 2) }));
+  assert.ok(laced(got, 3) < 0.1 && laced(got, 0.4) > 0.9 && laced(got, 0.4) >= laced(got), `${laced(got, 3)} ${laced(got)} ${laced(got, 0.4)}`);
   const old = { dips: [50, 50, 50, 50], swing: 0.01 }, bumpy = { dips: [0, 100, 0, 100], swing: 0.3 };
   assert.deepEqual(laceFrom(old), [0, 0, 0, 0]);
   assert.deepEqual(laceFrom(bumpy), [0, 100, 0, 100]);
 });
 
-test('waiting before and after the slide is left out', () => {
-  const got = only({ seconds: 6, bumps: waves(4, 1.5), pace: (t) => Math.min(1, Math.max(0, (t - 0.3) / 0.4)) });
-  assert.ok(follows(got.dips, waves(4, 1.5)) > 0.8, `${follows(got.dips, waves(4, 1.5))}`);
+test('a table slide made later is used for earlier slides too', () => {
+  const got = only(handLines({ surface: relief(0.4, 4, 2) })), steady = handFrom({ ok: true, rough: [5, 6, 7, 8] }), wild = handFrom({ ok: true, rough: [80, 85, 90, 90] });
+  assert.ok(laced(got, 1, steady) > laced(got) && laced(got, 1, wild) < laced(got), `${laced(got, 1, steady)} ${laced(got)} ${laced(got, 1, wild)}`);
+});
+
+test('a short rest before and after the slide is left out', () => {
+  const got = only(handLines({ surface: relief(2, 8, 2), seconds: 4, pace: (t) => Math.min(1, Math.max(0, (t - 0.1) / 0.8)) }));
+  assert.ok(laced(got) > 0.9, `${laceFrom(got)}`);
 });
 
 test('a poor slide says what to do, and a few lost readings do no harm', () => {
   assert.match(judge(slideLines({ seconds: 0.4, before: 0, after: 0 }).map((l) => parseSample(l))).words, /3 seconds/);
-  assert.match(only({ gain: 10, paint: () => 'white' }).words, /too bright/);
+  assert.match(only(slideLines({ gain: 10, paint: () => 'white' })).words, /too bright/);
   assert.match(judge(slideLines({ lose: 0.6, before: 0, after: 0 }).map((l) => parseSample(l))).words, /got lost/);
-  const got = only({ lose: 0.2, bumps: waves(4, 1.5), flicker: 0.5 });
-  assert.ok(got.ok && follows(got.dips, waves(4, 1.5)) > 0.85);
+  const got = only(handLines({ surface: relief(2, 8, 2), lose: 0.2 }));
+  assert.ok(got.ok && laced(got) > 0.85);
 });
 
 test('two slides in a row are two slides, and the space bar can stand in for landing', () => {
-  const a = slideLines({ bumps: waves(4, 1) }), b = slideLines({ bumps: waves(2, 1), first: 400 });
+  const a = slideLines({ bumps: waves(14, 1) }), b = slideLines({ bumps: waves(9, 1), first: 400 });
   assert.equal(slidesIn([...a, ...b]).length, 2);
   const kept = [], w = new Watcher({ lifted: (s) => kept.push(s) });
   slideLines({ paint: () => 'black', gain: 3 }).map((l) => parseSample(l)).forEach((s, i) => { if (i === 60) w.hold(true); w.hear(s); if (i === 250) w.hold(false); });
@@ -74,10 +61,12 @@ test('damaged lines are skipped', () => {
   assert.equal(parseSample('S 12 340 0 6 1 35 96 59 121 700 34 0').n, 12);
 });
 
-test('the dips show up while the hand is still moving', () => {
-  const samples = slideLines({ before: 0, after: 0, bumps: waves(3, 1.5) }).map((l) => parseSample(l)), half = soFar(samples.slice(0, 130));
+test('the lace shows up while the hand is still moving, and a long slide keeps up', () => {
+  const [samples] = slidesIn(handLines({ surface: relief(2, 8, 2) })), start = samples[0].ms, half = soFar(samples.filter((s) => s.ms < start + 1900));
   const filled = half.dips.filter((d) => d !== null).length;
-  assert.ok(filled > 0.4 * PLACES && filled < 0.6 * PLACES, `${filled}`);
-  assert.ok(half.dips.slice(filled).every((d) => d === null));
-  assert.ok(half.swing > 0.2);
+  assert.ok(filled > 0.4 * PLACES && filled < 0.7 * PLACES, `${filled}`);
+  assert.ok(half.dips.slice(filled).every((d) => d === null) && half.dips.slice(0, filled).filter((d) => d >= 50).length > 0.6 * filled, `${half.dips}`);
+  const [long] = slidesIn(handLines({ seconds: 60, far: 300 })), from = performance.now();
+  soFar(long);
+  assert.ok(performance.now() - from < 400, `${Math.round(performance.now() - from)} ms for a minute of readings`);
 });

@@ -28,7 +28,7 @@ const spot = (p) => (p ? p.map((v) => `${Math.round(100 * v)}%`).join(' ') : '')
 
 // A spreadsheet with one line for each reading, then one for each slide.
 export function toCsv(slides) {
-  const out = [row('slide', 'name', 'part', 'reading', 'ms', 'LEDs', 'gain step', 'exposure ms', ...BAND_NAMES, 'clear', 'near infrared', 'too bright')], end = ['', row('slide', 'name', 'when', 'used', 'dips %', 'room light %', 'seconds', 'from', 'to', 'lamp blinks', 'board', 'said')];
+  const out = [row('slide', 'name', 'part', 'reading', 'ms', 'LEDs', 'gain step', 'exposure ms', ...BAND_NAMES, 'clear', 'near infrared', 'too bright')], end = ['', row('slide', 'name', 'when', 'used', 'light jump %', 'room light %', 'seconds', 'from', 'to', 'lamp blinks', 'board', 'said')];
   slides.forEach((slide, i) => {
     const samples = samplesOf(slide), { span: [start, stop] = [-1, Infinity], swing, room, long } = judge(samples), pc = (v) => (v === undefined ? '' : (100 * v).toFixed(1));
     for (const s of samples) {
