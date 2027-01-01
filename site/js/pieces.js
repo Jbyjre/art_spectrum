@@ -10,7 +10,7 @@ import { unzip } from './unzip.js';
 import { settle, together } from './views.js';
 
 const queue = { files: [], now: null, total: 0, done: 0, added: [], bad: [], twice: [], running: false, stopped: false };
-const ahead = { running: new Set(), taken: new Set(), failed: new Set() };
+const ahead = { running: new Set(), taken: new Set() };
 let question = null, drawn = '', shown = '';     // what the newest photos show, what the row shows now, and which piece it went to
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -116,7 +116,7 @@ export async function takeOff(app, ids) {
 
 // While nothing else goes on, the page looks at photos nobody opened yet. First the other
 // photos of the open piece, because someone is waiting for those. Weak computers stop there.
-const waitingFor = (app) => (app.work.found ? app.work.views.filter((v) => !v.found && !ahead.failed.has(v.piece)) : []);
+const waitingFor = (app) => (app.work.found || app.failed.has(app.work.piece) ? app.work.views.filter((v) => !v.found && !app.failed.has(v.piece)) : []);
 const quiet = (app, who) => new Promise((done) => {
   const look = () => (queue.running || app.sliding || who.busy || (!waitingFor(app).length && performance.now() - app.touchedAt < 800) ? setTimeout(look, 250) : done());
   look();
@@ -124,7 +124,7 @@ const quiet = (app, who) => new Promise((done) => {
 function nextLook(app) {
   const view = waitingFor(app).find((v) => !ahead.taken.has(v.piece));
   if (view) return { key: view.piece, id: app.steps.id, photo: view };
-  const card = app.strong && app.shelf.list().find((c) => (!c.looked || c.rest) && c.id !== app.steps.id && !ahead.failed.has(c.id) && !ahead.taken.has(c.id));
+  const card = app.strong && app.shelf.list().find((c) => (!c.looked || c.rest) && c.id !== app.steps.id && !app.failed.has(c.id) && !ahead.taken.has(c.id));
   return card ? { key: card.id, id: card.id, photo: null } : null;
 }
 export const lookAhead = (app) => app.finders.forEach((who) => { if (!ahead.running.has(who)) lookWith(app, who); });
@@ -147,13 +147,15 @@ async function lookWith(app, who) {
       if (next.id !== app.steps.id) await app.shelf.change(next.id, (now) => into(now, view.photo, found));
       else {
         const now = into(app.work, view.photo, found);
-        if (now) { app.work = now; app.changed('found', true); await settle(app); }
+        if (now) { app.work = now; app.changed('found', true); }
       }
-    } catch (problem) { if (!(problem instanceof Stopped)) { ahead.failed.add(next.key); console.error(problem); } }
+    } catch (problem) { if (!(problem instanceof Stopped)) { app.failed.add(next.key); console.error(problem); } }
     ahead.taken.delete(next.key);
+    if (next.id === app.steps.id) await settle(app, true);
     drawPieces(app);
   }
   ahead.running.delete(who);
+  await settle(app);
 }
 
 export function setUpPieces(app) {
@@ -178,6 +180,7 @@ export function drawPieces(app) {
   const list = app.shelf.list(), many = list.length > 1 || (queue.running && queue.total > 1);
   $('work').classList.toggle('many', many);
   $('shelf').hidden = !many;
+  $('how-many').textContent = `Your art (${list.length})`;
   $('adding').textContent = queue.running ? `Opening photo ${Math.min(queue.total, queue.done + 1)} of ${queue.total}` : '';
   $('stop-adding').hidden = !queue.running || queue.total < 2;
   const key = JSON.stringify([app.steps.id, many, list.map((c) => [c.id, c.title, c.number, c.shapes, c.looked, c.photos, c.thumb.length])]);

@@ -6,8 +6,10 @@ import { colorUnder } from './derive.js';
 import { nameColor } from './names.js';
 import { $, make, say } from './page.js';
 import { NONE, pack, placed, ROOM, unpack } from './shapemap.js';
+import { photoStage } from './step-photo.js';
 import { fresh, touched, viewOf } from './store.js';
 
+const SEARCH = 'Looking through your photos for the best one';
 let better = null;        // a photo that would do better, when someone is already past step 1
 
 // Every photo of a piece, always in the order they came in.
@@ -53,22 +55,30 @@ export function rate(views) {
   });
 }
 
-// Once every photo has been looked at, the page goes on with the best one. When someone
-// has already done something with this one, it only says so.
-export async function settle(app) {
-  const { work } = app, views = photosOf(work);
-  if (!work.views.length || !work.found || work.views.some((v) => !v.found)) return;
-  const free = !touched({ ...work, views: [] });
-  if (free && !work.picked) {
-    const rates = rate(views), now = views.findIndex((v) => v.piece === work.piece), best = rates.indexOf(Math.max(...rates));
-    if (rates[best] - rates[now] > 0.25) {
-      if (app.step === 'photo') {
-        if (!(await app.start({ ...swapped(work, views[best].piece), picked: 'page' }, true, true))) return;
-        say($('photo-note'), `Photo ${best + 1} shows your art best, so the shapes come from that one.`);
-      } else better = { id: app.steps.id, piece: views[best].piece };
-    } else if (app.step === 'photo') say($('photo-note'), `Photo ${now + 1} shows your art best.`);
+// What somebody did with this one photo. The page never goes to another one by itself then.
+const worked = (v) => !!(v.marks.length || v.ring || v.found === 'by hand' || (!v.near && (v.how || v.crop.left || v.crop.top || v.crop.right < 1 || v.crop.bottom < 1)) || v.colors.some((c) => c.roll || c.name || c.mine));
+const choosing = ({ work }) => work.views.length > 0 && !work.picked && !worked(work) && !photoStage().circling;
+// Photos nobody has looked at yet. One that can't be looked at never holds up the others.
+const toLook = (app) => photosOf(app.work).filter((v) => !v.found && !app.failed.has(v.piece)).length;
+
+// Once every photo has been looked at, the page goes on with the best one. Past step 1 it
+// only says so. `looked` means that a photo of this piece was looked at just now.
+export async function settle(app, looked = false) {
+  const { work } = app, seen = photosOf(work).filter((v) => v.found), choose = choosing(app);
+  if (!work.views.length || !seen.length) return;
+  if (toLook(app)) { app.draw(); return; }
+  if (choose) {
+    const rates = rate(seen), now = seen.findIndex((v) => v.piece === work.piece), best = rates.indexOf(Math.max(...rates)), { piece } = seen[best], other = now < 0 || rates[best] - rates[now] > 0.25;
+    if (other && app.step === 'photo') {
+      if (!(await app.start({ ...swapped(work, piece), picked: 'page' }, true, true).catch((problem) => console.error(problem)))) return;
+      say($('photo-note'), `Photo ${numberOf(work, piece)} shows your art best, so the shapes come from that one.`);
+    } else {
+      if (other) better = { id: app.steps.id, piece }; else say($('photo-note'), `Photo ${numberOf(work, work.piece)} shows your art best.`);
+      app.work.picked = 'page';
+      app.changed('found', true);
+    }
   }
-  if (app.work.found !== 'by hand') bringBack(app);
+  if ((choose || looked) && app.work.found !== 'by hand') bringBack(app);
   app.draw();
 }
 
@@ -204,15 +214,16 @@ export async function together(app, ids) {
   if (all.length < 2) return;
   const main = all.find(({ work }) => touched({ ...work, views: [] })) || all[0], others = all.filter((one) => one !== main), more = others.flatMap(({ work }) => [viewOf(work), ...work.views]), gone = others.map((o) => o.id);
   if (!(await app.openPiece(main.id, app.step === 'photo' ? 'photo' : app.step))) return;
-  await app.start(withThem(app.work, more));
+  // With more photos there can be a better one than the page picked before.
+  await app.start({ ...withThem(app.work, more), picked: app.work.picked === 'hand' ? 'hand' : '' });
   const { at } = app.steps.now, own = new Set(more.map((v) => v.piece));
   await app.shelf.take(gone);
   app.moved({
     back: async () => { await app.openPiece(main.id); await takeBack(app, at, (work) => without(work, own)); await app.shelf.bring(gone); },
     again: async () => { await app.openPiece(main.id); await doAgain(app, at, (work) => withThem(work, more)); await app.shelf.take(gone); },
   });
-  say($('photo-note'), app.work.views.every((v) => v.found) ? '' : `Looking through your ${1 + app.work.views.length} photos for the best one.`);
-  app.draw();
+  say($('photo-note'), '');
+  if (toLook(app)) app.draw(); else await settle(app, true);
   app.lookAhead();
 }
 
@@ -244,8 +255,9 @@ export function setUpViews(app) {
 }
 
 export function drawViews(app) {
-  const { work } = app, all = photosOf(work), now = all.findIndex((v) => v.piece === work.piece);
-  if (better && (better.id !== app.steps.id || better.piece === work.piece || touched({ ...work, views: [] }))) better = null;
+  const { work } = app, all = photosOf(work), now = all.findIndex((v) => v.piece === work.piece), left = toLook(app), note = $('photo-note'), busy = note.textContent.startsWith(SEARCH);
+  if (left && choosing(app)) { if (busy || !note.textContent) say(note, `${SEARCH}: ${all.length - left + 1} of ${all.length}.`); } else if (busy) say(note, '');
+  if (better && (better.id !== app.steps.id || better.piece === work.piece || worked(work))) better = null;
   $('better').hidden = !better;
   if (better) { const n = numberOf(work, better.piece); $('better-words').textContent = `Photo ${n} shows your art better than this one.`; $('use-better').textContent = `Use photo ${n}`; }
   $('photos-of').hidden = !work.views.length;

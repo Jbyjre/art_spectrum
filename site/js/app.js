@@ -34,6 +34,7 @@ let image = null, turns = 0, shaping = '', wanted = '', timer = 0, sharpening = 
 const app = {
   steps: new History(), rolls: loadRolls(), readings: new Readings(), step: 'photo', derived: null, made: null, sliding: false, finding: false, view: new View($('view')),
   shelf, finders, strong, moves: { done: [], undone: [] }, touchedAt: 0,
+  failed: new Set(),            // photos that can't be looked at
   get work() { return app.steps.work; },
   set work(work) { app.steps.work = work; },
 
@@ -153,7 +154,8 @@ const app = {
   async findBlobs(again = false, zoom = !app.work.found) {
     const { photo } = app.work, { id } = app.steps;
     let key = seeking(app.work), search = id + key;
-    if (!photo || (!again && (app.work.found === 'by hand' || app.work.found === key || app.finding === search))) return;
+    if (!photo || (!again && app.finding === search)) return;
+    if (!again && ['by hand', key].includes(app.work.found)) { lookAhead(app); return; }
     app.finding = search;
     app.draw();
     const stale = () => id !== app.steps.id || photo !== app.work.photo || key !== seeking(app.work);
@@ -167,11 +169,12 @@ const app = {
       const found = await seek(app.work, image, app.look, { zoom, closer, stale });
       if (!found || stale()) return;
       Object.assign(app.work, found);
+      app.failed.delete(app.work.piece);
       app.finding = false;
       app.changed('found', !again);
       say($('blobs-note'), '');
     } catch (problem) {
-      if (!stale()) app.explain($('blobs-note'), problem);
+      if (!stale()) { app.failed.add(app.work.piece); app.explain($('blobs-note'), problem); }
     } finally {
       if (app.finding === search) app.finding = false;
     }
