@@ -6,7 +6,7 @@ import { fresh, fromFile, toFile } from '../site/js/store.js';
 import { slideLines, waves } from './pretend.js';
 
 const PICO = { exposure: 8.33, lamps: 120, about: { board: 'raspberry_pi_pico_w' } };
-const lines = slideLines({ bumps: waves(3, 2), before: 1, after: 1, over: (t) => ({ higher: t > 1 && t < 1.35 ? 40 : 0 }) });
+const lines = slideLines({ bumps: waves(14, 1.5), before: 1, after: 1, over: (t) => ({ higher: t > 1 && t < 1.35 ? 40 : 0 }) });
 function slide(about = {}) {
   let got;
   const watcher = new Watcher({ lifted: (samples) => { got = samples; } });
@@ -15,7 +15,7 @@ function slide(about = {}) {
   return { said, slide: slideOf(got, said, PICO, { piece: 'a', name: 'red', from: [0.1, 0.2], to: [0.8, 0.2], ...about }) };
 }
 
-test('every line the Pico sent is kept as it was, and gives the same dips again later', () => {
+test('every line the Pico sent is kept as it was, and gives the same answer again later', () => {
   const { said, slide: kept } = slide(), sent = kept.lines.split('\n');
   assert.ok(sent.length > 250 && sent.every((l) => lines.includes(l)));
   assert.deepEqual(judge(samplesOf(JSON.parse(JSON.stringify(kept)))), said);

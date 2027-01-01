@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Surface test - Art Spectrum</title>
-<meta name="description" content="A five-minute test of whether the light sensor can feel the dips in your art.">
+<meta name="description" content="A five-minute test of whether the light sensor can feel your art.">
 <meta name="theme-color" content="#fcfdfd">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
@@ -18,13 +18,21 @@
   <h1>Can the sensor feel your art?</h1>
   <p>One slide over something smooth and one over something rough will tell you. It takes a few minutes.</p>
   <div id="connect" class="row"></div>
+  <p>Hold the bare board steep, like a pencil. The short edge next to the chip touches the surface the whole way, with the chip facing down.</p>
+  <svg class="hold-it" viewBox="0 0 220 120" role="img" aria-label="The board stands steep on the art, like a pencil, and slides along with its wires leading.">
+    <path d="M6 100q9-12 18 0t18 0 18 0 18 0 18 0 18 0 18 0 18 0 18 0 18 0 18 0v16H6z" fill="currentColor" opacity=".18"/>
+    <path d="M6 100q9-12 18 0t18 0 18 0 18 0 18 0 18 0 18 0 18 0 18 0 18 0 18 0" fill="none" stroke="currentColor" stroke-width="2"/>
+    <g transform="translate(82 95) rotate(-61)"><path d="M0 0h84" stroke="currentColor" stroke-width="5"/><path d="M9 2.5h11v5H9z" fill="currentColor"/></g>
+    <path d="M122.7 21.5c6-14 20-16 34-12M122.7 21.5c8-9 20-9 33-5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M144 70h44m-9-7 9 7-9 7" fill="none" stroke="currentColor" stroke-width="2"/>
+  </svg>
   <div id="slide" class="group" hidden>
     <h2>Slide over it</h2>
     <div class="chips"><button type="button" class="chip" id="smooth">Smooth</button><button type="button" class="chip" id="rough">Rough</button></div>
     <p id="todo" class="now" role="status"></p>
     <canvas id="line" class="light-line" role="img" aria-label="The light coming back while you slide"></canvas>
     <p class="note" id="said" role="status"></p>
-    <p class="small">It starts when the foot lands and stops when you lift it. If your paint is very dark and nothing happens, use the space bar or this button. <button type="button" class="link" id="hold">Start by hand</button></p>
+    <p class="small">It starts when the sensor touches down and stops when you lift it. If your paint is very dark and nothing happens, use the space bar or this button. <button type="button" class="link" id="hold">Start by hand</button></p>
     <p class="small" id="pace"></p>
   </div>
   <div id="verdict" class="group" hidden>
@@ -35,7 +43,7 @@
   </div>
   <div id="kept" class="group" hidden>
     <h2>Slides so far</h2>
-    <table class="facts"><thead><tr><th scope="col">Slide</th><th scope="col">Over</th><th scope="col">Light changed</th><th scope="col">Room light</th><th scope="col">Took</th></tr></thead><tbody id="list"></tbody></table>
+    <table class="facts"><thead><tr><th scope="col">Slide</th><th scope="col">Over</th><th scope="col">Light jumped</th><th scope="col">Rough</th><th scope="col">Room light</th><th scope="col">Took</th></tr></thead><tbody id="list"></tbody></table>
     <button type="button" class="button quiet" id="save">Save the raw readings</button>
   </div>
 </main>

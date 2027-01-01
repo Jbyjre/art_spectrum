@@ -1,9 +1,10 @@
-// A pretend sensor for the tests: a foot sliding over a surface with bumps.
+// A pretend sensor for the tests, sliding over a surface with bumps. tests/hand.js
+// has the pretend hand that holds it.
 
 const noise = (seed) => { let s = seed; return () => { s = (s * 16807) % 2147483647; return s / 2147483647 - 0.5; }; };
 export const LINEN = [0.05, 0.3, 0.17, 0.42, 0.75, 0.9, 0.8, 0.35];       // what white paper sends back
 export const PAINT = {
-  white: [1, 1, 1, 1, 1, 1, 1, 1], gray: [0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4], black: [0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04],
+  white: [1, 1, 1, 1, 1, 1, 1, 1], gray: [0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4], black: [0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04], wood: [0.14, 0.18, 0.24, 0.3, 0.36, 0.44, 0.5, 0.54],
   red: [0.2, 0.03, 0.04, 0.03, 0.05, 0.4, 0.9, 1], blue: [0.4, 0.8, 0.8, 0.5, 0.2, 0.08, 0.06, 0.08], green: [0.1, 0.08, 0.2, 0.6, 0.6, 0.25, 0.1, 0.08],
 };
 
@@ -12,7 +13,7 @@ const STEPS = [0.512, 1.024, 2.048, 4.16, 8, 16, 32, 64, 128, 252.8, 496];
 // One line as the Pico prints it. `high` is how far the sensor is above the
 // surface in mm, and `lamp` is the room light that gets in.
 export function line({ n, ms, half, lit, gain, high, paint, lamp, wave = 1, r = () => 0 }) {
-  const scale = STEPS[gain] * 8.33, color = PAINT[paint], near = lit ? (8 / high) ** 2 : 0;
+  const scale = STEPS[gain] * 8.33, color = PAINT[paint] || paint, near = lit ? (8 / high) ** 2 : 0;
   const bands = LINEN.slice(4 * half, 4 * half + 4).map((v, b) => (0.2 * v * color[4 * half + b] * near * wave + 0.05 * lamp) * scale);
   const all = LINEN.reduce((sum, v, b) => sum + v * color[b], 0) / 3.74, clear = (all * near * wave + 0.4 * lamp) * scale;
   const counts = [...bands, clear, 0.01 * scale].map((v) => Math.min(2997, Math.max(0, Math.round(v + r()))));
@@ -36,11 +37,6 @@ export function slideLines({ seconds = 3, before = 0.5, after = 0.8, bumps = () 
 
 // A surface with `n` dips, each `deep` mm.
 export const waves = (n, deep) => (x) => deep * (0.5 - 0.5 * Math.cos(2 * Math.PI * n * x));
-// How well the dips follow the real bumps, from -1 to 1.
-export function follows(dips, bumps) {
-  const a = dips, b = dips.map((_, i) => bumps(i / (dips.length - 1))), mean = (v) => v.reduce((x, y) => x + y, 0) / v.length, ma = mean(a), mb = mean(b);
-  return a.reduce((s, v, i) => s + (v - ma) * (b[i] - mb), 0) / Math.sqrt(a.reduce((s, v) => s + (v - ma) ** 2, 0) * b.reduce((s, v) => s + (v - mb) ** 2, 0));
-}
 
 // A Pico on a USB cable, for a browser's navigator.serial. `now` is what it is
 // doing when it's plugged in: 'repl', 'program' (somebody's code.py), 'stubborn'
@@ -106,7 +102,7 @@ export function pretendSerial({ now = 'program', busy = 0, hello = {}, garble = 
     getInfo: () => ({ usbVendorId: 0x239a, usbProductId: 0x8120 }),
   };
   world.unplug = () => { stopStream(); world.plugged = false; mode = world.now; stops = 0; try { out?.error(new DOMException('The device has been lost.', 'NetworkError')); } catch { /* closed */ } fire('disconnect'); };
-  // A hand sliding the foot across `bumps`, then lifting it. In a browser this
+  // A hand sliding the sensor across `bumps`, then lifting it. In a browser this
   // plays out in real time.
   world.slide = ({ seconds = 3, bumps = () => 0, paint = () => 'gray', lamp = 0.05 } = {}) => new Promise((done) => {
     const from = performance.now(), before = [world.lamp, world.paint];

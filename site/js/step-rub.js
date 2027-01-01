@@ -8,12 +8,14 @@ import { levelOf } from './derive.js';
 import { $, drawLace, give, lightLine, make, say, swatch } from './page.js';
 import { openPhoto, pictureFrom } from './photo.js';
 import { slideOf, toCsv } from './readings.js';
-import { judge, soFar, swapped, Watcher } from './rub.js';
+import { handFrom, judge, soFar, swapped, Watcher } from './rub.js';
 import { readRubbing, SIZE } from './rubbing.js';
 import { play, sounds } from './sounds.js';
+import { keepHand } from './store.js';
 
 const TOOLS = { slide: 'Sensor', rubbing: 'Crayon rubbing', paint: 'Paint it' };
-let link = null, tool = 'slide', chosen = 0, row = 0, paper = null, usual = 3, stay = false, brush = { deep: true, size: 0.03 };
+// `paper` is what the next slide is for when it isn't the art: 'table', 'white' or 'black'.
+let link = null, tool = 'slide', chosen = 0, row = 0, paper = null, skipped = false, usual = 3, stay = false, brush = { deep: true, size: 0.03 };
 let levels = [], drawnAt = 0;
 
 // Points inside one of a blob's rings, by the even-odd rule.
@@ -77,20 +79,22 @@ export function rubStage(app) {
 const watcher = new Watcher();
 
 export function setUpRub(app) {
+  $('hold-how').open = !app.work.marks.some((m) => m.kind === 'slide');
   const note = $('rub-note'), rowNow = () => areas(app)[chosen]?.rows[row];
-  let aimed = false;          // the arrow was on screen when the foot came down
+  let aimed = false;          // the arrow was on screen when the sensor came down
 
   watcher.landed = () => {
     levels = [];
     aimed = !paper && !!rowNow();
     app.sliding = true;
     play('down');
-    say(note, paper ? 'Reading the paper.' : aimed ? 'Reading. Lift the foot at the arrow.' : 'The blobs are still being shaped. Lift the foot and wait for the arrow.');
+    say(note, paper ? `Reading the ${paper === 'table' ? 'table' : 'paper'}.` : aimed ? 'Reading. Lift at the arrow.' : 'The shapes are not ready yet. Lift, and wait for the arrow.');
     app.draw();
   };
   watcher.lifted = (samples) => {
     app.sliding = false;
-    if (paper) readPaper(samples);
+    if (paper === 'table') readTable(samples);
+    else if (paper) readPaper(samples);
     else if (aimed && rowNow()) keepSlide(samples);
     else {
       remember(samples, { ok: false, words: 'There was no arrow yet.' }, { name: '' });
@@ -101,7 +105,7 @@ export function setUpRub(app) {
 
   watcher.cut = (samples) => {
     app.sliding = false;
-    remember(samples, { ok: false, words: 'It got cut off.' }, { name: paper ? `${paper} paper` : blobNames(app)[chosen] || '' });
+    remember(samples, { ok: false, words: 'It got cut off.' }, { name: paper === 'table' ? 'table' : paper ? `${paper} paper` : blobNames(app)[chosen] || '' });
     say(note, 'That slide got cut off, so it was not used. Nothing else changed. Slide there again.', true);
     if (!paper) app.touch(chosen);
     app.draw();
@@ -113,6 +117,19 @@ export function setUpRub(app) {
     app.readings.add(slide).then(() => countReadings(app));
     play(said.ok ? 'kept' : 'again');
     return slide.id;
+  }
+
+  // The light a smooth table sends back changes only because the hand moves. How
+  // much that is tells where rough begins for this hand, also for earlier slides.
+  function readTable(samples) {
+    const said = judge(samples), hand = handFrom(said);
+    remember(samples, said, { name: 'table' });
+    if (!said.ok) return say(note, said.words, true);
+    if (!hand) return say(note, 'The light jumped a lot on that table. Stand the sensor up more, like a pencil, and use something smooth and hard, like a desk or a book cover. Then slide again.', true);
+    paper = null;
+    app.work.hand = keepHand(hand);
+    say(note, `Got it. On something smooth, your hand changes the light by ${Math.max(1, Math.round(100 * hand))}%. Only more than that counts as rough.`);
+    app.changed();
   }
 
   function readPaper(samples) {
@@ -127,7 +144,7 @@ export function setUpRub(app) {
   }
 
   function keepSlide(samples) {
-    const said = judge(samples, { usual }), { work, derived } = app, r = rowNow(), blob = chosen, name = blobNames(app)[blob], from = whole(app, r.from), to = whole(app, r.to), readings = remember(samples, said, { name, from, to });
+    const { work, derived } = app, said = judge(samples, { hand: work.hand }), r = rowNow(), blob = chosen, name = blobNames(app)[blob], from = whole(app, r.from), to = whole(app, r.to), readings = remember(samples, said, { name, from, to });
     if (!said.ok) {
       say(note, `${said.words} Nothing was changed.`, true);
       app.touch(blob);
@@ -136,6 +153,7 @@ export function setUpRub(app) {
     usual = Math.min(8, Math.max(1.5, said.long));
     const before = derived.marks.findIndex((m) => sameRow(m, r)), light = said.light.map((v) => +v.toPrecision(5));
     const mark = { kind: 'slide', name, readings, from, to, dips: said.dips, rough: said.rough, light, swing: +said.swing.toFixed(3) };
+    if (!work.marks.some((m) => m.kind === 'slide')) $('hold-how').open = false;
     work.marks = [...work.marks.filter((_, i) => i !== before), mark];
     const other = looksLike(app, light, areas(app)[blob].color);
     app.changed();
@@ -146,7 +164,7 @@ export function setUpRub(app) {
   }
 
   function live() {
-    const r = aimed && rowNow(), said = r && soFar(watcher.slide, usual, app.work.set.sense);
+    const r = aimed && rowNow(), said = r && soFar(watcher.slide, usual, app.work.set.sense, app.work.hand);
     if (!said) return;
     app.touch(chosen, { kind: 'slide', from: r.from, to: r.to, dips: said.dips.map((d) => d ?? 0) });
     app.drawStage();
@@ -175,6 +193,7 @@ export function setUpRub(app) {
   $('stay').onchange = (e) => { stay = e.target.checked; if (stay) pick(app, chosen); app.draw(); };
   $('tools').append(...Object.entries(TOOLS).map(([id, words]) => make('button', { type: 'button', className: 'chip', data: { tool: id }, textContent: words, onclick: () => { tool = id; paper = null; say(note, ''); app.draw(); } })));
 
+  $('table').onclick = () => { paper = paper === 'table' ? null : 'table'; skipped ||= !paper; say(note, ''); app.draw(); };
   for (const which of ['white', 'black']) $(`paper-${which}`).onclick = () => { paper = paper === which ? null : which; say(note, ''); app.draw(); };
   $('paper-forget').onclick = () => { app.work.paper = { white: null, black: null }; app.changed(); };
 
@@ -260,20 +279,29 @@ export function drawRubStep(app) {
   const list = areas(app), { work, derived } = app, names = blobNames(app), all = placed(app), on = link.ready && !link.trouble, has = new Set(all.map((p) => p.blob));
   if (chosen >= list.length) pick(app, Math.max(0, nextBlob(app)));
   if (!list[chosen]?.rows[row]) row = 0;
-  const wants = tool === 'slide';
+  const wants = tool === 'slide', slid = work.marks.some((m) => m.kind === 'slide');
+  // The very first slide goes over a table, unless someone would rather not.
+  if (on && wants && !paper && !skipped && !work.hand && !slid) paper = 'table';
   if (link.ready && wants !== link.streaming) { if (wants) { watcher.reset(); link.go(); } else link.halt(); }
 
   document.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tool === tool));
   for (const id of Object.keys(TOOLS)) $(`with-${id}`).hidden = id !== tool;
   const every = list.length > 0 && list.every((_, i) => has.has(i)), rows = list[chosen]?.rows.length || 0;
-  $('rub-now').textContent = !list.length ? 'Shaping the blobs first.'
-    : tool === 'paint' ? 'Paint on the photo where the lace should go.'
-      : tool === 'rubbing' ? `Next: the ${names[chosen]}. Tap another blob on the photo to change that.`
-        : paper ? `Set the foot on the ${paper} paper for 2 seconds, then lift it.`
-          : watcher.down ? `Sliding over the ${names[chosen]}.`
-            : `${every ? 'Every blob has something, so you can go on. Or add a row: ' : on ? 'Next: ' : 'First up: '}the ${names[chosen]}${rows > 1 && (row > 0 || every) ? `, row ${row + 1} of ${rows}` : ''}. Set the foot on the dot, slide to the arrow in about 3 seconds, and lift.`;
+  const nextRow = () => `the ${names[chosen]}${rows > 1 && (row > 0 || every) ? `, row ${row + 1} of ${rows}` : ''}. Start on your art where the dot is, slide to the arrow in about 3 seconds, then lift.`;
+  const now = () => {
+    if (tool === 'slide' && !on) return 'Plug in the Pico and connect the sensor.';
+    if (paper === 'table') return 'First, slide over a smooth table for about 3 seconds, then lift. This shows the page how steady your hand is.';
+    if (!list.length) return 'Finding the shapes first.';
+    if (tool === 'paint') return 'Paint on the photo where the lace should go.';
+    if (tool === 'rubbing') return `Next: the ${names[chosen]}. Tap another blob on the photo to change that.`;
+    if (paper) return `Rest the sensor on the ${paper} paper for 2 seconds, then lift it.`;
+    if (watcher.down) return `Reading the ${names[chosen]}.`;
+    return every ? `Every blob has something, so you can go on. Or add a row: ${nextRow()}` : `Next: ${nextRow()}`;
+  };
+  $('rub-now').textContent = now();
   $('while-on').hidden = !on;
   $('first-time').hidden = on;
+  $('table').textContent = paper === 'table' ? 'Skip the table' : work.hand ? 'Slide over the table again' : 'Slide over a table first';
   $('hold').textContent = watcher.byHand ? 'Stop' : 'Start by hand';
   $('stay').checked = stay;
   $('sounds').checked = sounds.on;

@@ -18,7 +18,12 @@
 - The lace has rooms behind it, like a geode. Deep holes alone lost the pattern, and more layers without rooms looked like dents.
 - Lace grows out of columns as pointed arches, because a printer can lean out by 45 degrees and no more. The page puts a column wherever a line would hang too far from the last one, so no part needs supports.
 - Lace is at least 1.4 mm wide and stops 1.7 mm before the edge. Side walls get lace only above the pins, and less of it where a blob is narrow, or holes from both sides would meet.
-- Smooth stays plain. A spot gets lace when the light there wobbles more than the sensor does by itself, spot by spot, not for the slide as a whole.
+- Smooth stays plain. A spot gets lace when the light there jumps more than it does over a smooth table, spot by spot, not for the slide as a whole.
+- The sensor is held in the hand. It had a printed foot before, and that meant printing a part before the first try. The edge of the board on the art does the same job: it keeps the height steady and feels the bumps.
+- Held steep, at about 60 degrees. In the tests, 50 to 75 degrees told smooth from rough best, and below 40 every small tilt of the hand looked like a bump.
+- The first slide goes over a smooth table, and the page remembers it for the next piece. Someone who skips it gets a middle value that works for a fairly steady hand.
+- What changes slower than about a third of a second is the hand. In a slow slide the bumps are slower too, so there the line moves to about half a second.
+- Where smooth meets rough, the smoother side counts, so lace never creeps onto the smooth part.
 - The front and back of the puffy sculpture are mirror images. Printing halves flat side down means no supports.
 - Pins are 4 mm with a flat side, printed lying down so they don't snap along a layer.
 - Parts have 0.3 mm shaved off each side, so neighbors don't rub.
@@ -26,9 +31,8 @@
 - Every ninth reading is taken with the LEDs off. That is the room's light, and it is taken out of the readings around it, so a lamp can change in the middle of a slide. Nine is odd, so the room gets measured in all eight colors. With every eighth it was always the same four.
 - The gain stays the same for a whole slide. If it changed on the way, that would look like a bump.
 - A new slide only replaces an old one if it came out well.
-- Every slide is kept as the raw numbers from the Pico, also the ones that weren't used. The dips are worked out from those, so a better way to do it later won't need new slides.
-- A hand that goes there and back leaves the same bumps twice, in reverse. The page notices and uses the way there.
-- A foot that comes off for less than 0.2 seconds was a bounce, not the end of a slide.
+- Every slide is kept as the raw numbers from the Pico, also the ones that weren't used. The lace is worked out from those, so a better way to do it later won't need new slides.
+- A sensor that comes off for less than 0.2 seconds was a bounce, not the end of a slide.
 - Marks are saved by their place in the photo, so changing the blobs or the crop later doesn't lose them.
 - Each new shape starts the 3D library fresh. It never gives memory back, and the page used to stop after about sixty changes.
 - Everything in a project file is checked before it's used, because it may come from someone else.

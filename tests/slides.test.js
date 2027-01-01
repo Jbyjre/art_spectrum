@@ -1,107 +1,141 @@
-// Slides over all kinds of art, by all kinds of hands, in all kinds of light.
-// Each one has to end with dips in the right places or with a plain reason.
+// Slides with the bare sensor in a hand, over all kinds of art, in all kinds of light.
+// Each one has to end with lace on the rough part and not on the smooth part, or
+// with a plain reason why it can't be used.
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { judge, parseSample, Watcher } from '../site/js/rub.js';
-import { follows, slideLines } from './pretend.js';
+import { handFrom, judge, laceFrom, parseSample, Watcher } from '../site/js/rub.js';
+import { handLines, random, relief } from './hand.js';
 
-// Bumps and dips that never repeat, up to about 3 mm deep.
-const ROUGH = (x) => 1.2 + 0.7 * Math.sin(5.1 * x + 1) + 0.5 * Math.sin(13.7 * x + 2.2) + 0.35 * Math.sin(23.3 * x + 0.4);
 const limit = (v, low, high) => Math.min(high, Math.max(low, v));
+const CLAY = relief(1.5, 8, 3), HALF = (x) => limit((x - 0.46) / 0.08, 0, 1);
 
 function slide(how) {
-  const said = [], watcher = new Watcher({ lifted: (s) => said.push(judge(s)) });
-  for (const l of slideLines({ before: 1, after: 1.5, bumps: ROUGH, ...how })) { const s = parseSample(l); if (s) watcher.hear(s); }
+  const said = [], watcher = new Watcher({ lifted: (s) => said.push(judge(s, how)) });
+  for (const l of handLines({ surface: CLAY, ...how })) { const s = parseSample(l); if (s) watcher.hear(s); }
   assert.equal(watcher.down, false, 'it noticed the lift');
   return said;
 }
-// How well the dips match the stretch of art the slide really covered.
-function fit({ dips, span }, { seconds = 3, pace = (t) => t, bumps = ROUGH }) {
-  const x = (ms) => (ms - 1000) / (1000 * seconds), [a, b] = span.map(x);
-  return follows(dips, (y) => Math.min(3.2, bumps(limit(pace(a + (b - a) * y), 0, 1))));
-}
+const share = (list, yes) => list.filter(yes).length / list.length;
+// The share of the smooth start that stays plain and of the rough end that gets lace.
+function halves(said, hand) { const lace = laceFrom(said, 1, hand), n = lace.length; return [share(lace.slice(0, 0.34 * n), (v) => v < 50), share(lace.slice(0.64 * n), (v) => v >= 50)]; }
 
-const IN_PLACE = {
-  'one second': { seconds: 1 },
-  'half a minute': { seconds: 30 },
-  'two minutes': { seconds: 120 },
-  'a hand that wobbles': { over: (t) => ({ higher: 0.25 + 0.25 * Math.sin(9 * t) }) },
-  'a foot that starts beside the art': { over: (t) => ({ higher: t < 0.5 ? 25 : 0 }) },
-  'a foot that runs off the edge': { over: (t, x) => ({ higher: x > 0.8 ? 30 : 0 }) },
-  'a bounce over a ridge': { over: (t) => ({ higher: t > 1.4 && t < 1.6 ? 12 : 0 }) },
-  'a gap between two pieces': { bumps: (x) => (x > 0.45 && x < 0.55 ? 25 : ROUGH(x)) },
-  'a hole in the art': { bumps: (x) => (x > 0.3 && x < 0.36 ? 12 : ROUGH(x)) },
+// Smooth up to the middle and rough after it, with something in the way.
+const TOLD = {
+  'three seconds': {},
+  'two seconds': { seconds: 2 },
+  'six seconds': { seconds: 6, far: 130 },
+  'too quick': { seconds: 1.3, least: 0.5, plain: 0.75 },
+  'very slow': { seconds: 30, far: 300, least: 0.55 },
+  'pushed instead of pulled': { turned: 0.5 },
+  'slid sideways': { turned: 0.25 },
+  'held a bit too flat': { lean: 0.75, least: 0.9, plain: 0.6 },
   'black paint': { paint: () => 'black', gain: 9 },
-  'bright white paper': { paint: () => 'white', gain: 5 },
+  'bright white paper': { paint: () => 'white', gain: 6 },
+  'from light paint to dark paint': { paint: (x) => (x < 0.3 ? 'white' : 'blue'), gain: 6 },
+  'five colors': { least: 0.5, paint: (x) => ['gray', 'blue', 'green', 'red', 'white'][Math.min(4, Math.floor(5 * x))], gain: 6 },
   'glitter': { over: (t, x, i) => ({ wave: i % 13 === 0 ? 3 : 1 }) },
-  'one shiny spot of varnish': { over: (t, x) => ({ wave: x > 0.4 && x < 0.45 ? 2.5 : 1 }) },
-  'a coarse weave': { bumps: (x) => 0.5 + 0.5 * Math.sin(24 * Math.PI * x) },
-  'very small bumps': { bumps: (x) => 0.2 * ROUGH(x) },
-  'very deep dips': { bumps: (x) => 2.4 * ROUGH(x) },
-  'a single step': { bumps: (x) => (x < 0.5 ? 0 : 2) },
-  'a single hill': { bumps: (x) => 3 * Math.abs(2 * x - 1) },
+  'one shiny spot of varnish': { over: (t, x) => ({ wave: x > 0.2 && x < 0.24 ? 2.5 : 1 }) },
+  'a hop over a ridge': { over: (t) => ({ higher: t > 2 && t < 2.15 ? 12 : 0 }) },
   'a cloud passing': { room: 0.4, over: (t) => ({ lamp: 0.4 + 0.3 * Math.sin(t) }) },
-  'the sun coming out': { over: (t) => ({ lamp: 0.05 + 2 * limit(t - 1, 0, 1) }) },
-  'a phone flash': { over: (t) => ({ lamp: t > 1.2 && t < 1.25 ? 9 : 0.05 }) },
+  'the sun coming out': { over: (t) => ({ lamp: 0.05 + 1.5 * limit(t - 1, 0, 1) }) },
+  'a phone flash': { over: (t) => ({ lamp: t > 0.8 && t < 0.85 ? 9 : 0.05 }) },
   'total darkness': { room: 0, air: 0 },
-  'a sensor that is still warming up': { seconds: 5, over: (t) => ({ wave: 1 + 0.02 * t }) },
-  'one of the two lights dead': { over: () => ({ wave: 0.5 }), gain: 7 },
+  'a bright room': { room: 0.5, air: 2 },
+  'one of the two lights dead': { over: () => ({ wave: 0.5 }), gain: 8 },
+  'a fifth of the readings lost': { lose: 0.2 },
 };
-for (const [name, how] of Object.entries(IN_PLACE)) {
-  test(`${name}: the dips land in the right places`, () => {
-    const said = slide(how);
-    assert.equal(said.length, 1, `${said.length} slides`);
-    assert.ok(said[0].ok && fit(said[0], how) > 0.8, `${said[0].words} ${said[0].ok && fit(said[0], how).toFixed(2)}`);
+for (const [name, how] of Object.entries(TOLD)) {
+  test(`smooth and rough are told apart: ${name}`, () => {
+    let plain = 0, laced = 0;
+    for (const seed of [2, 3, 4, 5, 6, 7]) {
+      const said = slide({ rough: HALF, seed, ...how });
+      assert.equal(said.length, 1, `${said.length} slides`);
+      assert.ok(said[0].ok, said[0].words);
+      const [a, b] = halves(said[0]);
+      plain += a / 6;
+      laced += b / 6;
+    }
+    assert.ok(plain > (how.plain || 0.9) && laced > (how.least || 0.85), `smooth stays plain ${plain.toFixed(2)}, rough gets lace ${laced.toFixed(2)}`);
   });
 }
 
-test('there and back: the way there is used, wherever the hand turned', () => {
-  for (const turn of [0.35, 0.42, 0.5, 0.65]) {
-    const [said] = slide({ seconds: 5, bumps: (x) => ROUGH(x < turn ? x / turn : 1 - (x - turn) / (1 - turn)) });
-    assert.ok(said.ok && follows(said.dips, ROUGH) > 0.9 && /there and back/.test(said.words), `turned at ${turn}: ${said.words}`);
+test('a slide over a smooth table says how steady the hand is, and after that fine texture shows too', () => {
+  const plain = [], fine = [], before = [];
+  for (let n = 0; n < 24; n++) {
+    const shaky = [0.6, 1, 1.6][n % 3], apart = 5 + 5 * random(n + 1)(), same = { shaky, apart, seconds: 2.5 };
+    const hand = handFrom(slide({ ...same, surface: relief(0, 5), paint: () => 'wood', seed: 300 + n })[0]);
+    assert.ok(hand > 0.004 && hand < 0.1, `${hand}`);
+    const lace = (deep, wide) => { const [said] = slide({ ...same, surface: relief(deep, wide, n + 1), seed: 50 + n, hand }); return [1, 2].map((k) => share(laceFrom(said, 1, k === 1 ? hand : null), (v) => v >= 50)); };
+    plain.push(lace(0, 5)[0]);
+    const [with_, without] = lace(0.6, 4);
+    fine.push(with_);
+    before.push(without);
   }
+  const mean = (v) => v.reduce((a, b) => a + b, 0) / v.length;
+  assert.ok(mean(plain) < 0.05, `smooth got lace on ${mean(plain).toFixed(2)}`);
+  assert.ok(mean(fine) > 0.7 && mean(fine) > mean(before) + 0.08, `brush marks of 0.6 mm: ${mean(before).toFixed(2)} before the table, ${mean(fine).toFixed(2)} after`);
 });
 
-test('bumps that are the same both ways are not taken for a hand going back', () => {
-  for (const bumps of [(x) => 3 * Math.abs(2 * x - 1), (x) => 1 + Math.cos(8 * Math.PI * x), (x) => 1 + Math.cos(14 * Math.PI * x)]) assert.doesNotMatch(slide({ bumps })[0].words, /back, so/);
+test('a board held too flat reads right once the table was slid over the same way', () => {
+  const same = { lean: 0.6, seconds: 3 }, share50 = (said, hand) => share(laceFrom(said, 1, hand), (v) => v >= 50);
+  let plain = 0, plainBefore = 0, rough = 0, used = 0;
+  for (let n = 0; n < 12; n++) {
+    const hand = handFrom(slide({ ...same, surface: relief(0, 5), paint: () => 'wood', seed: 400 + n })[0]);
+    if (!hand) continue;                  // the page asks to stand it up more
+    const [flat] = slide({ ...same, surface: relief(0, 5), seed: 20 + n });
+    used++; plain += share50(flat, hand); plainBefore += share50(flat, null); rough += share50(slide({ ...same, surface: relief(1.5, 8, n + 1), seed: 20 + n })[0], hand);
+  }
+  assert.ok(used > 3 && plain / used < 0.25 && plainBefore > 1.5 * plain && rough / used > 0.9, `${used} of 12, smooth got lace on ${(plain / used).toFixed(2)} instead of ${(plainBefore / used).toFixed(2)}, rough on ${(rough / used).toFixed(2)}`);
 });
 
-test('a hand that stops halfway is told, and flat steps are left in peace', () => {
-  assert.match(slide({ seconds: 4, pace: (t) => (t < 0.375 ? t / 0.75 : t < 0.625 ? 0.5 : 0.5 + (t - 0.625) / 0.75) })[0].words, /hand stopped/);
-  assert.doesNotMatch(slide({ bumps: (x) => (x < 0.5 ? 0 : 2) })[0].words, /hand stopped/);
+test('a rough table does not count as a smooth one', () => {
+  assert.equal(handFrom(slide({ seed: 2 })[0]), null);
+  assert.equal(handFrom({ ok: false }), null);
+});
+
+test('rougher art asks for deeper lace', () => {
+  const deep = (mm, wide) => [1, 2, 3, 4].reduce((sum, seed) => { const lace = laceFrom(slide({ surface: relief(mm, wide, seed), seed })[0]); return sum + lace.reduce((a, b) => a + b, 0) / lace.length / 4; }, 0);
+  const [smooth, clay, lumps] = [deep(0, 5), deep(1, 6), deep(3, 10)];
+  assert.ok(smooth < 20 && clay > smooth + 35 && lumps > clay + 5, `${smooth} ${clay} ${lumps}`);
+});
+
+test('a hand that stops halfway is told, and a smooth stretch without a stop is left in peace', () => {
+  assert.match(slide({ seconds: 7, pace: (t) => (t < 0.25 ? 2 * t : t < 0.75 ? 0.5 : 2 * t - 1), shaky: 0.5, seed: 2 })[0].words, /hand stopped/);
+  assert.doesNotMatch(slide({ rough: HALF, seed: 2 })[0].words, /hand stopped/);
 });
 
 test('slides that are no good give the reason', () => {
-  const kinds = [[/quick/, { seconds: 0.5 }], [/two minutes/, { seconds: 200 }], [/flickers/, { room: 0.3, air: 1, flicker: 0.5 }], [/too bright/, { gain: 10, paint: () => 'white' }], [/got lost/, { lose: 0.55, after: 3 }]];
+  const kinds = [[/quick/, { seconds: 0.2, settle: 0.1, far: 10 }], [/two minutes/, { seconds: 200 }], [/flickers/, { over: (t, x, i) => ({ lamp: 0.6 + 0.5 * Math.sin(i * 1.7) }) }], [/too bright/, { gain: 10, paint: () => 'white' }], [/got lost/, { lose: 0.55, after: 3 }]];
   for (const [why, how] of kinds) for (const said of slide(how)) assert.ok(!said.ok && why.test(said.words), `${why}: ${said.words}`);
 });
 
-test('a foot that only touches the art for a moment is let go again', () => {
-  for (const seconds of [0.02, 0.05, 0.1, 0.15, 0.2, 0.3]) for (const before of [1, 1.03, 1.06, 1.09]) assert.ok(slide({ seconds, before, jitter: 0, after: 2 }).every((said) => !said.ok), `${seconds} s`);
+test('a sensor that only touches the art for a moment is let go again', () => {
+  for (const seconds of [0.02, 0.1, 0.2]) for (const before of [1, 1.03, 1.06, 1.09]) assert.ok(slide({ seconds, before, settle: 0.02, far: 3, after: 2 }).every((said) => !said.ok), `${seconds} s`);
 });
 
 test('the space bar pressed while the lights are off says to look at them', () => {
   const said = [], watcher = new Watcher({ lifted: (s) => said.push(judge(s)) });
-  slideLines({ over: () => ({ wave: 0 }) }).forEach((l, i) => { if (i === 60) watcher.hold(true); watcher.hear(parseSample(l)); if (i === 300) watcher.hold(false); });
+  handLines({ over: () => ({ wave: 0 }) }).forEach((l, i) => { if (i === 60) watcher.hold(true); watcher.hear(parseSample(l)); if (i === 300) watcher.hold(false); });
   assert.match(said[0].words, /lights should be on/);
 });
 
-test('the foot left lying on the art makes one slide, not a new one every two minutes', () => {
-  assert.equal(slide({ seconds: 400 }).length, 1);
+test('the sensor left lying on the art makes one slide, not a new one every two minutes', () => {
+  assert.equal(slide({ seconds: 300 }).length, 1);
 });
 
-test('300 random slides: one slide each, with the dips in place or a reason', () => {
-  let seed = 11;
-  const random = (low, high) => { seed = (seed * 48271) % 2147483647; return low + ((high - low) * seed) / 2147483647; };
-  const poor = [];
-  for (let n = 0; n < 300; n++) {
-    const waves = [1, 2, 3, 4].map(() => [random(3, 30), random(0, 6), random(0.1, 0.8)]), room = random(0, 0.5), paint = ['white', 'gray', 'red', 'blue', 'green'][Math.floor(random(0, 5))];
-    const how = { seconds: random(1.2, 12), before: random(0.6, 2), after: 1.5, seed: n + 1, room, air: room + random(0, 1.5), lose: random(0, 0.25), jitter: random(0, 0.015), flicker: random(0, 0.15), paint: () => paint, gain: paint === 'white' ? 5 : 6, bumps: (x) => 2.4 + waves.reduce((sum, [f, a, d]) => sum + d * Math.sin(f * x + a), 0) };
-    const said = [], watcher = new Watcher({ lifted: (s) => said.push(judge(s)) });
-    for (const l of slideLines(how)) { const s = parseSample(l); if (s) watcher.hear(s); }
-    const good = said.length === 1 && (said[0].ok ? follows(said[0].dips, (y) => how.bumps(limit((said[0].span[0] + y * (said[0].span[1] - said[0].span[0]) - 1000 * how.before) / (1000 * how.seconds), 0, 1))) > 0.8 : said[0].words.length > 20);
-    if (!good) poor.push(`${n}: ${said.length} slides, ${JSON.stringify(how)} ${said[0]?.words}`);
+test('200 random slides by 200 hands: one slide each, and smooth and rough told apart', (t) => {
+  const r = random(11), poor = [], all = { plain: 0, laced: 0, used: 0 };
+  for (let n = 0; n < 200; n++) {
+    const between = (low, high) => low + (high - low) * r(), paint = ['white', 'gray', 'red', 'blue', 'green'][Math.floor(5 * r())], room = between(0, 0.4);
+    const how = { surface: relief(between(1, 3.5), between(5, 12), n + 1), rough: HALF, seconds: between(2, 5), before: between(0.8, 2), far: between(50, 160), shaky: between(0.5, 1.8), apart: between(5, 10), turned: between(-0.3, 0.3), seed: n + 1, room, air: room + between(0, 1.5), lose: between(0, 0.2), paint: () => paint, gain: paint === 'white' ? 5 : 7 };
+    const said = slide(how);
+    if (said.length !== 1 || !said[0].ok) { poor.push(`${n}: ${said.length} slides ${said[0]?.words}`); continue; }
+    const [a, b] = halves(said[0]);
+    all.plain += a; all.laced += b; all.used++;
   }
-  assert.ok(poor.length <= 6, `${poor.length} of 300\n${poor.slice(0, 12).join('\n')}`);
+  const plain = all.plain / all.used, laced = all.laced / all.used;
+  assert.ok(poor.length <= 4, `${poor.length} of 200\n${poor.slice(0, 12).join('\n')}`);
+  assert.ok(plain > 0.88 && laced > 0.8, `smooth stays plain ${plain.toFixed(3)}, rough gets lace ${laced.toFixed(3)}`);
+  t.diagnostic(`smooth stayed plain ${(100 * plain).toFixed(1)}%, rough got lace ${(100 * laced).toFixed(1)}%, ${poor.length} slides not used`);
 });

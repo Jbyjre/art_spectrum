@@ -8,7 +8,7 @@ Turn a photo of your art into a sculpture you can 3D print in parts.
 
 Take a photo of any art you made, and its shapes become puffy blobs in its own colors. Then slide a small light sensor over the real thing, the way you'd rub a crayon on paper over a coin. Where the surface is rough, lace opens into the blob, and behind it is a second lace, and a third. Where it's smooth, the blob stays smooth. You print one filament at a time and pin the parts together.
 
-Everything you need to make one is in here: the [page](site/index.html), the [Pico's program](site/pico/sensor.py), the [sensor foot](site/parts) and an [example picture](site/example.svg).
+Everything you need to make one is in here: the [page](site/index.html), the [Pico's program](site/pico/sensor.py) and an [example picture](site/example.svg).
 
 ## Make one
 
@@ -16,7 +16,7 @@ You can go through all five steps without a sensor. Rub a crayon over thin paper
 
 1. **Photo.** Open a photo of a painting, a drawing, a clay piece, anything. The page finds the art, crops to it and fades the room. If it got that wrong, draw a line around your piece, or tap "The whole photo".
 2. **Shapes.** The page finds up to 12 of them, and thin ones like a river get wide enough to print. Tap a color that is missing and it gets its own shape, even a tiny sun in an empty sky. You can also draw, erase, split, join, rename or leave out shapes. Colors that went into the shape next to them are listed below, and one tap brings each one back.
-3. **Rub.** Connect the sensor. The page shows a dot and an arrow on one blob at a time: set the foot down on the dot, slide to the arrow in about 3 seconds, and lift. The lace appears while your hand moves, and a short sound tells you it was kept, so you can watch the art. One slide for each blob is enough, more rows give more detail, and you can do them in any order or skip some. If too much or too little lace shows up, one slider changes how much roughness counts, also for slides you already made.
+3. **Scan.** Connect the sensor and hold the bare board like a pencil: steep, with the short edge next to the chip on the art. The first slide goes over a smooth table, so the page learns how steady your hand is. Then it shows a dot and an arrow on one blob at a time. Touch down at the dot, slide to the arrow in about 3 seconds, and lift. The lace appears while your hand moves, and a short sound tells you it was kept, so you can watch the art. One slide for each blob is enough, more rows give more detail, and you can do them in any order or skip some. If too much or too little lace shows up, one slider changes how much roughness counts, also for slides you already made.
 4. **Sculpture.** Choose puffy blobs or soft hills, look at it from all sides, and change the size, the roundness and the lace. You can also save flat outlines as DXF or SVG for Fusion.
 5. **Print.** Download one 3MF file for each filament, every part as an STL, and a parts list with the order to put it together. Any filament works. The page suggests the rolls closest to your paint.
 
@@ -64,7 +64,6 @@ Step 4 saves a DXF and an SVG in millimeters. Every blob has its outline on one 
 | Raspberry Pi Pico W | A plain Pico or a Pico 2 works too |
 | Waveshare AS7341 spectral color sensor | Reads eight bands from violet to deep red, and has two white LEDs of its own |
 | 4 jumper wires and a USB data cable | |
-| [Sensor foot](site/parts/sensor-foot.stl) and [lid](site/parts/sensor-foot-lid.stl) | Printed in black. The [narrow insert](site/parts/sensor-foot-insert.stl) is for art with small dips. [Sizes, for drawing it yourself](site/parts/sensor-foot.md) |
 
 | Sensor | Pico |
 |---|---|
@@ -77,11 +76,13 @@ Wire it with the USB cable unplugged, and never put the red wire on pin 39 or 40
 
 Before you do a whole piece, try the [test page](https://art-spectrum.pages.dev/test). Two slides tell you if the sensor feels the surface of your art.
 
-## How it feels a dip
+## How it feels a bump
 
-The sensor sits a fixed 8 mm above the high spots, with its own two white LEDs next to it. Light that falls into a dip travels farther and comes back weaker, so a dip reads darker. The page takes about 90 readings a second and turns that line of light into deep and shallow lace.
+The front edge of the board rides over the bumps, and the chip sits just behind it with two white LEDs beside it. Every bump lifts the chip a little and throws a small shadow, so the light that comes back jumps. The page takes about 90 readings a second and looks at how big those jumps are, spot by spot. Small jumps mean smooth, and that spot stays plain. Bigger ones mean rough and open the lace, and the bigger they are, the deeper it goes.
 
-Dark paint also reads darker, so brightness alone would fool it. Paint changes the mix of colors that comes back, and a dip hardly does. When the mix changes in the middle of a slide, the page knows the paint changed and measures each paint against itself ([`rub.js`](site/js/rub.js)).
+A hand sways and tilts, which changes the light too. But it does that slowly, and bumps go by fast, so the page takes out everything that changes slower than about a third of a second. What is left of your hand shows up in the slide over the table, and a spot has to jump more than that to count as rough.
+
+Dark paint sends back less light, so brightness alone would fool it. Paint changes the mix of colors that comes back, and a bump hardly does. When the mix changes in the middle of a slide, the page knows the paint changed and measures each paint against itself ([`rub.js`](site/js/rub.js)).
 
 ## How a color becomes lace
 
@@ -93,7 +94,9 @@ The round tops come from soap films. A film stretched over a hole and blown up f
 
 ## What the sensor can and can't do
 
-It looks through a 14 mm opening, or 5 mm with the narrow insert, and feels dips about that wide. A spot counts as smooth when the light there wobbles no more than the sensor does by itself. It doesn't see fine brush marks or gloss. Two paints of the same hue, one light and one dark, look like a bump and a dip to it. The page takes the room's light out of every reading by blinking the LEDs off every ninth time.
+In the tests, a pretend hand holds the board and slides it over drawn surfaces. Held steep with its edge on the surface, it gave lace to less than 1 percent of a smooth one. Clay with bumps of 1 mm got lace on about 95 percent and brush marks of 0.6 mm on about 80 percent. Marks of 0.3 mm came through about half the time, and 0.1 mm counts as smooth. Two ways of holding it don't work. Hovering above the art reads almost everything as smooth, because a hand in the air moves up and down more than the bumps do. Lying nearly flat, the light jumps from every small tilt, so smooth parts can come out rough.
+
+It can't see gloss. Two paints of the same hue, one light and one dark, can look like one step up or down where they meet. The page takes the room's light out of every reading by blinking the LEDs off every ninth time.
 
 The list starts with 15 rolls I read with this sensor. Another sensor, or another batch of the same filament, will read a little differently.
 
@@ -103,7 +106,7 @@ The list starts with 15 rolls I read with this sensor. Another sensor, or anothe
 
 It also takes 18 drawn pictures all the way to print files, from a kid's crayon drawing to a nearly blank page. Every part has to be closed, pinned, inside the bed of both printers, and printable without supports. Then it makes:
 
-- Hundreds of slides with a pretend sensor: too fast, there and back, bouncing over a ridge, running off the edge, on black paint or glitter, under a flickering lamp or a passing cloud, stuck on one number, or unplugged halfway. Each one has to put the dips in the right places or say what went wrong.
+- Hundreds of slides with a pretend hand that sways, tilts, trembles and changes speed: too fast, very slow, sideways, hopping over a ridge, on black paint or glitter, under a flickering lamp or a passing cloud, stuck on one number, or unplugged halfway. Each one has to put lace on the rough part and not on the smooth part, or say what went wrong.
 - Sculptures from awkward shapes, like thirty colors, a bridge on two feet or a single tapped dot, and with every slider pushed to its ends.
 - A thousand damaged project files, which have to open safely or say why they can't.
 
@@ -115,7 +118,7 @@ Not tried yet:
 
 - None of the sculptures has been printed. They have been sliced.
 - The sensor's program has run on an emulated Pico with a pretend sensor chip. This version hasn't read a real painting.
-- The sensor foot hasn't been printed.
+- Nobody has slid the real sensor by hand with this version. Studies say how much a hand trembles, but how far it sways is my guess. The slide over the table is there so a wrong guess does no harm.
 - Connecting from a phone hasn't been tried.
 
 ## For people who code
