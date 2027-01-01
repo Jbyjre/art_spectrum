@@ -1,7 +1,7 @@
 // From a color map to outlines that print: one area for each shape, thin parts
 // made wide enough, corners left alone, and everything in one piece.
 
-import { blur, depth, distanceTo, islands, nearestTo } from './grid.js';
+import { blur, depth, distanceTo, islands, nearestTo, sample } from './grid.js';
 
 const PAD = 14;                 // empty mm around the picture
 const GAP = 0.3;                // mm taken off every edge, so neighbors don't touch
@@ -11,38 +11,75 @@ const SPECK = 3, LEAST = 26;    // square mm: crumbs from cutting, and the small
 const SLIM = 1.9;               // the same, for a half that came apart at a hair. A pin made of filament still fits
 const NECK = 4.5;               // mm from the middle to the edge of a strip that holds a loose shape
 const HOLD = 3.2;               // mm: the plate is 2 mm smaller all around, and needs some width left
-const NOBODY = -1;
+const NOBODY = -1, OUTSIDE = -99;
 
-// Every separate patch of a grid of names: the patch each cell is in, and each one's name and size.
+// Every separate patch of a grid of names: the patch each cell is in, and each one's name, size and box.
 function parts(whose, nx, ny) {
   const id = new Int32Array(whose.length).fill(-1), stack = new Int32Array(whose.length), list = [];
   for (let start = 0; start < whose.length; start++) {
     if (id[start] >= 0) continue;
     const name = whose[start], me = list.length;
-    let top = 0, size = 0, rim = false;
+    let top = 0, size = 0, rim = false, i0 = nx, i1 = 0, j1 = 0;
     stack[top++] = start;
     id[start] = me;
     while (top) {
       const k = stack[--top], i = k % nx;
       size++;
+      if (i < i0) i0 = i;
+      if (i > i1) i1 = i;
+      if (k > j1) j1 = k;
       if (!i || i === nx - 1 || k < nx || k >= whose.length - nx) rim = true;
       if (i && id[k - 1] < 0 && whose[k - 1] === name) { id[k - 1] = me; stack[top++] = k - 1; }
       if (i < nx - 1 && id[k + 1] < 0 && whose[k + 1] === name) { id[k + 1] = me; stack[top++] = k + 1; }
       if (k >= nx && id[k - nx] < 0 && whose[k - nx] === name) { id[k - nx] = me; stack[top++] = k - nx; }
       if (k + nx < whose.length && id[k + nx] < 0 && whose[k + nx] === name) { id[k + nx] = me; stack[top++] = k + nx; }
     }
-    list.push({ name, size, rim, first: start });
+    list.push({ name, size, rim, first: start, box: [i0, Math.floor(start / nx), i1, Math.floor(j1 / nx)] });
   }
   return { id, list };
 }
 
 const maskOf = (list, test) => { const out = new Uint8Array(list.length); for (let k = 0; k < out.length; k++) out[k] = test(list[k], k) ? 1 : 0; return out; };
+// A piece of the grid, `more` cells wider than a box all around. Small shapes in a big picture are quick this way.
+const around = ([i0, j0, i1, j1], more, nx, ny) => { const i = Math.max(0, i0 - more), j = Math.max(0, j0 - more); return { i, j, w: Math.min(nx - 1, i1 + more) - i + 1, h: Math.min(ny - 1, j1 + more) - j + 1 }; };
+const each = ({ i, j, w, h }, nx, tell) => { for (let y = 0, q = 0; y < h; y++) for (let k = (j + y) * nx + i, end = k + w; k < end; k++, q++) tell(k, q); };
+const pieceOf = (list, part, nx, test) => { const out = new Uint8Array(part.w * part.h); each(part, nx, (k, q) => { out[q] = test(list[k]) ? 1 : 0; }); return out; };
 const most = (list) => { let top = -Infinity; for (const v of list) if (v > top) top = v; return top; };
+
+// The art is divided once, on the `grid` of the print files. A preview gets the same parts
+// on a coarser grid, so names, numbers and counts are the same on the page and in the files.
+// The last one is kept, because most changes leave the outlines alone.
+let kept = null;
+export function layOut(map, { width, tall, soft = 0.5, spacing, grid = spacing, must = [] }) {
+  const key = [map.width, map.height, width, tall, soft, grid, must].join(' ');
+  if (kept?.key !== key || kept.labels.some((v, k) => v !== map.labels[k])) kept = { key, labels: map.labels.slice(), frame: divide(map, { width, tall, soft, spacing: grid, must }) };
+  return kept.frame && onGrid(kept.frame, spacing);
+}
+
+// The parts on the grid that was asked for. Each one also says where it was `drawn`, which is where
+// its pins are found.
+function onGrid({ areas, edge, ...frame }, s) {
+  const { width, tall, spacing, nx: wide, ny: high } = frame, same = s === spacing, step = s / spacing;
+  const nx = same ? wide : Math.ceil((width + 2 * PAD) / s) + 1, ny = same ? high : Math.ceil((tall + 2 * PAD) / s) + 1;
+  const spread = (near, part) => {
+    const { i, j, w, h } = part, out = new Float32Array(nx * ny).fill(OUTSIDE);
+    if (same) each(part, nx, (k, q) => { out[k] = near[q]; });
+    else for (let b = Math.ceil(j / step); b <= Math.min(ny - 1, (j + h - 1) / step); b++) for (let a = Math.ceil(i / step); a <= Math.min(nx - 1, (i + w - 1) / step); a++) out[b * nx + a] = sample(near, w, h, a * step - i, b * step - j);
+    return out;
+  };
+  return {
+    ...frame, nx, ny, spacing: s, edge: spread(edge, { i: 0, j: 0, w: wide, h: high }),
+    areas: areas.map(({ color, size, part, edge: near }) => {
+      const all = spread(near, part);
+      return { color, size, edge: all, mask: maskOf(all, (v) => v > 0), drawn: { edge: near, frame: { width, spacing, nx: part.w, ny: part.h, x0: part.i * spacing - PAD, y0: part.j * spacing - PAD } } };
+    }),
+  };
+}
 
 // `tall` over `width` can differ from the photo, which is how soft hills squash
 // it into a floor plan. The shapes in `must` get a blob even when they are
 // too small to print as they are: they grow until they fit a nozzle and a pin.
-export function layOut(map, { width, tall, soft = 0.5, spacing: s, must = [] }) {
+function divide(map, { width, tall, soft, spacing: s, must }) {
   const nx = Math.ceil((width + 2 * PAD) / s) + 1, ny = Math.ceil((tall + 2 * PAD) / s) + 1, n = nx * ny, area = s * s;
   const X = (k) => (k % nx) * s - PAD, Y = (k) => Math.floor(k / nx) * s - PAD;
 
@@ -57,14 +94,15 @@ export function layOut(map, { width, tall, soft = 0.5, spacing: s, must = [] }) 
     const c = map.labels[Math.floor(v * map.height) * map.width + Math.floor(u * map.width)];
     if (c < 255) whose[k] = c;
   }
-  const names = [...new Set(whose)].filter((c) => c !== NOBODY).sort((a, b) => a - b), asked = [...new Set(map.labels)].filter((c) => c < 255);
+  const asked = [...new Set(map.labels)].filter((c) => c < 255);
   const nearest = (from, able) => { const { from: near, far } = nearestTo(maskOf(from, able), nx, ny); return { near, far }; };
   // Hands cells without an owner to the closest one, or leaves them out when that is far.
   const settle = (loose, far = 6) => {
-    if (!loose.some(Boolean)) return;
+    if (!loose.some(Boolean)) return false;
     const { near, far: gone } = nearest(whose, (_, k) => !loose[k]), next = Int16Array.from(whose);
     for (let k = 0; k < n; k++) if (loose[k]) next[k] = near[k] >= 0 && Math.sqrt(gone[k]) * s <= far ? whose[near[k]] : NOBODY;
     whose = next;
+    return true;
   };
   {
     const { id, list } = parts(whose, nx, ny), big = new Map();
@@ -75,26 +113,26 @@ export function layOut(map, { width, tall, soft = 0.5, spacing: s, must = [] }) 
   // Thin parts grow until they print. A pointed end that starts from a wide part is
   // fine as it is, so mountains keep their peaks.
   const ridges = new Float32Array(n).fill(Infinity), claim = new Int16Array(n).fill(NOBODY);
-  for (const c of names) {
-    const inside = distanceTo(maskOf(whose, (v) => v !== c), nx, ny), wide = maskOf(inside, (d) => (d - 0.5) * s > THIN);
-    const toWide = wide.some(Boolean) ? distanceTo(wide, nx, ny) : null, ridge = new Uint8Array(n);
+  for (const [c, box] of boxesOf(whose, nx)) {
+    const part = around(box, Math.ceil(THIN / s) + 2, nx, ny), { w, h } = part, inside = distanceTo(pieceOf(whose, part, nx, (v) => v !== c), w, h), wide = maskOf(inside, (d) => (d - 0.5) * s > THIN);
+    const toWide = wide.some(Boolean) ? distanceTo(wide, w, h) : null, ridge = new Uint8Array(w * h);
     let any = false;
-    for (let k = nx; k < n - nx; k++) {
+    for (let k = w; k < w * h - w; k++) {
       const d = inside[k];
       if (!d || (toWide && toWide[k] * s < (1 + TIP) * THIN)) continue;
-      if (d + 0.3 >= Math.max(inside[k - 1], inside[k + 1]) && d + 0.3 >= Math.max(inside[k - nx], inside[k + nx])) { ridge[k] = 1; any = true; }
+      if (d + 0.3 >= Math.max(inside[k - 1], inside[k + 1]) && d + 0.3 >= Math.max(inside[k - w], inside[k + w])) { ridge[k] = 1; any = true; }
     }
     if (!any) continue;
-    const near = distanceTo(ridge, nx, ny);
-    for (let k = 0; k < n; k++) if (near[k] * s <= THIN && near[k] < ridges[k]) { ridges[k] = near[k]; claim[k] = c; }
+    const near = distanceTo(ridge, w, h);
+    each(part, nx, (k, q) => { if (near[q] * s <= THIN && near[q] < ridges[k]) { ridges[k] = near[q]; claim[k] = c; } });
   }
   for (let k = 0; k < n; k++) if (claim[k] !== NOBODY) whose[k] = claim[k];
 
   // Rounds off the pixels, not the corners.
   const round = Math.max(0.45, 0.0118 * soft * width) / s, best = new Float32Array(n), next = new Int16Array(n).fill(NOBODY);
-  for (const c of [NOBODY, ...names]) {
-    const share = blur(Float32Array.from(whose, (v) => (v === c ? 1 : 0)), nx, ny, round);
-    for (let k = 0; k < n; k++) if (share[k] > best[k]) { best[k] = share[k]; next[k] = c; }
+  for (const [c, box] of [[NOBODY, [0, 0, nx - 1, ny - 1]], ...boxesOf(whose, nx)]) {
+    const part = around(box, Math.ceil(3 * round) + 4, nx, ny), share = blur(pieceOf(whose, part, nx, (v) => v === c), part.w, part.h, round);
+    each(part, nx, (k, q) => { if (share[q] > best[k]) { best[k] = share[q]; next[k] = c; } });
   }
   whose = next;
 
@@ -109,50 +147,61 @@ export function layOut(map, { width, tall, soft = 0.5, spacing: s, must = [] }) 
     map.labels.forEach((v, k) => { if (v !== c) return; const d = Math.hypot(((k % map.width) + 0.5) / map.width - sx / count, (Math.floor(k / map.width) + 0.5) / map.height - sy / count); if (d < least) { least = d; at = k; } });
     const x0 = (((at % map.width) + 0.5) / map.width) * width, y0 = (1 - (Math.floor(at / map.width) + 0.5) / map.height) * tall;
     let spot = { x: x0, y: y0 };
-    const free = ({ x, y }) => planted.every((p) => p.c === c || Math.hypot(p.x - x, p.y - y) > 1.85 * big);
+    const free = ({ x, y }) => x >= 0 && y >= 0 && x <= width && y <= tall && planted.every((p) => p.c === c || Math.hypot(p.x - x, p.y - y) > 1.85 * big);
     for (let i = 0; i < 160 && !free(spot); i++) { const far = 0.2 * i, turn = 2.4 * i; spot = { x: x0 + far * Math.cos(turn), y: y0 + far * Math.sin(turn) }; }
+    if (!free(spot)) spot = { x: x0, y: y0 };           // no room left: it takes some from its neighbors
     planted.push({ c, ...spot });
     for (let k = 0; k < n; k++) if (Math.hypot(X(k) - spot.x, Y(k) - spot.y) < big) whose[k] = c;
   };
   const roomy = () => {
     const { id, list } = parts(whose, nx, ny), room = new Float32Array(list.length), inside = distanceTo(borders(whose, nx), nx, ny);
     for (let k = 0; k < n; k++) if (inside[k] > room[id[k]]) room[id[k]] = inside[k];
-    return { id, list, good: list.map((p, i) => p.name !== NOBODY && p.size * area >= LEAST && room[i] * s > 0.92 * THIN) };
+    return { id, list, room, good: list.map((p, i) => p.name !== NOBODY && p.size * area >= LEAST && room[i] * s > 0.92 * THIN) };
   };
   // What is left of a part once its edges are smooth, one mask for each blob that prints.
-  const blobsOf = (id, i) => {
-    const mask = maskOf(id, (v) => v === i), edge = edgeOf(mask, nx, ny, s, GAP);
+  const blobsOf = ({ id, list }, i) => {
+    const part = around(list[i].box, 12, nx, ny), { w, h } = part, edge = edgeOf(pieceOf(id, part, nx, (v) => v === i), w, h, s, GAP);
     // Two halves that only touch by a hair come apart here. The smaller one is a blob of its
     // own when a pin fits, and is left out as a crumb when not.
-    return islands(maskOf(edge, (v) => v > 0), nx, ny).map(({ size, mask: own }) => ({ size, edge: edge.map((v, k) => (v > 0 && !own[k] ? -v : v)), mask: own })).filter((a, n) => a.size * area >= 0.5 * LEAST && (!n || most(a.edge) > SLIM));
+    return islands(maskOf(edge, (v) => v > 0), w, h).map(({ size, mask }) => ({ size, part, edge: edge.map((v, k) => (v > 0 && !mask[k] ? -v : v)), mask })).filter((a, n) => a.size * area >= 0.5 * LEAST && (!n || most(a.edge) > SLIM));
   };
   let now = roomy();
-  const there = (c) => now.list.some((p, i) => p.name === c && now.good[i] && (p.size * area > 4 * LEAST || blobsOf(now.id, i).some((a) => most(a.edge) > SLIM)));
+  const there = (c) => now.list.some((p, i) => p.name === c && now.good[i] && (p.size * area > 4 * LEAST || blobsOf(now, i).some((a) => most(a.edge) > SLIM)));
   // One that grows can take the last of another, so this goes around until all are there.
   for (let turn = 0, short = true; turn < 4 && short; turn++) {
     short = false;
     for (const c of must) if (!there(c)) { plant(c); now = roomy(); short = true; }
   }
-  settle(maskOf(now.id, (p) => now.list[p].name !== NOBODY && !now.good[p]), 4);
+  if (settle(maskOf(now.id, (p) => now.list[p].name !== NOBODY && !now.good[p]), 4)) now = roomy();
   // Pinholes in the art close. Real holes, like the one in a ring, stay open.
-  const gaps = parts(whose, nx, ny), room = distanceTo(borders(whose, nx), nx, ny), open = new Float32Array(gaps.list.length);
-  for (let k = 0; k < n; k++) open[gaps.id[k]] = Math.max(open[gaps.id[k]], room[k]);
-  settle(maskOf(gaps.id, (p) => gaps.list[p].name === NOBODY && !gaps.list[p].rim && (gaps.list[p].size * area < 40 || open[p] * s < 2.4)), 1e6);
+  if (settle(maskOf(now.id, (p) => now.list[p].name === NOBODY && !now.list[p].rim && (now.list[p].size * area < 40 || now.room[p] * s < 2.4)), 1e6)) now = parts(whose, nx, ny);
 
-  const { id, list } = parts(whose, nx, ny), areas = [];
-  list.forEach((p, i) => {
+  const areas = [];
+  now.list.forEach((p, i) => {
     if (p.name === NOBODY || p.size * area < 0.8 * LEAST) return;
-    for (const one of blobsOf(id, i)) areas.push({ color: p.name, ...one });
+    for (const one of blobsOf(now, i)) areas.push({ color: p.name, ...one });
   });
   if (!areas.length) return null;
   areas.sort((a, b) => a.color - b.color || b.size - a.size);
 
   const body = new Uint8Array(n);
-  for (const a of areas) for (let k = 0; k < n; k++) if (a.mask[k]) body[k] = 1;
+  for (const { part, mask } of areas) each(part, nx, (k, q) => { if (mask[q]) body[k] = 1; });
   const grown = depth(body, nx, ny);                       // the gaps between neighbors belong to it too
   for (let k = 0; k < n; k++) if (grown[k] * s > -0.7) body[k] = 1;
-  const centers = areas.map((a) => a.edge.reduce((best, v, k) => (v > a.edge[best] ? k : best), 0)), necks = tie(body, nx, ny, s, centers);
+  const centers = areas.map(({ part, edge }) => { const q = edge.reduce((best, v, k) => (v > edge[best] ? k : best), 0); return (part.j + Math.floor(q / part.w)) * nx + part.i + (q % part.w); }), necks = tie(body, nx, ny, s, centers);
   return { nx, ny, spacing: s, x0: -PAD, y0: -PAD, width, tall, areas, necks, edge: edgeOf(body, nx, ny, s, 0), lost: asked.filter((c) => !areas.some((a) => a.color === c)) };
+}
+
+// The box around each name that is there, lowest name first.
+function boxesOf(whose, nx) {
+  const out = new Map();
+  for (let k = 0; k < whose.length; k++) {
+    const c = whose[k];
+    if (c === NOBODY) continue;
+    const i = k % nx, j = Math.floor(k / nx), box = out.get(c);
+    if (!box) out.set(c, [i, j, i, j]); else { if (i < box[0]) box[0] = i; if (i > box[2]) box[2] = i; box[3] = j; }
+  }
+  return [...out].sort((a, b) => a[0] - b[0]);
 }
 
 // Cells right beside another owner.

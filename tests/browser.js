@@ -377,6 +377,34 @@ describe('the page', { concurrency: 3 }, () => {
     await done();
   });
 
+  test('Open project takes photos too, and a file that is no use says so where it can be read', async () => {
+    const { page, words, done } = await open(), [swan] = await real('swan'), step = () => page.textContent('[aria-selected="true"]');
+    await page.setInputFiles('#open', swan);
+    await page.waitForSelector('#tab-shape:not([disabled])');
+    for (const [name, text, why] of [['notes.txt', 'hello', /won't open as a picture/], ['half.json', '{"kind":"art-spectrum","vers', /^half\.json isn't a project saved from this page, or part of it is missing\. Choose the file/]]) {
+      await page.click('#tab-shape');
+      assert.match(await step(), /^4/);
+      await page.setInputFiles('#open', { name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+      await page.waitForFunction((want) => new RegExp(want).test(document.querySelector('#photo-note.bad')?.textContent), why.source);
+      assert.match(await step(), /^1/, 'the message is on step 1');
+      assert.ok(await page.isEnabled('#tab-shape'), `${name} left the work alone`);
+    }
+    // The pattern box is low on the step. Only the side panel moves to show it.
+    await page.click('#tab-shape');
+    await page.click('.patterns label:has([value=mine])');
+    await page.waitForSelector('#own:not([hidden])');
+    assert.equal(await page.evaluate(() => scrollY), 0, 'the page itself stays where it is');
+    assert.ok(await page.evaluate(() => document.getElementById('own').getBoundingClientRect().bottom <= innerHeight), 'the box is in view');
+    assert.equal(await words('own-said'), '');
+    // A saved project and a photo in one go: two pieces.
+    const [file] = await Promise.all([page.waitForEvent('download'), page.click('#save')]), [camel] = await real('camel');
+    await page.click('#start-over');
+    await page.waitForSelector('#try-example:not([hidden])');
+    await page.setInputFiles('#open', [{ name: 'swan.json', mimeType: 'application/json', buffer: await readFile(await file.path()) }, camel]);
+    await page.waitForFunction(() => document.querySelectorAll('.piece').length === 2);
+    await done();
+  });
+
   test('photos of the same art stay together, and the shapes come from the best one', async () => {
     const { page, words, done } = await open(), used = async () => (await page.evaluate(() => window.saved())).stamp;
     await page.setInputFiles('#photo', await real('mountains-far', 'mountains-close', 'mountains-side'));

@@ -26,7 +26,7 @@ export const quick = (size) => size / 230;
 // somebody made, as it is kept in their project.
 export function sculpt(K, map, readings, set, spacing = fine(set.size), { marks = [], must = [], hint = false, mine = null } = {}) {
   const tiles = tilesFor(set.pattern, readings.map((r) => r[0]), mine);
-  const made = SHAPES[set.shape](K, map, readings, set, spacing, { marks, must, hint, tiles });
+  const made = SHAPES[set.shape](K, map, readings, set, spacing, { marks, must, hint, tiles, grid: fine(set.size) });
   if (!made) return null;
   if (made.pins.count) made.pins.solid = pin(K, { diameter: set.pin.diameter, long: made.pins.long });
   return made;

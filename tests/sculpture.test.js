@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openEdges, triangles } from '../site/js/files3d.js';
 import { layPlates, PRINTERS } from '../site/js/plates.js';
-import { fileName, partsToPrint, sortPlates } from '../site/js/print-set.js';
+import { fileName, namePlates, partsToPrint, printSet, sortPlates } from '../site/js/print-set.js';
+import { whole } from '../site/js/solids.js';
 import { quick, sculpt, START } from '../site/js/sculpture.js';
 import { BLACK, SPOOLS } from '../site/js/spools.js';
-import { drooping, hanging, library, middleOf, painting, paintingMap, PAINTS, placed, readingsFor, sunkIn, thinLines } from './helpers.js';
+import { pinsAndNumber } from '../site/js/blobs.js';
+import { drooping, hanging, library, mapOf, middleOf, NONE, painting, paintingMap, PAINTS, placed, readingsFor, SHARES, sunkIn, thinLines } from './helpers.js';
 
 const map = paintingMap(), readings = readingsFor(PAINTS);
 const build = async (set) => { const full = { ...START, ...set }; return sculpt(await library(), map, readings, full, quick(full.size)); };
@@ -52,6 +54,18 @@ test('pins fit their holes, and solid plastic is left over every hole', async ()
       }
     }
     assert.equal(holes, made.pins.count + made.pins.slim);
+  }
+});
+
+test('the plate closes around every pin, also in a slim shape at the edge', async () => {
+  // A round shape with an ear on each side, slimmer than a printed pin.
+  const K = await library(), ears = mapOf((x, y) => { const d = Math.hypot(x - 0.5, 0.75 * (y - 0.55)); return d < 0.25 ? 0 : d < 0.262 && Math.abs(y - 0.55) < 0.14 ? (x < 0.5 ? 1 : 2) : NONE; }, 640, 480);
+  for (const size of [170, 100]) {
+    const set = { ...START, size, laceDepth: 0 }, made = sculpt(K, ears, [0, 1, 2].map(() => SHARES), set, quick(size), { must: [0, 1, 2] }), plate = made.parts.find((p) => p.id === 'plate');
+    for (const a of made.areas) for (const p of pinsAndNumber(a.drawn, set.pin).pins) {
+      const hole = (p.wide + set.fit) / 2, ring = K.Manifold.cylinder(2, hole + 0.7, hole + 0.7, 32).subtract(K.Manifold.cylinder(2, hole + 0.1, hole + 0.1, 32)).translate([p.x, p.y, 0.5]);
+      assert.ok(ring.intersect(plate.solid).volume() > 0.97 * ring.volume(), `a ${p.wide} mm pin with ${p.room.toFixed(1)} mm of room`);
+    }
   }
 });
 
@@ -113,6 +127,21 @@ test('plates hold one filament each, inside the bed, with room between parts', a
       });
     }
   }
+});
+
+test('every file is in the download once, also when the pins need two plates', async () => {
+  const made = await build({ size: 95 }), items = partsToPrint(made, [BLACK, BLACK, BLACK, BLACK], BLACK), half = items.length >> 1, pins = items.filter((i) => i.name === 'pin');
+  const plates = [[...items.slice(0, half), pins[0]], [...items.slice(half), pins[0]]].map((list) => ({ roll: BLACK, items: list.map((i) => ({ ...i, box: i.solid.boundingBox(), at: [100, 100], turned: false })) }));
+  const bytes = await printSet({ title: 'twice', plates: namePlates(plates, () => 'Black') }), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length), names = [];
+  for (let at = bytes.length - 22, n = view.getUint16(at + 10, true), k = view.getUint32(at + 16, true); n--; k += 46 + view.getUint16(k + 28, true) + view.getUint16(k + 30, true) + view.getUint16(k + 32, true)) names.push(new TextDecoder().decode(bytes.subarray(k + 46, k + 46 + view.getUint16(k + 28, true))));
+  assert.equal(new Set(names).size, names.length, names.join('\n'));
+  assert.equal(names.filter((n) => n.endsWith('.stl')).length, new Set(items.map((i) => i.name)).size);
+});
+
+test('a crumb that comes loose is left out', async () => {
+  const { Manifold } = await library(), got = whole(Manifold.cube([20, 20, 3]).add(Manifold.cube([1, 1, 1]).translate([30, 0, 0])));
+  assert.equal(got.decompose().length, 1);
+  assert.ok(Math.abs(got.volume() - 1200) < 0.01);
 });
 
 test('a part that is too big for the bed is reported', () => {

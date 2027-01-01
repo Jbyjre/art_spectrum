@@ -13,7 +13,7 @@ export function setUpRolls(app) {
     e.preventDefault();
     const name = $('roll-name').value.trim(), hex = $('roll-color').value;
     if (!name) { say(note, 'Give the roll a name first.', true); $('roll-name').focus(); return; }
-    if (app.derived.all.some((r) => fullName(r).toLowerCase() === name.toLowerCase())) { say(note, `${name} is already in the list.`, true); return; }
+    if (app.derived.all.some((r) => fullName(r).toLowerCase() === name.toLowerCase())) { say(note, `${name} is already in the list. Pick it there.`, true); return; }
     app.rolls.mine.push({ id: `mine-${Date.now().toString(36)}`, brand: '', name, hex, light: guess(hex, SPOOLS), read: false });
     $('roll-name').value = '';
     say(note, `Added ${name}. This browser will remember it.`);

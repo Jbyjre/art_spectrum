@@ -21,7 +21,7 @@ export async function unzip(file) {
   }
   if (!all.length) throw broken();
   const plain = all.filter(({ path }) => !/(^|\/)(__MACOSX\/|\.)/.test(path)), project = plain.filter(({ path }) => /(^|\/)project\.json$/.test(path)), found = project.length ? project : plain.filter(({ path }) => PICTURE.test(path));
-  if (!found.length) throw new Problem('That .zip has no photos in it.');
+  if (!found.length) throw new Problem('That .zip has no photos in it. Choose the photos themselves.');
   return found.map(({ path, how, size, where }) => {
     const name = path.split('/').pop();
     return { name, open: async () => {

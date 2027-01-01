@@ -203,7 +203,7 @@ export class Link {
   }
 
   ask(message, patience) {
-    if (!this.port) return Promise.reject(new Problem('The sensor is not connected.'));
+    if (!this.port) return Promise.reject(new Problem('The sensor is not connected. Press Connect the sensor.'));
     const id = ++this.id;
     return new Promise((done, fail) => {
       const timer = setTimeout(() => {

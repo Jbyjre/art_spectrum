@@ -85,7 +85,7 @@ const app = {
     } catch (problem) {
       if (turn !== turns) return false;
       shelf.opened(leaving.id);
-      throw new Problem(`The photo of ${shelf.nameOf(id)} can't be read any more. The other pieces are fine.`, { cause: problem });
+      throw new Problem(`The photo of ${shelf.nameOf(id)} can't be read any more. Add that photo again. The other pieces are fine.`, { cause: problem });
     }
     for (const note of ['photo-note', 'blobs-note', 'rub-note', 'shape-note']) say($(note), '');
     app.go(step);
@@ -133,7 +133,7 @@ const app = {
     if (app.step !== 'rub') restSensor();
     app.draw();
     $('panel').scrollTop = 0;
-    if (window.matchMedia('(max-width: 56rem)').matches) $('work').scrollIntoView();
+    if (window.matchMedia('(max-width: 56rem)').matches) $('work').scrollIntoView(); else if (window.scrollY) window.scrollTo(0, 0);
   },
   allowed: (step) => step === 'photo' || (!!app.work.photo && (step === 'blobs' || (app.work.colors.length > 0 && !!app.derived?.map))),
 
@@ -401,19 +401,14 @@ app.openProject = async (file) => {
   await app.openPiece(ids[0], 'shape');
   app.moved({ back: async () => { await app.openPiece(before); await shelf.take(ids); }, again: async () => { await shelf.bring(ids); await app.openPiece(ids[0], 'shape'); } });
   app.go('shape');
-  if (left) throw new Problem(`${left} of ${left + pieces.length} pieces in ${file.name} are damaged, so they were left out.`);
+  if (left) throw new Problem(`${left} of ${left + pieces.length} pieces in ${file.name} are damaged, so they were left out. The others are open.`);
 };
 app.ownPattern = async (file) => {
   if (!app.allowed('shape')) throw new Problem('That looks like a pattern. Open a photo first. Then pick My own in step 4 and choose the file there.');
   app.go('shape');
   await app.readOwn(file);
 };
-$('open').onchange = async ({ target }) => {
-  const [file] = target.files;
-  target.value = '';
-  if (!file) return;
-  try { await app.openProject(file); } catch (problem) { app.go('photo'); app.explain($('photo-note'), problem); }
-};
+$('open').onchange = ({ target }) => { addFiles(app, target.files); target.value = ''; };       // a photo or a pattern works here too
 $('start-over').onclick = async () => {
   const ids = shelf.list().map((c) => c.id);
   if (ids.length) await takeOff(app, ids); else await app.openPiece(null);

@@ -8,7 +8,8 @@
 export function skin({ nx, ny, spacing: s, x0, y0 }, edge, height, rim, carve, base = null) {
   const position = [], triangle = [], top = new Int32Array(nx * ny).fill(-1), low = new Int32Array(nx * ny).fill(-1);
   const add = (x, y, z) => position.push(x, y, z) / 3 - 1;
-  const deep = edge.map((e) => (Math.abs(e) < 0.03 * s ? (e < 0 ? -0.03 * s : 0.03 * s) : e));
+  // The outer ring of the grid is never inside, or the skin would have a hole there.
+  const deep = edge.map((e, k) => { const i = k % nx, d = i && i < nx - 1 && k >= nx && k < edge.length - nx ? e : Math.min(e, -0.03 * s); return Math.abs(d) < 0.03 * s ? (d < 0 ? -0.03 * s : 0.03 * s) : d; });
   const node = (k) => {
     if (top[k] < 0) {
       const x = x0 + (k % nx) * s, y = y0 + Math.floor(k / nx) * s;

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Problem } from '../site/js/bands.js';
-import { START } from '../site/js/sculpture.js';
+import { fine, quick, sculpt, START } from '../site/js/sculpture.js';
 import { engine, look } from '../site/js/worker.js';
 import { mapOf, NONE, SHARES, sound, wasm } from './helpers.js';
 
@@ -38,6 +38,29 @@ for (const [name, [colors, color, must]] of Object.entries(SHAPES)) {
 test('more tapped colors than the most blobs: the taps win', async () => {
   const made = await sound(mapOf(SHAPES['five islands'][1]), 5, { blobs: 3 }, [0, 1, 2, 3, 4]);
   assert.equal(made.areas.length, 5);
+});
+
+test('a crowd of tiny colors in one corner of a small sculpture stays inside the picture', async () => {
+  const many = 16, corner = mapOf((x, y) => { const i = Math.floor((x - 0.02) / 0.03), j = Math.floor((0.99 - y) / 0.04); return i >= 0 && j >= 0 && i < 4 && j < 4 ? i + 4 * j : disc(x, y, 0.55, 0.45, 0.3) ? many : NONE; }), must = Array.from({ length: many + 1 }, (_, i) => i);
+  for (const set of [{ shape: 'hills', size: 80 }, { size: 80 }]) {
+    const crowd = sculpt(await engine(wasm), corner, must.map(() => SHARES), { ...START, ...set }, quick(80), { must });
+    for (const a of crowd.areas) a.mask.forEach((v, k) => { if (!v) return; const x = crowd.frame.x0 + (k % crowd.frame.nx) * crowd.frame.spacing, y = crowd.frame.y0 + Math.floor(k / crowd.frame.nx) * crowd.frame.spacing; assert.ok(x > -6 && y > -6 && x < crowd.frame.width + 6 && y < crowd.frame.tall + 6, `${x.toFixed(1)}, ${y.toFixed(1)} is outside`); });
+  }
+});
+
+// Eight pairs of circles, each pair joined by a neck one pixel wider than the last. Some count as one shape and some as two.
+test('the preview has the same parts, pins and numbers as the print files', async () => {
+  const pairs = mapOf((x, y) => {
+    const i = Math.floor(x * 2), j = Math.floor(y * 4), u = x * 2 - i, v = y * 4 - j, neck = (i + 2 * j + 1) / 480 / 2;
+    return Math.hypot((u - 0.3) / 2, (0.75 * (v - 0.5)) / 4) < 0.07 || Math.hypot((u - 0.7) / 2, (0.75 * (v - 0.5)) / 4) < 0.07 || (Math.abs(u - 0.5) < 0.2 && Math.abs(v - 0.5) / 4 < neck) ? (i + j) % 2 : NONE;
+  }, 640, 480);
+  for (const [shape, size] of [['puffy', 170], ['puffy', 240], ['hills', 170]]) {
+    const set = { ...START, shape, size, laceDepth: 0 }, [page, print] = await Promise.all([quick(size), fine(size)].map(async (spacing) => sculpt(await engine(wasm), pairs, [SHARES, SHARES], set, spacing, { must: [0, 1] })));
+    assert.ok(print.areas.length > 8, 'some pairs are two shapes');
+    assert.deepEqual(page.parts.map((p) => [p.id, p.color]), print.parts.map((p) => [p.id, p.color]));
+    assert.deepEqual([page.pins.count, page.pins.slim, page.pins.long], [print.pins.count, print.pins.slim, print.pins.long]);
+    page.parts.forEach((p, i) => { const a = p.solid.volume(), b = print.parts[i].solid.volume(); assert.ok(Math.abs(a - b) < 0.06 * b, `part ${p.id}: ${a.toFixed(0)} and ${b.toFixed(0)} cubic mm`); });
+  }
 });
 
 test('a picture with nothing big enough, and one that is far too narrow, say what to do', async () => {

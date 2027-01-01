@@ -4,7 +4,7 @@ import { layOut, roomiest } from './areas.js';
 import { blobTop, numberTall, PIN_DEPTH, pinsAndNumber, wallLace } from './blobs.js';
 import { dipsFor, owner } from './marks.js';
 import { skin } from './skin.js';
-import { box, hollow, oval, post, solidFrom, stampBelow, word } from './solids.js';
+import { box, hollow, oval, post, solidFrom, stampBelow, whole, word } from './solids.js';
 
 const PLATE = 3.2, HALF = PLATE / 2;
 const SIDE = 3.6;               // mm of upright edge under each round top
@@ -14,20 +14,25 @@ const BASE_TALL = 13, SLOT_FLOOR = 2.6;
 const FRONT = [[1, 0, 0], [0, 0, -1], [0, 1, 0]];
 const BACK = [[-1, 0, 0], [0, 0, 1], [0, 1, 0]];
 
-export function puffy(K, map, readings, set, spacing, { marks, must, hint, tiles }) {
+export function puffy(K, map, readings, set, spacing, { marks, must, hint, tiles, grid }) {
   let width = set.size, tall = (set.size * map.height) / map.width;
   if (tall > 1.03 * set.size) { width *= (1.03 * set.size) / tall; tall = 1.03 * set.size; }
-  const frame = layOut(map, { width, tall, soft: set.soft, spacing, must });
+  const frame = layOut(map, { width, tall, soft: set.soft, spacing, grid, must });
   if (!frame) return null;
   const { nx, ny, x0, y0, areas, edge } = frame, s = frame.spacing;
   const X = (k) => x0 + (k % nx) * s, Y = (k) => y0 + Math.floor(k / nx) * s;
 
-  const lowest = areas.reduce((low, a) => { const k = a.mask.indexOf(1); return Math.min(low, Y(k)); }, Infinity);
+  // Where the lowest blob ends, which is mostly between two grid points.
+  const lowest = areas.reduce((low, { edge: e, mask }) => {
+    const first = mask.indexOf(1);
+    for (let k = first; k < first - (first % nx) + nx; k++) if (e[k] > 0) low = Math.min(low, Y(k) - (s * e[k]) / (e[k] - e[k - nx]));
+    return low;
+  }, Infinity);
   const lift = BASE_TALL + 0.6 - lowest, middle = width / 2;
   const parts = [], pins = [], numbers = [], owners = marks.map((m) => (m.kind === 'paint' ? null : owner(frame, areas, m)));
   let reach = 0, weight = 0, pullX = 0;
   areas.forEach((area, i) => {
-    const spots = pinsAndNumber(frame, area, set.pin);
+    const spots = pinsAndNumber(area.drawn, set.pin);
     const round = blobTop(frame, area, readings[area.color], { ...set, tile: tiles[area.color], most: 0.176 * width, pins: spots.pins, dip: dipsFor(frame, area, marks.filter((_, m) => owners[m] === i), marks.filter((m) => m.kind === 'paint')) });
     area.blob = round;
     spots.pins.forEach((p) => pins.push(p));
@@ -91,12 +96,17 @@ function footOf(edge, lowest, { nx, X, Y }) {
 
 function plateFor(K, frame, { foot, tab, bottom, X, Y, pins, numbers, set }) {
   const shape = frame.edge.map((e, k) => Math.max(e - 2, Math.min(tab / 2 - Math.abs(X(k) - foot.x), Y(k) - bottom, foot.under[k % frame.nx] + 6 - Y(k))));
+  // Around a pin close to the edge the plate comes further out, so the hole stays closed. It still hides behind the blob.
+  for (const p of pins) {
+    const round = (p.wide + set.fit) / 2 + 1.4, { nx, ny, spacing: s } = frame, i = Math.round((p.x - frame.x0) / s), j = Math.round((p.y - frame.y0) / s), far = Math.ceil(round / s) + 2;
+    for (let b = Math.max(1, j - far); b < Math.min(ny - 1, j + far); b++) for (let a = Math.max(1, i - far); a < Math.min(nx - 1, i + far); a++) { const k = b * nx + a; shape[k] = Math.max(shape[k], Math.min(frame.edge[k] - 0.5, round - Math.hypot(X(k) - p.x, Y(k) - p.y))); }
+  }
   const flat = new Float32Array(shape.length).fill(PLATE);
   let plate = solidFrom(K, skin(frame, shape, flat, flat));
   if (pins.length) plate = plate.subtract(K.Manifold.union(pins.map((p) => post(K, p.x, p.y, -1, PLATE + 2, (p.wide + set.fit) / 2))));
   const words = numbers.map((n) => ({ section: word(K, n.text, numberTall(n.room)).section, x: n.x, y: n.y }));
   if (words.length) plate = plate.subtract(K.Manifold.union(words.map((w) => w.section.translate([w.x, w.y]).extrude(2).translate([0, 0, PLATE - 0.6]))));
-  return set.backs ? stampBelow(plate, words) : plate;
+  return whole(set.backs ? stampBelow(plate, words) : plate);
 }
 
 function baseFor(K, { slot, least, tab, front, back, set }) {

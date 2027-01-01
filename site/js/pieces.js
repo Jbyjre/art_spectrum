@@ -37,7 +37,7 @@ export async function addFiles(app, files, { instead = false } = {}) {
     while (queue.files.length) {
       const one = queue.files.shift();
       queue.now = one;
-      say($('photo-note'), queue.total > 1 ? `Opening photo ${queue.done + 1} of ${queue.total}.` : 'Opening the photo.');
+      say($('photo-note'), queue.total > 1 ? `Opening photo ${queue.done + 1} of ${queue.total}.` : /\.json$/i.test(one.file.name) ? 'Opening the project.' : 'Opening the photo.');
       drawPieces(app);
       try { await addOne(app, one); } catch (problem) { if (!one.wrong) queue.bad.push({ name: one.file.name, problem }); }
       if (queue.stopped) break;
@@ -93,6 +93,7 @@ async function addOne(app, one) {
 // What came of it, in a sentence or two.
 function report(app) {
   const { added, bad, twice, total, done, stopped } = queue, note = $('photo-note');
+  if (bad.length && app.step !== 'photo') app.go('photo');         // what went wrong is written there
   if (bad.length === 1 && total === 1) { app.explain(note, bad[0].problem); return; }
   if (twice.length === 1 && total === 1) { say(note, 'That photo is already here.'); app.openPiece(twice[0].id, 'photo'); return; }
   const names = (list) => both(few(list.map((one) => one.name))), words = [

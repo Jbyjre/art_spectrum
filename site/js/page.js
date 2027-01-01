@@ -20,6 +20,14 @@ export function say(el, words, bad = false) {
   el.classList.toggle('bad', bad);
 }
 
+// Brings something in the side panel into view. Only the panel moves, not the whole page.
+export function reveal(el) {
+  const panel = $('panel');
+  if (getComputedStyle(panel).overflowY === 'visible') { el.scrollIntoView({ block: 'nearest' }); return; }
+  const a = panel.getBoundingClientRect(), b = el.getBoundingClientRect(), foot = 80;       // the buttons at the bottom cover that much
+  if (b.top < a.top || b.bottom > a.bottom - foot) panel.scrollTop += Math.min(b.top - a.top - 12, b.bottom - a.bottom + foot);
+}
+
 export function give(name, content, type) {
   const url = URL.createObjectURL(new Blob([].concat(content), { type })), a = make('a', { href: url, download: name });
   document.body.append(a);
