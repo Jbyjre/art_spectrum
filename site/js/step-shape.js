@@ -112,7 +112,7 @@ export function drawShapeStep({ work: { set, mine }, made, derived }) {
   document.querySelector(`[name=pattern][value=${picked}]`).checked = true;
   say($('pattern-note'), ABOUT[picked]);
   $('own').hidden = picked !== 'mine';
-  say($('own-said'), picked === 'mine' && mine ? `${mine.name} is on the sculpture now.` : '');
+  say($('own-said'), picked === 'mine' && mine ? `Your pattern is on the sculpture now: ${mine.name}` : '');
   $('own-notes').replaceChildren(...(mine?.notes || []).map((words) => make('li', {}, words)));
   $('own-picture').hidden = !mine;
   $('own-size').hidden = !!mine;
@@ -120,7 +120,7 @@ export function drawShapeStep({ work: { set, mine }, made, derived }) {
   $('own-label').classList.toggle('quiet', !!mine);
   $('set-laceDepth').parentElement.hidden = set.pattern !== 'lace';
   $('set-tileDepth').parentElement.hidden = set.pattern === 'lace';
-  if (derived.colors.length) drawPatterns(derived.colors.map((c) => c.shares[0]), derived.colors[0].roll.hex, mine);
+  if (derived.colors.length) drawPatterns(derived.colors.map((c) => c.shares[0]), derived.colors[0].shown, mine);
   $('svg').disabled = $('dxf').disabled = !made;
   document.querySelector(`[name=shape][value=${set.shape}]`).checked = true;
   for (const [key, words] of Object.entries(SLIDERS)) {

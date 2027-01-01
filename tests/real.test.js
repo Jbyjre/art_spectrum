@@ -22,26 +22,26 @@ test('the shapes that matter are kept, with their colors, in their places', (t) 
   for (const r of names.map((n) => told.get(n))) t.diagnostic(`${r.name}: ${r.kept} of ${r.shapes} shapes, ${r.leaked} of ${r.room} room spots, ${r.blobs} blobs (${r.how})${r.missing.length ? `: ${r.missing.join(', ')}` : ''}${r.trouble ? ` "${r.trouble}"` : ''}`);
   const kept = percent(sum('kept'), sum('shapes'));
   t.diagnostic(`kept ${sum('kept')} of ${sum('shapes')} shapes, ${kept.toFixed(1)}%, in ${(sum('took') / names.length / 1000).toFixed(1)} s a photo`);
-  assert.ok(kept >= 84, `${kept.toFixed(1)}%`);
+  assert.ok(kept >= 89, `${kept.toFixed(1)}%`);
 });
 
 test('the room stays out', (t) => {
   const leaked = percent(sum('leaked'), sum('room'));
   t.diagnostic(`${sum('leaked')} of ${sum('room')} spots on a table or wall got in, ${leaked.toFixed(1)}%`);
-  assert.ok(leaked <= 8, `${leaked.toFixed(1)}%`);
+  assert.ok(leaked <= 6, `${leaked.toFixed(1)}%`);
 });
 
 test('the same art gives the same answer after a new crop or in other light', (t) => {
   const same = percent(sum('same'), sum('all'));
   t.diagnostic(`${same.toFixed(1)}% of the picture stays the same`);
-  assert.ok(same >= 86, `${same.toFixed(1)}%`);
+  assert.ok(same >= 91, `${same.toFixed(1)}%`);
 });
 
 test('clay mountains on a desk keep all five colors, from every side', (t) => {
   // Gray peaks on a gray desk, a thin blue river, dark green land, a light green hill and a small red barn.
   for (const r of names.filter((n) => n.startsWith('mountains-')).map((n) => told.get(n))) {
     const gone = ['water', 'dark green', 'light green hill', 'barn'].filter((what) => r.missing.some((m) => m.startsWith(what)));
-    if (r.missing.filter((m) => /mountain/.test(m)).length > 2) gone.push('mountains');
+    if (r.missing.filter((m) => /mountain/.test(m)).length > 1) gone.push('mountains');
     t.diagnostic(`${r.name}: ${gone.length ? `without ${gone.join(', ')}` : 'all five'}`);
     assert.deepEqual(gone, [], r.name);
   }

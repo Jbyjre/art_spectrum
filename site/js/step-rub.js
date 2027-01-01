@@ -43,7 +43,11 @@ export function blobNames(app) {
     const up = y < 0.36 ? 'top' : y > 0.64 ? 'bottom' : '', side = x < 0.36 ? 'left' : x > 0.64 ? 'right' : '';
     return `${name}, ${[up, side].filter(Boolean).join(' ') || 'middle'}`;
   });
-  return names.map((n, i) => (names.indexOf(n) === i ? n : `${n} ${names.slice(0, i + 1).filter((m) => m === n).length}`));
+  return names.map((n, i) => {
+    const same = list.filter((_, k) => names[k] === n), at = same.indexOf(list[i]), other = same[1 - at];
+    if (same.length === 2 && /, (left|right|middle)$/.test(n) && Math.abs(list[i].middle[1] - other.middle[1]) > 0.04) return n.replace(', ', list[i].middle[1] < other.middle[1] ? ', upper ' : ', lower ');
+    return at ? `${n} ${at + 1}` : n;
+  });
 }
 
 const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05;
@@ -287,7 +291,7 @@ export function drawRubStep(app) {
   document.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tool === tool));
   for (const id of Object.keys(TOOLS)) $(`with-${id}`).hidden = id !== tool;
   const every = list.length > 0 && list.every((_, i) => has.has(i)), rows = list[chosen]?.rows.length || 0;
-  const nextRow = () => `the ${names[chosen]}${rows > 1 && (row > 0 || every) ? `, row ${row + 1} of ${rows}` : ''}. Start on your art where the dot is, slide to the arrow in about 3 seconds, then lift.`;
+  const nextRow = () => `the ${names[chosen]}${rows > 1 && row > 0 ? `, row ${row + 1} of ${rows}` : ''}. Start on your art where the dot is, slide to the arrow in about 3 seconds, then lift.`;
   const now = () => {
     if (tool === 'slide' && !on) return 'Plug in the Pico, then press the button.';
     if (paper === 'table') return 'First, slide over a smooth table for about 3 seconds, then lift. This shows the page how steady your hand is.';
@@ -296,7 +300,8 @@ export function drawRubStep(app) {
     if (tool === 'rubbing') return `Next: the ${names[chosen]}. Click another part on the photo to change that.`;
     if (paper) return `Rest the sensor on the ${paper} paper for 2 seconds, then lift it.`;
     if (watcher.down) return `Reading the ${names[chosen]}.`;
-    return every ? `Every part is done, so you can press Next. Or add a row: ${nextRow()}` : `Next: ${nextRow()}`;
+    if (every) return `Every part is done, so press Next.${hasRoom(app, chosen) ? ` For more detail, slide over the ${names[chosen]} too, from the dot to the arrow.` : ''}`;
+    return `Next: ${nextRow()}`;
   };
   $('rub-now').textContent = now();
   $('while-on').hidden = !on;
@@ -332,7 +337,7 @@ export function drawRubStep(app) {
 
 function blobRow(app, area, i, names, mine) {
   const color = app.derived.colors[area.color], picture = make('canvas', { className: 'lace', width: 56, height: 56 }), slides = mine.filter((p) => p.mark.kind !== 'paint'), strokes = mine.length - slides.length;
-  drawLace(picture, color.shares, color.roll.hex);
+  drawLace(picture, color.shares, color.shown);
   const said = [slides.length ? `${slides.length} ${slides.length > 1 ? 'rows' : 'row'}` : '', strokes ? 'painted' : ''].filter(Boolean).join(', ');
   const wipe = strokes && make('button', { type: 'button', className: 'link', textContent: 'Clear the paint', onclick: () => { const gone = mine.filter((p) => p.mark.kind === 'paint').map((p) => p.saved); app.work.marks = app.work.marks.filter((m) => !gone.includes(m)); app.changed(); app.touch(i); } });
   return make('li', { className: `color-row${i === chosen && tool !== 'paint' ? ' chosen' : ''}` }, picture,

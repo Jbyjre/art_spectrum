@@ -17,6 +17,12 @@ export function toLab(r, g, b) {
 }
 export const hexToLab = (hex) => toLab(...[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
 
+// A color for the 3D view. Dark ones get a little lighter, or the lace in them would not show.
+export function lit(hex) {
+  const rgb = toLinear(hex).map((v) => v + 0.004), [light] = toOklab(rgb), up = light + 0.4 * Math.max(0, 0.62 - light);
+  return toHex(rgb.map((v) => v * (up / light) ** 3));
+}
+
 // OKLab from linear red, green and blue.
 export function toOklab([r, g, b]) {
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);

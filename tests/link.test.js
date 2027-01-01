@@ -29,7 +29,9 @@ for (const now of ['repl', 'program', 'stubborn']) {
 
 test('says what to do when there is no Python on the Pico', async () => {
   const { link, done } = await setUp({ now: 'silent' });
-  await assert.rejects(link.connect(), /isn't running CircuitPython yet. Do step 2/);
+  // The number has to be the one the page itself has above that step.
+  const [, step] = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8').match(/<h3>(\d)\. Put one file on the Pico/);
+  await assert.rejects(link.connect(), new RegExp(`isn't running CircuitPython yet. Do step ${step} of Build the sensor`));
   assert.equal(link.state, 'off');
   await done();
 });

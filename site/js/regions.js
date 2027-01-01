@@ -51,6 +51,34 @@ export function calm([L, A, B], w, h, { near = 2.4, alike = 9, turns = 3 } = {})
   return [G, U, V];
 }
 
+// A small or blurry photo has soft edges: between white paper and purple paint lies a
+// thin rim of light purple, and that isn't a shape. A spot that is a mix of what lies on
+// both sides of it goes to the side it looks more like. Faint edges were calmed already.
+export function sharp([L, A, B], w, h, { reach = 2, least = 24, turns = 1 } = {}) {
+  const ways = [[reach, 0], [0, reach], [reach - 1, reach - 1], [reach - 1, 1 - reach]];
+  let from = [L, A, B];
+  for (let turn = 0; turn < turns; turn++) {
+    const [l, a, b] = from, to = from.map((c) => c.slice());
+    let moved = 0;
+    for (let j = reach; j < h - reach; j++) {
+      for (let i = reach; i < w - reach; i++) {
+        const k = j * w + i;
+        let most = least * least, step = 0;
+        for (const [x, y] of ways) { const s = y * w + x, d = (LIGHT * (l[k + s] - l[k - s])) ** 2 + (a[k + s] - a[k - s]) ** 2 + (b[k + s] - b[k - s]) ** 2; if (d > most) { most = d; step = s; } }
+        if (!step) continue;
+        const p = k - step, q = k + step, u = [LIGHT * (l[q] - l[p]), a[q] - a[p], b[q] - b[p]], v = [LIGHT * (l[k] - l[p]), a[k] - a[p], b[k] - b[p]];
+        const along = (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / most, off = Math.hypot(v[0] - along * u[0], v[1] - along * u[1], v[2] - along * u[2]);
+        if (along < 0.06 || along > 0.94 || off > 0.15 * Math.sqrt(most)) continue;
+        from.forEach((c, n) => { to[n][k] = c[along < 0.5 ? p : q]; });
+        moved++;
+      }
+    }
+    from = to;
+    if (!moved) break;
+  }
+  return from;
+}
+
 // Joins pixels into patches that are all one color, closest pairs first.
 export function patches(lab, w, h) {
   const n = w * h, [L, A, B] = lab, boss = Int32Array.from({ length: n }, (_, k) => k), size = new Int32Array(n).fill(1), sum = [Float64Array.from(L), Float64Array.from(A), Float64Array.from(B)];

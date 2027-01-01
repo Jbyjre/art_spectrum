@@ -7,6 +7,8 @@
 - A small trained network, [U2-Net-p](https://github.com/xuebinqin/U-2-Net), tells the art from the room. It runs in the browser, so no photo leaves the device and there is no server to pay for. The page downloads about 16 MB for it, once.
 - That network marks whatever stands out, which is wrong for a painting that fills the photo. So it got a second answer, trained on photos of art: is this a piece in a room, or art from edge to edge? It is right for about 9 out of 10 photos it hasn't seen. One tap fixes the rest.
 - When the piece takes up only part of the photo, the page crops to it and looks again. Up close it sees more, and a photo from near and one from far end up the same.
+- The network can miss gray clay on a gray table. So it looks at the photo and at its mirror image, and the average of both counts. Something apart from the piece that it mostly saw once, like a cup, stays out. It takes a second or so longer. On the test photos the page went from 86 to 92 percent of the shapes, together with the next one.
+- Edges in small and blurry photos are a few pixels wide, and that rim used to become thin shapes of its own. Now a pixel that is a mix of both its sides goes to the closer one.
 - The network says roughly where the piece is, and the colors say where exactly its edge runs. Where a gray mountain stands in front of a gray desk the colors can't tell, so there the network's edge counts.
 - How much a color has to differ to be a shape of its own depends on its size. A small spot has to stand out to stay, a big area doesn't.
 - Nothing gets dropped in silence. Every color that went into its neighbor is on a list, and one tap brings it back.
@@ -43,6 +45,7 @@
 - Everything in a project file is checked before it's used, because it may come from someone else.
 - The page sends the Pico its program at every connection. The two can't be different versions, and the files on the Pico stay as they were.
 - The LEDs run at 10 mA. Waveshare doesn't publish a limit, so the program refuses more than 20.
+- The sculpture has the colors of the art until step 5, where it gets the colors of the filament. People compare it with their photo first, and a light green hill that showed up yellow there looked like a mistake.
 - Filaments are matched by how they look, with hue counting most, so a pale green prints green.
 - Shapes of the same color share a roll. Two different colors share one only when no other roll comes about as close, and the page says so.
 - Photo colors are corrected for the lamp before guessing a roll. The page says which readings came from the photo and which from the sensor.

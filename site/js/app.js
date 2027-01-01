@@ -253,7 +253,11 @@ const app = {
     }
     touching = false;
   },
-  hexOf: (p) => (p.color < 0 ? app.derived.baseRoll : app.derived.colors[p.color]?.roll || app.derived.baseRoll).hex,
+  // The sculpture has the colors of the art, next to the photo of it. In step 5 it has the colors it will print in.
+  hexOf(p) {
+    const { baseRoll, colors } = app.derived, c = colors[p.color];
+    return !c ? baseRoll.hex : app.step === 'print' || app.work.oneColor ? c.roll.hex : c.shown;
+  },
   colored: (made) => made.parts.map((p) => ({ ...p, hex: app.hexOf(p) })),
   paint() {
     if (app.made) app.view.recolor(app.made.parts.map(app.hexOf));
@@ -356,7 +360,7 @@ async function showExample() {
     const { parts } = await app.ask('look', { ...plan, sharp: who === sharpener }, who);
     if (app.work.photo) return;
     $('welcome').textContent = 'This is the example as puffy blobs. Drag to turn it.';
-    app.view.show(parts.map((p) => ({ ...p, hex: (p.color < 0 ? made.baseRoll : made.colors[p.color].roll).hex })));
+    app.view.show(parts.map((p) => ({ ...p, hex: p.color < 0 ? made.baseRoll.hex : made.colors[p.color].shown })));
   }
 }
 
