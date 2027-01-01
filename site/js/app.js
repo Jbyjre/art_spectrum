@@ -29,7 +29,7 @@ const derive = new Derived(), shelf = new Shelf();
 const cores = navigator.hardwareConcurrency || 2, strong = cores >= 4 && !(navigator.deviceMemory < 4), REST = 15000;
 const shaper = new Helper('shaper', { fresh: () => { shaping = ''; } }), spare = strong ? new Helper('detail') : null;
 const finders = [new Helper('finder', { rest: REST }), ...(strong && cores >= 8 && !(navigator.deviceMemory < 8) ? [new Helper('finder 2', { rest: REST, late: true })] : [])];
-let image = null, turns = 0, shaping = '', wanted = '', timer = 0, sharpening = false, looking = false, later = null, wish = null, touching = false, going = Promise.resolve();
+let image = null, turns = 0, shaping = '', wanted = '', timer = 0, sharpening = false, looking = false, later = null, wish = null, touching = false, going = Promise.resolve(), opening = Promise.resolve(), held = null;
 
 const app = {
   steps: new History(), rolls: loadRolls(), readings: new Readings(), step: 'photo', derived: null, made: null, sliding: false, finding: false, view: new View($('view')),
@@ -59,7 +59,10 @@ const app = {
   // Puts other work on the page, for the same piece. Only the newest counts, so a photo that
   // opens slowly never lands on top of a later one.
   async start(work, noted = true, join = false) {
-    const turn = ++turns, same = work.photo === app.work.photo, picture = !work.photo ? null : same && image ? image : await pictureFrom(work.photo);
+    const turn = ++turns, same = work.photo === app.work.photo;
+    let picture = null;
+    hold(!same);
+    try { picture = !work.photo ? null : same && image ? image : await pictureFrom(work.photo); } finally { if (turn === turns) hold(false); }
     if (turn !== turns) return false;
     if (!same) clean();
     image = picture;
@@ -68,13 +71,19 @@ const app = {
     return true;
   },
   // Goes to another piece, or to an empty page without an `id`. What was open is saved first.
-  async openPiece(id, step = app.step) {
+  openPiece(id, step = app.step) {
+    const job = app.switchTo(id, step);
+    opening = job.catch(() => {});
+    return job;
+  },
+  async switchTo(id, step) {
     const turn = ++turns, leaving = app.steps;
+    hold(id !== leaving.id);
     if (id === leaving.id) { app.go(step); return true; }
     restSensor();
     shelf.opened(id || '');
-    if (leaving.work.photo) await shelf.write(leaving);
     try {
+      if (leaving.work.photo) await shelf.write(leaving);
       const steps = (id && await shelf.open(id)) || new History(), picture = steps.work.photo ? await pictureFrom(steps.work.photo) : null;
       if (turn !== turns) return false;
       Object.assign(app, { steps, finding: false });
@@ -86,7 +95,7 @@ const app = {
       if (turn !== turns) return false;
       shelf.opened(leaving.id);
       throw new Problem(`The photo of ${shelf.nameOf(id)} can't be read any more. Add that photo again. The other pieces are fine.`, { cause: problem });
-    }
+    } finally { if (turn === turns) hold(false); }
     for (const note of ['photo-note', 'blobs-note', 'rub-note', 'shape-note']) say($(note), '');
     app.go(step);
     app.findBlobs();
@@ -333,11 +342,20 @@ function clean() {
 // What someone did once for another piece counts here too. Pieces from before have no little picture.
 function ready(work) {
   work.hand ??= handNow();
+  if (!work.map && image && work.colors.some((c) => c.taps)) Object.assign(work, fromTaps(work, cut(image, work.crop)));       // an old project
   if (!work.thumb && image) work.thumb = shrink(image, image.naturalWidth, image.naturalHeight, SMALL);
   return work;
 }
-// Two quick clicks on Undo wait for each other.
-const inLine = (job) => { going = going.then(job).catch((problem) => console.error(problem)); return going; };
+// Two quick clicks on Undo wait for each other, and for a piece that is still opening.
+const inLine = (job) => { going = going.then(() => opening).then(job).catch((problem) => console.error(problem)); return going; };
+
+// While another piece or photo opens, the page still shows the old one, and a quick click would
+// change that. So clicks don't count for that moment.
+function hold(on) {
+  clearTimeout(held);
+  held = on ? setTimeout(hold, 4000, false) : null;       // never for good, whatever happens
+  for (const el of document.querySelectorAll('#work > .tabs, #panel, #stage')) el.inert = on;
+}
 
 // The blobs as flat colored shapes, between the photo and the sculpture.
 function drawFlat(canvas, { width, height }, made, colors) {

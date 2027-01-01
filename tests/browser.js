@@ -405,6 +405,23 @@ describe('the page', { concurrency: 3 }, () => {
     await done();
   });
 
+  // The first versions kept taps on the colors. Those still become the shapes they stood for.
+  test('a project from an early version opens with its shapes and settings', async () => {
+    const { page, done } = await open(), tap = (x, y) => ({ taps: [{ x, y }], roll: null });
+    for (const version of [1, 2]) {
+      const old = { kind: 'art-spectrum', version, title: `from version ${version}`, photo: `data:image/png;base64,${png(photo('a flat graphic')).toString('base64')}`, example: false, crop: { left: 0, top: 0, right: 1, bottom: 1 }, smooth: 1.5, ...(version === 2 ? { found: 'by hand', marks: [] } : {}), colors: [tap(0.3, 0.5), tap(0.7, 0.5)], outs: [{ x: 0.03, y: 0.03 }], paper: { white: null, black: null }, set: { shape: 'hills', size: 120, laceDepth: 6 }, printer: 'mk4', baseRoll: 'black', oneColor: false, rolls: [] };
+      await page.setInputFiles('#open', { name: 'old.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(old)) });
+      await page.waitForFunction((title) => document.getElementById('title').value === title || document.querySelector('.piece[aria-pressed=true]')?.textContent.includes(title) || document.querySelectorAll('.piece').length === 0, old.title);
+      await page.waitForFunction(() => document.getElementById('tab-shape').getAttribute('aria-selected') === 'true' && document.getElementById('shaping').hidden);
+      assert.deepEqual(await page.evaluate(() => [document.getElementById('set-size').value, document.querySelector('[name=shape]:checked').value]), ['120', 'hills']);
+      await page.click('#tab-blobs');
+      assert.ok(await page.locator('#chips > *').count() > 1, `version ${version} has its shapes`);
+      await page.click('#tab-photo');
+      assert.equal(await page.inputValue('#title'), old.title);
+    }
+    await done();
+  });
+
   test('photos of the same art stay together, and the shapes come from the best one', async () => {
     const { page, words, done } = await open(), used = async () => (await page.evaluate(() => window.saved())).stamp;
     await page.setInputFiles('#photo', await real('mountains-far', 'mountains-close', 'mountains-side'));
@@ -508,6 +525,35 @@ describe('the page', { concurrency: 3 }, () => {
     await page.click('#find-again');
     await page.waitForTimeout(1500);
     assert.equal(await words('chips'), last, 'the picture on screen belongs to these blobs');
+    await done();
+  });
+
+  test('a quick click right after choosing another piece never changes the old one', async () => {
+    const { page, done } = await open(), pattern = (n) => page.evaluate(async (number) => {
+      await new Promise((go) => setTimeout(go, 900));
+      const get = (ask) => new Promise((ok) => { ask.onsuccess = () => ok(ask.result); }), base = await get(indexedDB.open('art-spectrum-shelf')), all = base.transaction(['pieces', 'steps']);
+      const [cards, ids, steps] = await Promise.all([get(all.objectStore('pieces').getAll()), get(all.objectStore('steps').getAllKeys()), get(all.objectStore('steps').getAll())]);
+      base.close();
+      return JSON.parse(steps[ids.indexOf(cards.find((c) => c.number === number).id)].now.packed).set.pattern;
+    }, n);
+    const piece = (n) => page.click(`#pieces li:nth-child(${n}) .piece`), pick = async (name) => { await page.click('#tab-shape'); await page.click(`.patterns label:has([value=${name}])`); };
+    await page.setInputFiles('#photo', await real('swan', 'camel'));
+    await opened(page);
+    await page.click('#same-answers button:last-child');
+    for (const n of [2, 1]) { await piece(n); await page.waitForSelector('#tab-shape:not([disabled])'); await pick(n === 1 ? 'stars' : 'ripples'); }
+    // From here on a piece takes its time to open.
+    await page.evaluate(() => { const fast = Image.prototype.decode; Image.prototype.decode = async function () { await new Promise((go) => setTimeout(go, 600)); return fast.call(this); }; });
+    const spot = await page.locator('.patterns label:has([value=whirlpool])').boundingBox();
+    await piece(2);
+    await page.mouse.click(spot.x + 20, spot.y + 20);
+    assert.deepEqual([await pattern(1), await pattern(2)], ['stars', 'ripples'], 'a click while it opens does nothing');
+    await pick('whirlpool');
+    assert.deepEqual([await pattern(1), await pattern(2)], ['stars', 'whirlpool']);
+    // Undo waits for the piece that is opening, and takes back what was done there.
+    await piece(1);
+    await page.click('#undo');
+    await page.waitForTimeout(900);
+    assert.deepEqual([await pattern(1), await pattern(2)], ['lace', 'whirlpool']);
     await done();
   });
 

@@ -44,10 +44,10 @@ export function toCsv(slides) {
 const sound = (s) => !!s && typeof s.id === 'string' && typeof s.lines === 'string' && Number.isFinite(s.exposure);
 
 // The database gives back the slides of one piece without reading all the others.
-const connect = (database, name, build) => new Promise((done, fail) => {
+const connect = (database, name, build, closed = null) => new Promise((done, fail) => {
   const ask = (database || indexedDB).open(name, 1);     // even asking for it can fail
   ask.onupgradeneeded = () => build(ask.result.createObjectStore('slides', { keyPath: 'id' }));
-  ask.onsuccess = () => done(ask.result);
+  ask.onsuccess = () => { ask.result.onclose = closed; done(ask.result); };
   ask.onerror = () => fail(ask.error);
 }).catch(() => null);
 
@@ -56,7 +56,9 @@ const connect = (database, name, build) => new Promise((done, fail) => {
 export class Readings {
   constructor(database) {
     this.here = new Map();
-    this.open = connect(database, NAME, (all) => all.createIndex('piece', 'piece'));
+    // The browser can close it by itself, for instance when the computer slept. Then it opens again.
+    const open = () => { this.open = connect(database, NAME, (all) => all.createIndex('piece', 'piece'), open); };
+    open();
     this.moved = Promise.race([this.move(database), new Promise((done) => { setTimeout(done, 3000); })]);
   }
   // Slides from before there were more pieces sat in another database.
