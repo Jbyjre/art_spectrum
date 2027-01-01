@@ -63,7 +63,7 @@ label:has(+ .hidden-file:focus-visible) { outline: 3px solid var(--go); outline-
 .work:has(> [inert]) { cursor: progress; }
 .shelf { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 1rem; border-bottom: 1px solid var(--line); min-width: 0; }
 .shelf > b, .shelf > button, #adding { flex: none; white-space: nowrap; }
-.shelf ul { display: flex; flex-wrap: wrap; gap: 0.4rem; list-style: none; margin: 0; padding: 3px; max-height: 6.4rem; overflow: auto; min-width: 0; }
+.shelf ul { display: flex; flex-wrap: wrap; gap: 0.4rem; list-style: none; margin: 0; padding: 3px; max-height: 7.3rem; overflow: auto; min-width: 0; }
 .shelf li { display: flex; flex: none; border: 1px solid var(--edge); border-radius: 3px; background: #fff; }
 .shelf li:has([aria-pressed='true']) { border-color: var(--go); box-shadow: 0 0 0 2px var(--go); }
 .piece, .off { border: 0; background: none; color: var(--ink); cursor: pointer; }

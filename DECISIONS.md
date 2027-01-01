@@ -48,6 +48,7 @@
 - Each new photo is its own piece until someone says it shows the same art. A wrong guess by the page would mix up two pieces.
 - Photos open one after the other and get smaller right away, so twenty big ones never fill the memory. The first one is ready to work on while the rest come in.
 - With several photos of one piece, the shapes come from one of them. The page picks the photo that has every color, cuts nothing off, and shows the art big. When someone has already done something with a photo, it only suggests the better one.
+- The page picks the best photo only after it has looked at all of them, so it doesn't matter how long someone takes to answer. It leaves a photo alone once somebody picked it, cropped it or scanned on it. A title is for the whole piece, so that doesn't count.
 - Two photos of the same art have different light, but the colors have to come out the same on average. The page uses that to tell which color is which, so a scan can move along to another photo.
 - Pieces are kept in the browser's database, which has far more room than its other storage. A photo is written once, and only the small steps after it change.
 - When two tabs change the same piece, both versions are kept. Picking one would throw somebody's work away.

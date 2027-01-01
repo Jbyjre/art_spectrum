@@ -345,6 +345,7 @@ describe('the page', { concurrency: 3 }, () => {
   });
 
   const real = async (...names) => Promise.all(names.map(async (name) => ({ name: `${name}.jpg`, mimeType: 'image/jpeg', buffer: await readFile(new URL(`./real/${name}.jpg`, import.meta.url)) })));
+  const best = (page) => page.waitForFunction(() => /shows your art best/.test(document.getElementById('photo-note').textContent), null, { timeout: 60000 });
   const opened = (page) => page.waitForFunction(() => !document.getElementById('adding').textContent && !/^Opening/.test(document.getElementById('photo-note').textContent));
 
   test('many photos at once: every good one opens, and the others get one plain sentence', async () => {
@@ -352,6 +353,7 @@ describe('the page', { concurrency: 3 }, () => {
     await page.setInputFiles('#photo', [...good.slice(0, 2), { name: 'broken.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([255, 216, 255, 224, 0, 16]) }, good[0], ...good.slice(2), { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') }]);
     await opened(page);
     assert.equal(await page.locator('.piece').count(), 5);
+    assert.equal(await words('how-many'), 'Your art (5)');
     assert.equal(await words('photo-note'), "5 photos opened. camel.jpg was already here. These didn't open: broken.jpg and notes.txt. They may be damaged, or no pictures at all. JPG and PNG always work.");
     assert.equal(await words('same-words'), 'Do these 5 photos show the same art?');
     // Each piece keeps what was done to it, whatever happens in between.
@@ -427,12 +429,13 @@ describe('the page', { concurrency: 3 }, () => {
     await page.setInputFiles('#photo', await real('mountains-far', 'mountains-close', 'mountains-side'));
     await opened(page);
     await page.click('#same-answers button');
-    await page.waitForFunction(() => /shows your art best/.test(document.getElementById('photo-note').textContent), null, { timeout: 60000 });
+    await page.waitForFunction(() => /^Looking through your photos for the best one: [12] of 3\.$/.test(document.getElementById('photo-note').textContent));
+    await best(page);
     assert.match(await words('photo-note'), /^Photo 2 shows your art best/, 'not the one from far away');
     assert.equal(await page.locator('.shot').count(), 3);
     assert.ok(await page.isHidden('#shelf'), 'three photos, one piece');
     await page.waitForTimeout(500);
-    const best = await used();
+    const first = await used();
     // A scan goes along to the same color in another photo.
     await page.click('#tab-rub');
     await page.click('[data-tool=paint]');
@@ -451,8 +454,28 @@ describe('the page', { concurrency: 3 }, () => {
     for (let i = 0; i < 2; i++) await page.click('#undo');
     await page.waitForFunction(() => document.querySelectorAll('.shot').length === 3 && document.getElementById('shelf').hidden);
     await page.waitForTimeout(500);
-    assert.equal(await used(), best);
+    assert.equal(await used(), first);
     await done();
+  });
+
+  test('the best photo is found however late somebody answers, and a bad one never holds it up', async () => {
+    const cores = (n) => ({ before: `Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => ${n} });` }), photos = await real('mountains-far', 'mountains-close', 'mountains-side');
+    const late = await open(cores(4));
+    await late.page.setInputFiles('#photo', photos);
+    await late.page.waitForFunction(() => { const all = [...document.querySelectorAll('.piece small')]; return all.length === 3 && all.every((s) => /shape/.test(s.textContent)); }, null, { timeout: 60000 });
+    await late.page.click('#same-answers button');
+    await best(late.page);
+    assert.match(await late.words('photo-note'), /^Photo 2 shows your art best/);
+    await late.done();
+    const bad = await open(cores(2));
+    await bad.page.setInputFiles('#photo', photos);
+    await opened(bad.page);
+    await bad.page.evaluate(() => { let first = true; const really = Image.prototype.decode; Image.prototype.decode = function () { const no = first; first = false; return no ? Promise.reject(new Error('broken on purpose')) : really.call(this); }; });
+    await bad.page.fill('#title', 'a title is no reason to keep a worse photo');
+    await bad.page.click('#same-answers button');
+    await best(bad.page);
+    assert.match(await bad.words('photo-note'), /^Photo [13] shows your art best/);
+    await bad.done();
   });
 
   test('no internet once the page is open: photo, slide and print files all still work', async () => {
@@ -560,7 +583,8 @@ describe('the page', { concurrency: 3 }, () => {
     const open1 = () => page.evaluate(() => [...document.querySelectorAll('.piece')].findIndex((p) => p.getAttribute('aria-pressed') === 'true'));
     assert.equal(await open1(), 0);
     await page.reload();
-    await page.waitForFunction(() => document.querySelectorAll('.piece').length === 2);
+    await page.waitForSelector('.piece[aria-pressed=true]');
+    assert.equal(await page.locator('.piece').count(), 2);
     assert.equal(await open1(), 0);
     await done();
   });
