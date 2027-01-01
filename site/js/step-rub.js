@@ -88,7 +88,16 @@ export function setUpRub(app) {
   const note = $('rub-note'), rowNow = () => areas(app)[chosen]?.rows[row];
   let aimed = false;          // the arrow was on screen when the sensor came down
 
+  // Someone who waits for it to start gets told how, after a while.
+  let since = performance.now();
+  setInterval(() => {
+    if (!link?.streaming || app.step !== 'rub' || watcher.down || document.hidden) since = performance.now();
+    $('no-start').hidden = performance.now() - since < 20000;
+  }, 1000);
+
   watcher.landed = () => {
+    since = performance.now();
+    $('no-start').hidden = true;
     levels = [];
     aimed = !paper && !!rowNow();
     app.sliding = true;
@@ -138,7 +147,7 @@ export function setUpRub(app) {
   }
 
   function readPaper(samples) {
-    const said = judge(samples), { work } = app, both = { ...work.paper, [paper]: said.light };
+    const said = judge(samples, { bands: true }), { work } = app, both = { ...work.paper, [paper]: said.light };
     remember(samples, said, { name: `${paper} paper` });
     if (!said.ok) return say(note, said.words, true);
     const turned = swapped(both);

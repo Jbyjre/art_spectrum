@@ -40,6 +40,15 @@ export class Shelf {
     }).catch(() => null);
   }
 
+  // Pieces that didn't fit stay in memory, and go in as soon as there is room again.
+  get waiting() { return [...this.here.values()].filter((s) => s.dirty && !this.cards.get(s.id)?.gone); }
+  async retry() {
+    if (this.trying) return;
+    this.trying = true;
+    for (const steps of this.waiting) if (!(await this.write(steps).catch(() => false))) break;
+    this.trying = false;
+  }
+
   // Everything in one go is kept, or nothing of it.
   async run(how, job) {
     const base = await this.base;
@@ -153,14 +162,14 @@ export class Shelf {
         });
         if (clash) { this.part(steps, clash); continue; }
       } catch (problem) {
-        const full = problem?.name === 'QuotaExceededError', old = this.gone().map((c) => c.id).filter((one) => one !== id);
-        if (full && old.length) { await this.clear(old).catch(() => {}); continue; }
+        const full = problem?.name === 'QuotaExceededError', old = this.gone().map((c) => c.id).filter((one) => one !== id && !this.here.has(one));
+        if (full && old.length) { await this.lift(old).catch(() => {}); continue; }
         if (full && steps.shorten()) continue;
         if (!full && !tries) { this.base = this.connect(); continue; }      // the connection can get lost
-        console.error(problem);
+        if (!full) console.error(problem);
         steps.dirty = true;
         this.here.set(id, steps);
-        this.told(false);
+        this.told(false, full);
         return false;
       }
       steps.turn = card.turn;
@@ -169,7 +178,8 @@ export class Shelf {
       const still = steps.uses;
       drops.forEach((n) => { stored.delete(n); if (!still.has(n)) big[n] = null; });
       this.air?.postMessage({ id, tab: TAB });
-      this.told(true);
+      this.told(!this.waiting.length, true);
+      if (this.waiting.length) this.retry();
       return true;
     }
   }
@@ -198,10 +208,19 @@ export class Shelf {
     await this.run('readwrite', ({ pieces }) => { for (const id of ids) pieces.get(id).onsuccess = ({ target: { result: old } }) => { if (old) pieces.put({ ...old, gone, number: this.cards.get(id)?.number || old.number }, id); }; }).catch((problem) => console.error(problem));
     for (const id of ids) this.air?.postMessage({ id, tab: TAB });
   }
-  take(ids) { return this.mark(ids, Date.now()); }
-  bring(ids) { return this.mark(ids, 0); }
-  async clear(ids) {
-    for (const id of ids) { this.cards.delete(id); this.here.delete(id); }
+  async take(ids) { await this.mark(ids, Date.now()); this.retry(); }
+  async bring(ids) { await this.mark(ids, 0); this.retry(); }
+  // Makes room. What someone took off stays in memory, so it can still come back today.
+  async lift(ids) {
+    for (const id of ids) {
+      const steps = !this.here.has(id) && await this.read(id), card = this.cards.get(id);
+      if (steps) this.here.set(id, Object.assign(steps, { turn: 0, stored: new Set(), dirty: true }));
+      await this.clear([id], true);
+      if (card) this.cards.set(id, card);
+    }
+  }
+  async clear(ids, keepHere = false) {
+    for (const id of ids) { this.cards.delete(id); if (!keepHere) this.here.delete(id); }
     await this.run('readwrite', ({ pieces, steps, big }) => { for (const id of ids) { pieces.delete(id); steps.delete(id); big.delete(IDBKeyRange.bound([id], [id, []])); } });
   }
 

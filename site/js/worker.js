@@ -15,7 +15,11 @@ import { fileName, namePlates, partsToPrint, printSet, sortPlates } from './prin
 import { fine, quick, sculpt } from './sculpture.js';
 import { within } from './shapemap.js';
 import { fullName } from './spools.js';
+import { pictures } from './pictures.js';
+import { tileFrom } from './tile-file.js';
+import { packTile } from './tiles.js';
 import { trouble } from './trouble.js';
+import { VERSION } from './version.js';
 
 const EMPTY = 'No shape is big enough to print yet. In step 2, open Fix the shapes and draw one, or press Find them again.';
 const NARROW = 'That part of the photo is too long and narrow to print. In step 1, crop it to something closer to a square.';
@@ -132,19 +136,20 @@ export function flat(K, plan) {
 }
 
 if (typeof WorkerGlobalScope !== 'undefined') {
-  const JOBS = { look: async (plan) => look(await engine(), plan), files: async (plan, now) => files(await engine(), plan, now), flat: async (plan) => flat(await engine(), plan), blob, find: (plan) => seek(plan), grow };
+  const JOBS = { look: async (plan) => look(await engine(), plan), files: async (plan, now) => files(await engine(), plan, now), flat: async (plan) => flat(await engine(), plan), blob, find: (plan) => seek(plan), grow, pictures, tile: async ({ file }) => { const got = await tileFrom(file); return got.ok ? { ...got, tile: packTile(got.tile) } : got; } };
   // Big answers move to the page instead of being copied.
-  const heavy = { look: ({ parts }) => parts.map((p) => p.mesh.buffer), files: ({ bytes }) => [bytes.buffer], blob: ({ mesh }) => (mesh ? [mesh.buffer] : []), find: ({ labels }) => (labels ? [labels.buffer] : []), grow: () => [], flat: () => [] };
+  const heavy = { look: ({ parts }) => parts.map((p) => p.mesh.buffer), files: ({ bytes }) => [bytes.buffer], blob: ({ mesh }) => (mesh ? [mesh.buffer] : []), find: ({ labels }) => (labels ? [labels.buffer] : []), pictures: ({ small, own }) => [...small, own].filter(Boolean).map((p) => p.buffer) };
   const run = async ({ id, job, plan }) => {
     try {
       const answer = await JOBS[job](plan, (now) => self.postMessage({ id, now }));
-      self.postMessage({ id, answer }, heavy[job](answer));
+      self.postMessage({ id, answer }, heavy[job]?.(answer) || []);
     } catch (problem) {
       self.postMessage({ id, problem: problem.message, known: problem instanceof Problem });
     }
   };
-  engine().catch(() => {});     // have it ready, also for when the internet drops
-  if (self.name === 'finder' && !navigator.connection?.saveData) warmUp();
+  self.postMessage({ version: VERSION });
+  // Have everything ready, also for when the internet drops. Finders look for the art, the others make shapes.
+  if (!self.name.startsWith('finder')) engine().catch(() => {}); else if (!navigator.connection?.saveData) warmUp();
   let before = Promise.resolve();
   self.onmessage = ({ data }) => { before = before.then(() => run(data)); };
 }

@@ -110,6 +110,24 @@ test('slides that are no good give the reason', () => {
   for (const [why, how] of kinds) for (const said of slide(how)) assert.ok(!said.ok && why.test(said.words), `${why}: ${said.words}`);
 });
 
+test('too quick, too slow or a long stop never ends as smooth', () => {
+  const smooth = relief(0, 8, 1);
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    for (const seconds of [0.9, 1.2]) assert.match(slide({ surface: smooth, seconds, seed })[0].words, /too quick to tell/);
+    for (const seconds of [8, 20]) assert.match(slide({ surface: smooth, seconds, seed })[0].words, /too long to tell/);
+    for (const seconds of [2.2, 3, 5]) assert.ok(slide({ surface: smooth, seconds, seed })[0].ok);
+    // Three seconds of sliding with 10 or 60 seconds of talking in the middle.
+    for (const talk of [10, 60]) { const all = 3 + talk, half = 1.5 / all, [said] = slide({ seconds: all, seed, pace: (t) => (t < half ? t : t < 1 - half ? half : t - 1 + 2 * half) / (2 * half) }); assert.ok(said.ok ? /do this row again/.test(said.words) : /hand stopped for|too long to tell/.test(said.words), said.words); }
+  }
+});
+
+test('a sensor that floats above the art is told so, and one that rests on it is left in peace', (t) => {
+  const told = (how) => { const all = Array.from({ length: 24 }, (_, i) => slide({ ...how, seed: i + 1 })).flat(); return share(all, (one) => /floated above/.test(one.words) || !one.ok); };
+  const floats = (told({ touch: false }) + told({ touch: false, surface: relief(0, 8, 1) })) / 2, rests = (told({}) + told({ surface: relief(0, 8, 1) })) / 2;
+  t.diagnostic(`told when it floats ${Math.round(100 * floats)}%, when it rests ${Math.round(100 * rests)}%`);
+  assert.ok(floats > 0.75 && rests < 0.05, `${floats} ${rests}`);
+});
+
 test('a sensor that only touches the art for a moment is let go again', () => {
   for (const seconds of [0.02, 0.1, 0.2]) for (const before of [1, 1.03, 1.06, 1.09]) assert.ok(slide({ seconds, before, settle: 0.02, far: 3, after: 2 }).every((said) => !said.ok), `${seconds} s`);
 });

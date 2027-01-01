@@ -67,7 +67,7 @@ async function kept(page, right, more, long = 30000) {
 
 // The page with a pretend Pico. `before` runs in the page ahead of everything else.
 async function open({ before: first = '', ...how } = {}) {
-  const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: true, ...how });
+  const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: true, serviceWorkers: 'block', ...how });
   await context.addInitScript({ content: SAVED });
   await context.addInitScript({ content: `(() => { ${pretend}; const { serial, world } = pretendSerial(); Object.defineProperty(Navigator.prototype, 'serial', { get: () => serial, configurable: true }); Object.assign(window, { pico: world, waves }); })(); ${first}` });
   const page = await context.newPage(), errors = [];
@@ -192,7 +192,7 @@ describe('the page', { concurrency: 3 }, () => {
     await page.waitForTimeout(900);
     assert.equal(await marks(), 1);
 
-    await slide(0);
+    await slide(0, 2.4);
     assert.match(await words('rub-note'), /smooth/);
     await slide(1.5, 0.3);
     assert.match(await words('rub-note'), /quick.*Nothing was changed/);
@@ -309,6 +309,38 @@ describe('the page', { concurrency: 3 }, () => {
     assert.equal(await words('shape-note'), '');
     await page.click('#undo');
     assert.ok(await page.isEnabled('#redo'));
+    await done();
+  });
+
+  test('without the internet the page opens again, and a helper that was stopped comes back', async () => {
+    const { page, context, pick, done } = await open({ serviceWorkers: 'allow' });
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await kept(page, async (want) => (await (await caches.open('art-spectrum-files')).keys()).length >= want, 70);
+    await context.setOffline(true);
+    await page.reload();
+    await pick('art.png', png(kid));
+    await page.click('#tab-print:not([disabled])');
+    await page.waitForFunction(() => !document.getElementById('download').disabled, null, { timeout: 40000 });
+    await page.click('#download');
+    await page.click('#stop-files');
+    await page.waitForFunction(() => /^Stopped/.test(document.getElementById('print-note').textContent));
+    await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#download:not([disabled])')]);
+    await done();
+  });
+
+  test('an update that goes live while the page is open: it says to reload, and everything is still there', async () => {
+    const { page, context, words, done } = await open();
+    await page.click('#try-example');
+    await page.click('#tab-print:not([disabled])');
+    await page.waitForFunction(() => !document.getElementById('download').disabled, null, { timeout: 40000 });
+    await context.route('**/js/version.js', (r) => r.fulfill({ contentType: 'text/javascript', body: 'export const VERSION = 9999;' }));
+    await page.click('#download');
+    await page.click('#stop-files');
+    await page.click('#download:not([disabled])');
+    await page.waitForFunction(() => /got an update while it was open. Reload it/.test(document.getElementById('print-note').textContent), null, { timeout: 60000 });
+    await page.reload();
+    await page.waitForFunction(() => !document.getElementById('download').disabled, null, { timeout: 40000 });
+    assert.equal(await words('print-note'), '');
     await done();
   });
 

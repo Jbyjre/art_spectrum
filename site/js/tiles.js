@@ -177,13 +177,13 @@ function company(reads, i) {
 // How wide the waves of each layer are, next to how busy its color is.
 const WIDE = [13.5, 11.5, 8];
 
-// reads: eight numbers for each color. mine: a pattern someone made, as letters.
-export function tilesFor(pattern, reads, mine = null, n = N) {
-  if (pattern === 'layers') return reads.map((_, i) => { const three = company(reads, i); return keep(JSON.stringify([n, three]), () => colorLayers(three, three.map((r, k) => Math.min(80, Math.max(28, WIDE[k] * busy(r)))), n)); });
-  if (pattern === 'ripples') return reads.map((r) => keep(`ripples ${n} ${r}`, () => ripples(r, n)));
-  const one = pattern === 'stars' ? keep(`stars ${n}`, () => starScreens(n)) : pattern === 'whirlpool' ? keep(`whirlpool ${n}`, () => whirlpool(n)) : pattern === 'mine' && mine ? keep(mine, () => unpackTile(mine)) : null;
-  return reads.map(() => one);
+// The tile of color `i`. reads: eight numbers for each color. mine: a pattern someone made, as letters.
+export function tileFor(pattern, reads, i, mine = null, n = N) {
+  if (pattern === 'layers') { const three = company(reads, i); return keep(JSON.stringify([n, three]), () => colorLayers(three, three.map((r, k) => Math.min(80, Math.max(28, WIDE[k] * busy(r)))), n)); }
+  if (pattern === 'ripples') return keep(`ripples ${n} ${reads[i]}`, () => ripples(reads[i], n));
+  return pattern === 'stars' ? keep(`stars ${n}`, () => starScreens(n)) : pattern === 'whirlpool' ? keep(`whirlpool ${n}`, () => whirlpool(n)) : pattern === 'mine' && mine ? keep(mine, () => unpackTile(mine)) : null;
 }
+export const tilesFor = (pattern, reads, mine = null, n = N) => reads.map((_, i) => tileFor(pattern, reads, i, mine, n));
 
 // The lowest or highest spot within r cells of each one.
 function around(h, r, up) {

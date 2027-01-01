@@ -87,7 +87,7 @@ test('the Pico starts over in the middle of a slide: that slide is dropped and t
 });
 
 test('white and black paper swapped is noticed, also when one is much dimmer', () => {
-  const light = (paint) => judge(slideLines({ seconds: 2, paint: () => paint }).map((l) => parseSample(l))).light, white = light('white'), black = light('black');
+  const light = (paint) => judge(slideLines({ seconds: 2, paint: () => paint }).map((l) => parseSample(l)), { bands: true }).light, white = light('white'), black = light('black');
   assert.equal(swapped({ white, black }), false);
   assert.equal(swapped({ white: black, black: white }), true);
   assert.equal(swapped({ white, black: null }), false);

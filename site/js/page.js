@@ -38,8 +38,11 @@ export function bars(shares) {
 }
 
 // A small picture of the lace a reading makes, in the color of its roll.
+const laces = new Map();
 export function drawLace(canvas, touches, hex) {
-  const n = canvas.width, ctx = canvas.getContext('2d'), picture = ctx.createImageData(n, n), draw = lace(touches);
+  const n = canvas.width, ctx = canvas.getContext('2d'), key = JSON.stringify([n, touches, hex]);
+  if (laces.has(key)) { ctx.putImageData(laces.get(key), 0, 0); return; }
+  const picture = ctx.createImageData(n, n), draw = lace(touches);
   const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   const strong = Float32Array.from({ length: n * n }, (_, k) => draw((2 * (k % n)) / n - 1, 1 - (2 * Math.floor(k / n)) / n, (k % n) / n)[0]);
   for (let k = 0; k < n * n; k++) {
@@ -48,6 +51,8 @@ export function drawLace(canvas, touches, hex) {
     picture.data[4 * k + 3] = 255;
   }
   ctx.putImageData(picture, 0, 0);
+  laces.set(key, picture);
+  if (laces.size > 60) laces.delete(laces.keys().next().value);
 }
 
 // The light coming back while the hand moves, with room for `long` readings.

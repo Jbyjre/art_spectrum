@@ -115,6 +115,25 @@ test('when nothing fits at all, the page says so, and saves again once there is 
   close(shelf);
 }));
 
+test('pieces that did not fit go in once others are taken off, and those can still come back', () => inBrowser(async () => {
+  const database = new PretendDatabase({ room: 75000 }), shelf = await newTab(database), told = [], ids = [];
+  shelf.told = (ok) => told.push(ok);
+  for (let n = 1; n <= 5; n++) ids.push(await shelf.add(piece(n, { photo: photo(n, 20000) })));
+  assert.equal(told.at(-1), false);
+  assert.equal(shelf.waiting.length, 2);
+  for (const [i, id] of ids.entries()) assert.equal((await shelf.open(id)).work.photo, photo(i + 1, 20000), 'every one of them still opens');
+  await shelf.take(ids.slice(0, 2));
+  await pause(60);
+  assert.equal(told.at(-1), true);
+  const later = await newTab(database);
+  assert.deepEqual(later.list().map((c) => c.id), ids.slice(2));
+  await shelf.bring([ids[0]]);
+  await pause(60);
+  assert.equal((await shelf.open(ids[0])).work.photo, photo(1, 20000));
+  assert.equal(told.at(-1), false, 'and the page says that it is full again');
+  close(shelf, later);
+}));
+
 test('one failed write is tried again', () => inBrowser(async () => {
   const database = new PretendDatabase(), shelf = await newTab(database), told = [], id = await shelf.add(piece(1)), steps = await shelf.open(id);
   shelf.told = (ok) => told.push(ok);
