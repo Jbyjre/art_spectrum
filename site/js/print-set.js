@@ -33,10 +33,11 @@ export function sortPlates(items, printer) {
   return layPlates(withBoxes, printer);
 }
 
-export async function printSet({ title, plates, extras = [] }) {
+export async function printSet({ title, plates, extras = [], now = () => {} }) {
   const folder = fileName(title), files = [], meshes = new Map();
   const meshOf = (solid) => meshes.get(solid) || meshes.set(solid, triangles(solid)).get(solid);
-  for (const plate of plates) {
+  for (const [i, plate] of plates.entries()) {
+    now(`Making plate ${i + 1} of ${plates.length}`);
     files.push([`${folder}/${plate.file}`, await threeMF(plate.file.replace('.3mf', ''), plate.items.map((i) => ({ ...i, mesh: meshOf(i.solid) })))]);
     for (const [name, solid] of new Map(plate.items.map((i) => [i.name, i.solid]))) files.push([`${folder}/separate parts/${fileName(plate.rollName, 'roll')}/${name}.stl`, stl(meshOf(solid))]);
   }

@@ -17,6 +17,8 @@ const TOOLS = { slide: 'Sensor', rubbing: 'Crayon rubbing', paint: 'Paint it' };
 // `paper` is what the next slide is for when it isn't the art: 'table', 'white' or 'black'.
 let link = null, tool = 'slide', chosen = 0, row = 0, paper = null, skipped = false, usual = 3, stay = false, shownHow = false, brush = { deep: true, size: 0.03 };
 let levels = [], drawnAt = 0;
+// Another photo has other parts.
+export const forgetRub = () => { chosen = -1; row = 0; levels = []; if (paper !== 'table') paper = null; };
 
 // Points inside one of a blob's rings, by the even-odd rule.
 const within = (rings, [x, y]) => rings.reduce((odd, ring) => ring.reduce((o, [ax, ay], i) => { const [bx, by] = ring[(i + 1) % ring.length]; return (ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !o : o; }, odd), false);
@@ -205,7 +207,7 @@ export function setUpRub(app) {
   $('brush-size').oninput = (e) => { brush.size = +e.target.value; app.draw(); };
 
   $('rubbing').onchange = async ({ target }) => {
-    const [file] = target.files, blob = chosen, area = areas(app)[blob];
+    const [file] = target.files, blob = chosen, area = areas(app)[blob], { map } = app.derived;
     target.value = '';
     if (!file || !area) return;
     say(note, 'Reading the rubbing');
@@ -216,6 +218,7 @@ export function setUpRub(app) {
       const ctx = canvas.getContext('2d');
       ctx.drawImage(picture, 0, 0, canvas.width, canvas.height);
       const dips = readRubbing(ctx.getImageData(0, 0, canvas.width, canvas.height)), xs = area.outline.flat().map((p) => p[0]), ys = area.outline.flat().map((p) => p[1]), name = blobNames(app)[blob];
+      if (app.derived.map !== map) return;        // somebody went on to another piece
       const others = placed(app).filter((p) => p.blob !== blob || p.mark.kind !== 'rubbing').map((p) => p.saved);
       app.work.marks = [...others, { kind: 'rubbing', name, size: SIZE, dips, at: whole(app, area.middle), from: whole(app, [Math.min(...xs), Math.min(...ys)]), to: whole(app, [Math.max(...xs), Math.max(...ys)]) }];
       app.changed();
@@ -232,13 +235,13 @@ export function setUpRub(app) {
   $('sense').oninput = (e) => { app.work.set.sense = +(3 ** -e.target.value).toFixed(3); app.changed('sense'); if (areas(app)[chosen]) app.touch(chosen); };
   $('sounds').onchange = (e) => { sounds.on = e.target.checked; };
   $('kept-readings').ontoggle = () => countReadings(app);
-  $('csv').onclick = async () => give(`${app.work.title || 'sculpture'} readings.csv`, toCsv(await app.readings.of(app.work.piece)), 'text/csv');
+  $('csv').onclick = async () => give(`${app.label()} readings.csv`, toCsv(await app.slidesOf(app.work)), 'text/csv');
   $('to-shape').onclick = () => app.go('shape');
 }
 
 async function countReadings(app) {
   if (!$('kept-readings').open) return;
-  const slides = await app.readings.of(app.work.piece), count = slides.reduce((n, s) => n + s.lines.split('\n').length, 0);
+  const slides = await app.slidesOf(app.work), count = slides.reduce((n, s) => n + s.lines.split('\n').length, 0);
   $('reading-count').textContent = slides.length ? `${count} readings from ${slides.length} ${slides.length > 1 ? 'slides' : 'slide'}, also the ones that were not used.` : 'None yet. Every slide you make is kept.';
   $('csv').hidden = !slides.length;
 }
@@ -280,7 +283,7 @@ export function restSensor() {
 
 export function drawRubStep(app) {
   const list = areas(app), { work, derived } = app, names = blobNames(app), all = placed(app), on = link.ready && !link.trouble, has = new Set(all.map((p) => p.blob));
-  if (chosen >= list.length) pick(app, Math.max(0, nextBlob(app)));
+  if (chosen < 0 || chosen >= list.length) { chosen = 0; pick(app, Math.max(0, nextBlob(app))); if (!list.length) chosen = -1; }
   if (!list[chosen]?.rows[row]) row = 0;
   const wants = tool === 'slide', slid = work.marks.some((m) => m.kind === 'slide');
   // The very first slide goes over a table, unless someone would rather not.
@@ -295,7 +298,7 @@ export function drawRubStep(app) {
   const now = () => {
     if (tool === 'slide' && !on) return 'Plug in the Pico, then press the button.';
     if (paper === 'table') return 'First, slide over a smooth table for about 3 seconds, then lift. This shows the page how steady your hand is.';
-    if (!list.length) return 'Finding the shapes first.';
+    if (!list.length) return app.finding ? 'Looking for the shapes.' : 'One moment. The sculpture is being made.';
     if (tool === 'paint') return 'Paint on the photo where the pattern should go.';
     if (tool === 'rubbing') return `Next: the ${names[chosen]}. Click another part on the photo to change that.`;
     if (paper) return `Rest the sensor on the ${paper} paper for 2 seconds, then lift it.`;

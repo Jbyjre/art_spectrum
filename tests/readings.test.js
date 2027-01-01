@@ -41,5 +41,5 @@ test('a browser that blocks its database still keeps the slides until the page c
 
 test('a project brings its readings along', () => {
   const { slide: kept } = slide(), work = { ...fresh(), photo: 'data:image/png;base64,AA' };
-  assert.deepEqual(fromFile(toFile(work, { mine: [] }, [kept]), 'a.json').slides, [kept]);
+  assert.deepEqual(fromFile(toFile(work, { mine: [] }, [kept]), 'a.json').pieces[0].slides, [kept]);
 });

@@ -21,7 +21,7 @@ export function say(el, words, bad = false) {
 }
 
 export function give(name, content, type) {
-  const url = URL.createObjectURL(new Blob([content], { type })), a = make('a', { href: url, download: name });
+  const url = URL.createObjectURL(new Blob([].concat(content), { type })), a = make('a', { href: url, download: name });
   document.body.append(a);
   a.click();
   a.remove();

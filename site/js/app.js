@@ -1,69 +1,100 @@
 // Ties the page together: what is being worked on, which step shows, and the
-// worker that shapes the sculpture.
+// helpers that shape the sculpture.
 
 import { Problem } from './bands.js';
+import { Helper, Stopped } from './crew.js';
 import { Derived, fromTaps } from './derive.js';
 import { $, give, say } from './page.js';
-import { cut, mapHeight, pictureFrom } from './photo.js';
-import { Readings } from './readings.js';
+import { cut, mapHeight, pictureFrom, shrink, SMALL } from './photo.js';
+import { addFiles, drawPieces, lookAhead, setUpPieces, takeOff } from './pieces.js';
+import { newId, Readings } from './readings.js';
 import { PhotoStage } from './stage-photo.js';
+import { seek, seeking } from './seek.js';
 import { moved, pack, unpack } from './shapemap.js';
+import { Shelf } from './shelf.js';
 import { blobStage, drawBlobsStep, edited, forget, setUpBlobs } from './step-blobs.js';
 import { circled, drawPhotoStep, exampleWork, photoStage, setUpPhoto } from './step-photo.js';
 import { drawPrintStep, setUpPrint } from './step-print.js';
-import { drawRubStep, painted, pickedOnPhoto, restSensor, rubStage, setUpRub } from './step-rub.js';
+import { drawRubStep, forgetRub, painted, pickedOnPhoto, restSensor, rubStage, setUpRub } from './step-rub.js';
 import { drawShapeStep, setUpShape } from './step-shape.js';
-import { fresh, freshColor, fromFile, History, loadRolls, saveRolls, toFile } from './store.js';
+import { allToFile, fromFile, handNow, History, loadRolls, saveRolls } from './store.js';
+import { drawViews, setUpViews } from './views.js';
 import { View } from './view3d.js';
 
 const STEPS = { photo: drawPhotoStep, blobs: drawBlobsStep, rub: drawRubStep, shape: drawShapeStep, print: drawPrintStep };
-const newWorker = (name) => new Worker('js/worker.js', { type: 'module', name });
-const derive = new Derived(), worker = newWorker('finder'), waiting = new Map(), history = new History();
-// A second one adds the fine detail, so it never holds up the next change.
-const sharpener = navigator.hardwareConcurrency >= 4 ? newWorker('detail') : null;
-let image = null, turns = 0, shaping = '', wanted = '', asked = 0, timer = 0, sharpening = false, looking = false, later = null, wish = null, touching = false;
+const derive = new Derived(), shelf = new Shelf();
+// The first helper shapes the sculpture. A second one adds the fine detail and looks at
+// photos nobody opened yet, so it never holds up the next change.
+const shaper = new Helper('finder', () => { shaping = ''; });
+const spare = navigator.hardwareConcurrency >= 4 && !(navigator.deviceMemory < 4) ? new Helper('detail') : null;
+let image = null, turns = 0, shaping = '', wanted = '', timer = 0, sharpening = false, looking = false, later = null, wish = null, touching = false, going = Promise.resolve();
 
 const app = {
-  work: history.work, rolls: loadRolls(), readings: new Readings(), step: 'photo', derived: null, made: null, sliding: false, finding: false, view: new View($('view')),
+  steps: new History(), rolls: loadRolls(), readings: new Readings(), step: 'photo', derived: null, made: null, sliding: false, finding: false, view: new View($('view')),
+  shelf, spare, shaper, moves: { done: [], undone: [] }, touchedAt: 0,
+  get work() { return app.steps.work; },
+  set work(work) { app.steps.work = work; },
+  get busy() { return shaper.busy || looking; },
 
   tell: (el, words) => say(el, words),
   // The shape on screen, unless it was made for another crop, photo or set of taps.
   get fitting() { return app.made?.ground === ground(app.work) ? app.made : null; },
+  label: () => app.work.title || (shelf.list().length > 1 ? shelf.nameOf(app.steps.id) : 'sculpture'),
   explain(el, problem) {
+    if (problem instanceof Stopped) { say(el, problem.message); return; }
     say(el, problem instanceof Problem ? problem.message : `Something went wrong: ${problem.message}. Reload the page and try again. Your work is saved.`, true);
     if (!(problem instanceof Problem)) console.error(problem);
   },
 
-  ask(job, plan, who = worker) {
-    const id = ++asked;
-    return new Promise((done, fail) => { waiting.set(id, { done, fail }); who.postMessage({ id, job, plan }); });
-  },
+  ask: (job, plan, how) => shaper.ask(job, plan, how),
+  lookAhead: () => lookAhead(app),
+  slow: spare || shaper,        // for long jobs, so the page can go on
   plan() {
     const { work, derived } = app;
     return { map: derived.map, readings: derived.colors.map((c) => c.shares), marks: derived.marks, set: work.set, must: work.colors.map((_, i) => i), mine: work.set.pattern === 'mine' ? work.mine.tile : null };
   },
 
-  // `coming` is a project or the promise of one. Only the newest counts, so a big
-  // photo that opens slowly never lands on top of the one picked after it.
-  async start(coming, noted = true) {
-    const turn = ++turns;
+  // Puts other work on the page, for the same piece. Only the newest counts, so a photo that
+  // opens slowly never lands on top of a later one.
+  async start(work, noted = true, join = false) {
+    const turn = ++turns, same = work.photo === app.work.photo, picture = !work.photo ? null : same && image ? image : await pictureFrom(work.photo);
+    if (turn !== turns) return false;
+    if (!same) clean();
+    image = picture;
+    app.work = ready(work);
+    if (noted) app.changed('', join); else { shelf.keep(app.steps); app.draw(); }
+    return true;
+  },
+  // Goes to another piece, or to an empty page without an `id`. What was open is saved first.
+  async openPiece(id, step = app.step) {
+    const turn = ++turns, leaving = app.steps;
+    if (id === leaving.id) { app.go(step); return true; }
+    restSensor();
+    shelf.opened(id || '');
+    if (leaving.work.photo) await shelf.write(leaving);
     try {
-      const work = await coming, same = work.photo === app.work.photo, picture = !work.photo ? null : same && image ? image : await pictureFrom(work.photo);
+      const steps = (id && await shelf.open(id)) || new History(), picture = steps.work.photo ? await pictureFrom(steps.work.photo) : null;
       if (turn !== turns) return false;
-      if (!same) { app.made = null; forget(); }
+      Object.assign(app, { steps, finding: false });
       image = picture;
-      if (work.photo && !work.map && work.colors.length) Object.assign(work, fromTaps(work, cut(image, work.crop)));
-      app.work = work;
+      clean();
+      ready(app.work);
+      app.derived = derive.from(app.work, app.rolls, image);       // says which steps are open
     } catch (problem) {
       if (turn !== turns) return false;
-      throw problem;
+      shelf.opened(leaving.id);
+      throw new Problem(`The photo of ${shelf.nameOf(id)} can't be read any more. The other pieces are fine.`, { cause: problem });
     }
-    if (noted) app.changed(); else app.draw();
+    for (const note of ['photo-note', 'blobs-note', 'rub-note', 'shape-note']) say($(note), '');
+    app.go(step);
+    app.findBlobs();
+    if (!app.work.photo) showExample().catch((problem) => app.explain($('photo-note'), problem));
     return true;
   },
   // `kind` names a slider or a text box, so dragging it is one step to undo.
   changed(kind, join) {
-    history.note(app.work, kind, join);
+    if (app.steps.note(app.work, kind, join) && !join) app.moves.undone = [];
+    if (app.work.photo) shelf.keep(app.steps);
     saveRolls(app.rolls);
     app.draw();
   },
@@ -72,9 +103,30 @@ const app = {
     try { await app.start(work, false); } catch (problem) { console.error(problem); }
     if (!app.allowed(app.step)) app.step = work.photo ? 'blobs' : 'photo';
     app.draw();
+    app.findBlobs();
   },
-  go(step) {
+  // Adding pieces and taking them off can be undone too. What came last goes back first.
+  moved(move) { app.moves.done.push({ ...move, at: Date.now() }); app.moves.undone = []; },
+  get canUndo() { return app.steps.past.length > 0 || app.moves.done.length > 0; },
+  get canRedo() { return app.steps.next.length > 0 || app.moves.undone.length > 0; },
+  undo: () => inLine(async () => {
+    const { done, undone } = app.moves, move = done.at(-1);
+    if (!move || (app.steps.past.length && app.steps.now.at > move.at)) return app.travel(app.steps.back());
+    undone.push(done.pop());
+    await move.back();
+    app.draw();
+  }),
+  redo: () => inLine(async () => {
+    const { done, undone } = app.moves, move = undone.at(-1);
+    if (!move || (app.steps.next.length && app.steps.next.at(-1).at < move.at)) return app.travel(app.steps.forward());
+    done.push(undone.pop());
+    await move.again();
+    app.draw();
+  }),
+  // The browser's Back button goes through the steps too, and a reload stays on the same one.
+  go(step, back = false) {
     app.step = app.allowed(step) ? step : app.work.photo && step !== 'photo' ? 'blobs' : 'photo';
+    if (!back && history.state?.step !== app.step) history[history.state?.step ? 'pushState' : 'replaceState']({ step: app.step }, '');
     if (app.step !== 'photo') app.findBlobs();
     if (app.step !== 'rub') restSensor();
     app.draw();
@@ -86,40 +138,32 @@ const app = {
   // Finds the shapes in a new photo, and again after a new crop, but never over
   // changes someone made. `again` is for the buttons. `zoom` lets the page crop to the piece by itself.
   async findBlobs(again = false, zoom = !app.work.found) {
-    const { photo } = app.work;
-    let key = seeking(app.work), search = key + photo?.length;
+    const { photo } = app.work, { id } = app.steps;
+    let key = seeking(app.work), search = id + key;
     if (!photo || (!again && (app.work.found === 'by hand' || app.work.found === key || app.finding === search))) return;
     app.finding = search;
     app.draw();
+    const stale = () => id !== app.steps.id || photo !== app.work.photo || key !== seeking(app.work);
     try {
-      const look = (more) => {
-        const { width, height, data } = app.derived.picture, { how, ring, set, crop: { left, top, right, bottom } } = app.work;
-        return app.ask('find', { picture: { width, height, data }, how, ring: ring && ring.map(({ x, y }) => ({ x: (x - left) / (right - left), y: (y - top) / (bottom - top) })), most: set.blobs, ...more });
-      };
-      const stale = () => photo !== app.work.photo || key !== seeking(app.work);
-      let found = await look({ zoom });
-      if (stale()) return;
-      const { closer, sure = found.sure } = found;
-      if (closer) {
-        const { left, top, right, bottom } = app.work.crop, x = (v) => left + v * (right - left), y = (v) => top + v * (bottom - top);
-        Object.assign(app.work, { crop: { left: x(closer.left), top: y(closer.top), right: x(closer.right), bottom: y(closer.bottom) }, how: 'piece', near: true });
+      const closer = (near) => {
+        Object.assign(app.work, near);
         key = seeking(app.work);
-        app.finding = search = key + photo.length;
+        app.finding = search = id + key;
         app.draw();
-        found = await look();
-        if (stale()) return;
-      }
-      Object.assign(app.work, { map: pack(found), colors: found.shapes.map(() => freshColor()), lost: found.lost, found: key, kept: found.how, sure });
+      };
+      const found = await seek(app.work, image, app.ask, { zoom, closer, stale });
+      if (!found || stale()) return;
+      Object.assign(app.work, found);
       app.finding = false;
       app.changed('found', !again);
-      const words = found.blind ? "The part that spots the art didn't load, so the page used everything in the photo. Draw around your art in step 1, or check the internet and press Find them again in step 2." : found.trouble;
-      for (const id of ['blobs-note', 'photo-note']) say($(id), words, !!words);
+      say($('blobs-note'), '');
     } catch (problem) {
-      app.explain($('blobs-note'), problem);
+      if (!stale()) app.explain($('blobs-note'), problem);
     } finally {
       if (app.finding === search) app.finding = false;
     }
     app.draw();
+    lookAhead(app);
   },
   // After a new crop. Shapes someone changed by hand move along with it.
   recropped(old) {
@@ -138,8 +182,11 @@ const app = {
       tab.disabled = !app.allowed(step);
       $(`step-${step}`).hidden = !on;
     }
-    $('undo').disabled = !history.past.length;
-    $('redo').disabled = !history.next.length;
+    $('undo').disabled = !app.canUndo;
+    $('redo').disabled = !app.canRedo;
+    drawPieces(app);
+    drawViews(app);
+    for (const where of ['photo', 'blobs']) say($(`${where}-advice`), app.finding ? '' : app.work.advice || app.work.hint, !!app.work.advice);
     STEPS[app.step](app);
     app.drawStage();
     app.shape();
@@ -188,8 +235,8 @@ const app = {
       if (looking) { later = work; return; }
       looking = true;
       try {
-        const made = await app.ask('look', plan);
-        if (key === wanted) {
+        const made = await app.ask('look', plan, { stale: () => key !== wanted });
+        if (made && key === wanted) {
           shaping = key;
           app.use({ ...made, ground: under });
           setTimeout(app.sharpen, calm ? 2500 : 500);
@@ -220,13 +267,13 @@ const app = {
   // Once things are quiet, swap in the shape at full detail. A small part can
   // show up only there, so the plates on the page follow it too.
   async sharpen() {
-    // With few cores there is one worker for everything, so it waits until someone wants to print.
-    if ((!sharpener && app.step !== 'print') || sharpening || shaping !== wanted || !app.made || app.step === 'blobs' || app.step === 'rub') return;
+    // With few cores there is one helper for everything, so it waits until someone wants to print.
+    if ((!spare && app.step !== 'print') || sharpening || shaping !== wanted || !app.made || app.step === 'blobs' || app.step === 'rub') return;
     const key = shaping, under = ground(app.work);
     sharpening = true;
     try {
-      const made = await app.ask('look', { ...app.plan(), sharp: true }, sharpener || worker);
-      if (key === shaping && key === wanted && app.step !== 'rub') app.use({ ...made, ground: under, sharp: true });
+      const made = await (spare || shaper).ask('look', { ...app.plan(), sharp: true }, { stale: () => key !== shaping || key !== wanted });
+      if (made && key === shaping && key === wanted && app.step !== 'rub') app.use({ ...made, ground: under, sharp: true });
     } catch (problem) {
       console.error(problem);       // the quick shape stays up
       if (key === shaping) app.use({ ...app.made, sharp: true });
@@ -271,8 +318,24 @@ const app = {
 
 // What a shape has to have in common with the work for its blobs to mean the same colors.
 const ground = ({ photo, crop, map }) => JSON.stringify([photo?.length, crop, map?.runs]);
-// What the search for shapes depends on.
-const seeking = ({ crop, how, ring, set }) => JSON.stringify([crop, how, ring, set.blobs]);
+// Another photo is on the page, so nothing that was made for the one before it may show up any more.
+function clean() {
+  clearTimeout(timer);
+  shaping = wanted = '';
+  later = wish = app.made = null;
+  $('shaping').hidden = true;
+  app.view.show([]);
+  forget();
+  forgetRub();
+}
+// What someone did once for another piece counts here too. Pieces from before have no little picture.
+function ready(work) {
+  work.hand ??= handNow();
+  if (!work.thumb && image) work.thumb = shrink(image, image.naturalWidth, image.naturalHeight, SMALL);
+  return work;
+}
+// Two quick clicks on Undo wait for each other.
+const inLine = (job) => { going = going.then(job).catch((problem) => console.error(problem)); return going; };
 
 // The blobs as flat colored shapes, between the photo and the sculpture.
 function drawFlat(canvas, { width, height }, made, colors) {
@@ -291,17 +354,9 @@ const stage = new PhotoStage($('photo-view'), {
   edit: (line) => edited(app, line), circled: (line) => circled(app, line), cropped: (old) => { app.work.near = false; app.recropped(old); }, pick: (u, v) => pickedOnPhoto(app, u, v), paint: (points, done) => painted(app, points, done),
 });
 
-const hear = ({ data: { id, answer, problem, known } }) => {
-  const { done, fail } = waiting.get(id);
-  waiting.delete(id);
-  if (problem) fail(known ? new Problem(problem) : new Error(problem));
-  else done(answer);
-};
-worker.onmessage = hear;
-if (sharpener) sharpener.onmessage = hear;
-worker.onerror = () => say($('shape-note'), 'The part of the page that makes shapes did not load. Reload the page.', true);
-
 setUpPhoto(app);
+setUpPieces(app);
+setUpViews(app);
 setUpBlobs(app);
 setUpRub(app);
 setUpShape(app);
@@ -318,46 +373,84 @@ tabs.forEach((tab, i) => {
 
 for (const back of document.querySelectorAll('[data-go]')) back.onclick = () => app.go(back.dataset.go);
 
-$('save').onclick = async () => { const { work, rolls } = app; give(`${work.title || 'sculpture'}.json`, toFile(work, rolls, await app.readings.of(work.piece)), 'application/json'); };
+// A project file has every piece in it, with its photos, its scans and what the sensor sent.
+const slidesOf = async (work) => (await Promise.all([work, ...work.views].map((v) => app.readings.of(v.piece)))).flat();
+app.slidesOf = slidesOf;
+// Every piece has its own readings. A copy, or a project opened twice, gets new ones with the same slides.
+app.ownReadings = async (work, slides) => {
+  const views = [work, ...work.views], names = new Map(views.map((v) => [v.piece, shelf.owned(v.piece) ? newId() : v.piece])), named = (v) => ({ ...v, piece: names.get(v.piece) });
+  await app.readings.add(...slides.map((s) => { const piece = names.get(s?.piece) || names.get(work.piece); return { ...s, piece, ...(piece === s?.piece ? {} : { id: newId() }) }; }));
+  return { ...named(work), views: work.views.map(named) };
+};
+$('save').onclick = async () => {
+  const list = shelf.list(), pieces = [];
+  for (const { id } of list.length ? list : [{ id: app.steps.id }]) {
+    const work = id === app.steps.id ? app.work : (await shelf.open(id))?.work;
+    if (work) pieces.push({ work, slides: await slidesOf(work) });
+  }
+  give(`${list.length > 1 ? `art spectrum, ${list.length} pieces` : app.label()}.json`, allToFile(pieces, app.rolls), 'application/json');
+};
+app.openProject = async (file) => {
+  const { pieces, left, rolls } = fromFile(await file.text(), file.name), before = app.work.photo ? app.steps.id : null, ids = [];
+  app.rolls.mine = [...app.rolls.mine, ...rolls.filter((r) => !app.rolls.mine.some((m) => m.id === r.id))];
+  for (const { work, slides } of pieces) {
+    ids.push(await shelf.add(await app.ownReadings(work, slides)));
+  }
+  await app.openPiece(ids[0], 'shape');
+  app.moved({ back: async () => { await app.openPiece(before); await shelf.take(ids); }, again: async () => { await shelf.bring(ids); await app.openPiece(ids[0], 'shape'); } });
+  app.go('shape');
+  if (left) throw new Problem(`${left} of ${left + pieces.length} pieces in ${file.name} are damaged, so they were left out.`);
+};
+app.ownPattern = async (file) => {
+  if (!app.allowed('shape')) throw new Problem('That looks like a pattern. Open a photo first. Then pick My own in step 4 and choose the file there.');
+  app.go('shape');
+  await app.readOwn(file);
+};
 $('open').onchange = async ({ target }) => {
   const [file] = target.files;
   target.value = '';
   if (!file) return;
-  try {
-    const opened = await app.start(file.text().then((words) => {
-      const { work, rolls, slides } = fromFile(words, file.name);
-      app.readings.add(...slides.map((s) => ({ ...s, piece: work.piece })));
-      app.rolls.mine = [...app.rolls.mine, ...rolls.filter((r) => !app.rolls.mine.some((m) => m.id === r.id))];
-      return work;
-    }));
-    if (opened) app.go('shape');
-  } catch (problem) {
-    app.explain($('photo-note'), problem);
-    app.go('photo');
-  }
+  try { await app.openProject(file); } catch (problem) { app.go('photo'); app.explain($('photo-note'), problem); }
 };
 $('start-over').onclick = async () => {
-  if (!(await app.start(fresh()))) return;
+  const ids = shelf.list().map((c) => c.id);
+  if (ids.length) await takeOff(app, ids); else await app.openPiece(null);
   app.go('photo');
-  showExample();
 };
 
-$('undo').onclick = () => app.travel(history.back());
-$('redo').onclick = () => app.travel(history.forward());
+window.addEventListener('popstate', ({ state }) => { if (state?.step) app.go(state.step, true); });
+$('undo').onclick = app.undo;
+$('redo').onclick = app.redo;
 document.addEventListener('keydown', (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || /^(INPUT|TEXTAREA)$/.test(e.target.tagName) && e.target.type === 'text') return;
   e.preventDefault();
-  app.travel(e.shiftKey ? history.forward() : history.back());
+  if (e.shiftKey) app.redo(); else app.undo();
 });
-history.told = (ok) => { $('not-saved').hidden = ok; };
-window.addEventListener('pagehide', () => history.saveNow());
+for (const how of ['pointerdown', 'keydown']) document.addEventListener(how, () => { app.touchedAt = performance.now(); }, { passive: true, capture: true });
+
+shelf.told = (ok) => { $('not-saved').hidden = ok; drawPieces(app); };
+shelf.parted = () => { say($('photo-note'), 'This piece was changed in another tab too. Both are kept, and this tab has its own copy now.'); drawPieces(app); };
+// Another tab changed something. The piece shown here follows, unless someone is busy with it.
+const follow = async () => {
+  const card = shelf.cards.get(app.steps.id);
+  if (!document.hidden && card && !card.gone && card.turn > app.steps.turn && !app.steps.dirty && !app.sliding) {
+    const steps = await shelf.open(card.id);
+    if (steps && card.id === app.steps.id && !app.steps.dirty && steps.turn > app.steps.turn) { const { work } = steps; Object.assign(steps, { work: app.work }); app.steps = steps; await app.start(work, false); }
+  }
+  drawPieces(app);
+};
+shelf.heard = follow;
+document.addEventListener('visibilitychange', () => { if (document.hidden) shelf.write(app.steps); else follow(); });
+window.addEventListener('pagehide', () => { shelf.leave(app.steps); shelf.write(app.steps); });
+// Only when something would really get lost does the page ask before it closes.
+window.addEventListener('beforeunload', (e) => { if (app.adding() || (app.work.photo && !$('not-saved').hidden)) e.preventDefault(); });
 
 // Until someone picks a photo, the stage shows what the example turns into.
 async function showExample() {
   const work = await exampleWork(), made = new Derived().from(work, { mine: [], off: [] }, await pictureFrom(work.photo));
   const plan = { map: made.map, readings: made.colors.map((c) => c.shares), marks: [], must: [], set: work.set };
-  for (const who of [worker, sharpener].filter(Boolean)) {
-    const { parts } = await app.ask('look', { ...plan, sharp: who === sharpener }, who);
+  for (const who of [shaper, spare].filter(Boolean)) {
+    const { parts } = await who.ask('look', { ...plan, sharp: who === spare });
     if (app.work.photo) return;
     $('welcome').textContent = 'This is the example as puffy blobs. Drag to turn it.';
     app.view.show(parts.map((p) => ({ ...p, hex: p.color < 0 ? made.baseRoll.hex : made.colors[p.color].shown })));
@@ -365,11 +458,13 @@ async function showExample() {
 }
 
 if (!app.view.works) $('no-3d').hidden = false;
+await shelf.begin();
+app.draw();
 try {
-  await app.start(app.work, false);
+  const id = shelf.first(), { scans = 0, shapes = 0 } = shelf.cards.get(id) || {};
+  await app.openPiece(id, history.state?.step || (scans ? 'rub' : shapes ? 'shape' : 'blobs'));
 } catch (problem) {
-  await app.start(fresh());     // the saved photo can't be read any more
-  console.error(problem);
+  await app.openPiece(null, 'photo');
+  app.explain($('photo-note'), problem);
 }
-if (app.work.photo) app.go(app.work.marks.length ? 'rub' : app.work.colors.length ? 'shape' : 'blobs');
-else showExample().catch((problem) => app.explain($('photo-note'), problem));
+lookAhead(app);

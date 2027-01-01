@@ -43,6 +43,13 @@
 - Marks are saved by their place in the photo, so changing the blobs or the crop later doesn't lose them.
 - Each new shape starts the 3D library fresh. It never gives memory back, and the page used to stop after about sixty changes.
 - Everything in a project file is checked before it's used, because it may come from someone else.
+- Each new photo is its own piece until someone says it shows the same art. A wrong guess by the page would mix up two pieces.
+- Photos open one after the other and get smaller right away, so twenty big ones never fill the memory. The first one is ready to work on while the rest come in.
+- With several photos of one piece, the shapes come from one of them. The page picks the photo that has every color, cuts nothing off, and shows the art big. When someone has already done something with a photo, it only suggests the better one.
+- Two photos of the same art have different light, but the colors have to come out the same on average. The page uses that to tell which color is which, so a scan can move along to another photo.
+- Pieces are kept in the browser's database, which has far more room than its other storage. A photo is written once, and only the small steps after it change.
+- When two tabs change the same piece, both versions are kept. Picking one would throw somebody's work away.
+- The heavy work runs in two helpers beside the page. When one crashes, a new one takes over and tries the same job once more.
 - The page sends the Pico its program at every connection. The two can't be different versions, and the files on the Pico stay as they were.
 - The LEDs run at 10 mA. Waveshare doesn't publish a limit, so the program refuses more than 20.
 - The sculpture has the colors of the art until step 5, where it gets the colors of the filament. People compare it with their photo first, and a light green hill that showed up yellow there looked like a mistake.

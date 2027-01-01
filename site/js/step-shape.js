@@ -14,7 +14,7 @@ const ABOUT = {
   lace: 'Lace drawn from each color, with rooms under it.', layers: "Three colors' rings above each other, in steps.", ripples: "Waves from each color's own numbers, cut like steps.",
   stars: 'Four screens of stars, each finer and deeper.', whirlpool: 'Stars that turn as they go down.', mine: '',
 };
-let asking = false, drawn = '';         // true while the steps for an own pattern are open without one
+let flat = false, asking = false, drawn = '';         // true while the steps for an own pattern are open without one
 
 export function setUpShape(app) {
   const { view } = app;
@@ -38,9 +38,11 @@ export function setUpShape(app) {
   const own = (name, tile, notes) => { app.work.mine = { name: name.slice(0, 40), tile: packTile(tile), notes }; $('own-how').open = false; use('mine'); };
   app.readOwn = async (file) => {
     asking = !app.work.mine || asking;
+    const { id } = app.steps;
     say($('own-said'), 'Reading the file.');
     try {
       const { ok, tile, notes } = await tileFrom(await file.arrayBuffer());
+      if (id !== app.steps.id) return;            // somebody went on to another piece
       if (ok) own(file.name.replace(/\.\w+$/, ''), tile, notes);
       drawShapeStep(app);
       if (!ok) { say($('own-said'), `${notes[0]}${app.work.mine ? ' Your last pattern is still here.' : ''}`, true); $('own-notes').replaceChildren(); }
@@ -65,14 +67,20 @@ export function setUpShape(app) {
 
   for (const [kind, type] of [['dxf', 'application/dxf'], ['svg', 'image/svg+xml']]) {
     $(kind).onclick = async () => {
+      if (flat) return;
+      const name = `${app.label()} outlines.${kind}`;
+      flat = true;
+      drawShapeStep(app);
       say($('flat-note'), 'Making the outlines. This takes about 10 seconds.');
       try {
-        const { words } = await app.ask('flat', { ...app.plan(), kind, hexes: app.derived.colors.map((c) => c.roll.hex) });
-        give(`${app.work.title || 'sculpture'} outlines.${kind}`, words, type);
-        say($('flat-note'), 'Saved, with one layer for each blob and each depth of its pattern.');
+        const { words } = await app.slow.ask('flat', { ...app.plan(), kind, hexes: app.derived.colors.map((c) => c.roll.hex) });
+        give(name, words, type);
+        say($('flat-note'), `Saved ${name}, with one layer for each blob and each depth of its pattern.`);
       } catch (problem) {
         app.explain($('flat-note'), problem);
       }
+      flat = false;
+      app.draw();
     };
   }
 
@@ -121,7 +129,7 @@ export function drawShapeStep({ work: { set, mine }, made, derived }) {
   $('set-laceDepth').parentElement.hidden = set.pattern !== 'lace';
   $('set-tileDepth').parentElement.hidden = set.pattern === 'lace';
   if (derived.colors.length) drawPatterns(derived.colors.map((c) => c.shares[0]), derived.colors[0].shown, mine);
-  $('svg').disabled = $('dxf').disabled = !made;
+  $('svg').disabled = $('dxf').disabled = flat || !made;
   document.querySelector(`[name=shape][value=${set.shape}]`).checked = true;
   for (const [key, words] of Object.entries(SLIDERS)) {
     $(`set-${key}`).value = set[key];

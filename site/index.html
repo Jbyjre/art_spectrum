@@ -25,6 +25,12 @@
 
 <main>
 <section id="work" class="work" aria-label="Make a sculpture">
+  <nav id="shelf" class="shelf" aria-label="Your art" hidden>
+    <b>Your art</b>
+    <ul id="pieces"></ul>
+    <span id="adding" role="status"></span>
+    <button class="link" type="button" id="stop-adding" hidden>Stop</button>
+  </nav>
   <div class="tabs" role="tablist" aria-label="Steps">
     <button role="tab" data-step="photo" id="tab-photo" aria-controls="step-photo"><b>1.</b> Photo</button>
     <button role="tab" data-step="blobs" id="tab-blobs" aria-controls="step-blobs"><b>2.</b> Shapes</button>
@@ -38,11 +44,23 @@
       <h1>Step 1: Photo</h1>
       <p id="photo-intro">Pick a photo of your art. It can be a painting, a drawing, clay, anything. Every shape in it turns into a puffy blob you can 3D print.</p>
       <div class="row">
-        <label class="button" for="photo" id="photo-label">Choose a photo</label><input class="hidden-file" type="file" id="photo" accept="image/*,.heic,.heif">
+        <label class="button" for="photo" id="photo-label">Choose photos</label><input class="hidden-file" type="file" id="photo" accept="image/*,.heic,.heif" multiple>
+        <label class="button quiet" for="more-photos" id="more-label" hidden>Add more photos</label><input class="hidden-file" type="file" id="more-photos" accept="image/*,.heic,.heif" multiple>
         <button class="button quiet" type="button" id="try-example">Use the example</button>
       </div>
       <p class="small" id="photo-private">Your photo stays on this computer.</p>
       <p class="note" id="photo-note" role="status"></p>
+      <div id="same-art" class="group ask" hidden>
+        <h3 id="same-words"></h3>
+        <div class="row" id="same-answers"></div>
+      </div>
+      <p class="note" id="photo-advice" role="status"></p>
+      <div id="photos-of" class="group" hidden>
+        <h3>Photos of this piece</h3>
+        <p class="small" id="photos-said"></p>
+        <div class="row" id="photo-row"></div>
+        <div class="row"><button class="link" type="button" id="own-piece">This photo is another piece</button><button class="link" type="button" id="drop-photo">Take this photo off</button></div>
+      </div>
       <div id="photo-tools" class="group" hidden>
         <h3>Which part is your art?</h3>
         <div class="chips" role="group" aria-label="Which part is your art">
@@ -59,8 +77,13 @@
           <label class="slider">Top <input type="range" id="crop-top" min="0" max="100"></label>
           <label class="slider">Bottom <input type="range" id="crop-bottom" min="0" max="100"></label>
           <button class="link" type="button" id="whole">Take the crop off</button>
+          <button class="link" type="button" id="copy-piece">Make a copy of this piece</button>
         </details>
       </div>
+      <details id="gone" hidden><summary>Art you took off the page</summary>
+        <p class="small">Click one to bring it back. It stays here for a week.</p>
+        <div class="row" id="gone-rows"></div>
+      </details>
       <div class="next" id="photo-next" hidden><button class="button" type="button" id="to-blobs">Next: Shapes</button></div>
     </div>
 
@@ -68,6 +91,8 @@
       <h2>Step 2: Shapes</h2>
       <p id="blob-count" class="now" role="status"></p>
       <p class="note" id="blobs-note" role="status"></p>
+      <p class="note" id="blobs-advice" role="status"></p>
+      <p class="note" id="better" hidden><span id="better-words"></span> <button class="link" type="button" id="use-better"></button></p>
       <p id="if-right" hidden></p>
       <div class="chips" id="chips" role="group" aria-label="Shapes"></div>
       <div id="one-shape" class="group" hidden>
@@ -219,7 +244,7 @@
       <p class="small">The sculpture now has the colors of your filament. You get one 3MF file for each plate, plus a list of the parts and how they go together.</p>
       <p class="small warn" id="same-roll" hidden></p>
       <p class="note" id="print-note" role="status"></p>
-      <div class="row"><button class="link" type="button" id="download-practice">Print a practice blob first</button></div>
+      <div class="row"><button class="link" type="button" id="download-practice">Print a practice blob first</button><button class="link" type="button" id="stop-files" hidden>Stop</button></div>
       <details id="filaments"><summary>Filaments</summary>
         <p class="small">These are the closest rolls to your paint. Any filament works, so you can pick others.</p>
         <ul class="color-rows" id="roll-rows"></ul>
