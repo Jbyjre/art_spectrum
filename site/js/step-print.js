@@ -58,7 +58,7 @@ export function drawPrintStep(app) {
   $('base-words').textContent = work.oneColor ? 'Filament' : 'Filament for the plate, base and pins';
   $('base-roll').replaceChildren(...derived.every.map((r) => make('option', { value: r.id, textContent: fullName(r), selected: r === derived.baseRoll })));
   $('download').disabled = making || !made;
-  if (!made) { $('plates').replaceChildren(); $('total').textContent = 'Shaping the sculpture'; return; }
+  if (!made) { $('plates').replaceChildren(); $('total').textContent = 'Making the 3D shape...'; return; }
 
   const rollOf = (p) => (p.color < 0 ? derived.baseRoll : derived.colors[p.color]?.roll), printed = work.set.pin.diameter > 2;
   const items = made.parts.filter(rollOf).map((p) => ({ ...p, name: nameOf(p), roll: rollOf(p) }));
@@ -66,7 +66,7 @@ export function drawPrintStep(app) {
   const { plates, tooBig } = layPlates(items, PRINTERS[work.printer]);
   let minutes = 0, grams = 0;
   $('plates').replaceChildren(...plates.map((plate) => {
-    const about = estimate(plate.items, work.printer);
+    const about = estimate(plate.items, work.printer, work.set);
     minutes += about.minutes;
     grams += about.grams;
     return make('li', {}, make('b', {}, swatch(plate.roll.hex), fullName(plate.roll)), make('span', { textContent: made.sharp ? `about ${clock(about.minutes)}, ${Math.round(about.grams)} g` : 'adding up the time' }),

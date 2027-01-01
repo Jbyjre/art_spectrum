@@ -259,7 +259,7 @@ function badge(ctx, x, y, color, text) {
   ctx.stroke();
   if (!text) return;
   ctx.fillStyle = '#ffffff';
-  ctx.font = '700 13px Archivo, sans-serif';
+  ctx.font = 'bold 13px Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, x, y + 1);

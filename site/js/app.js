@@ -112,7 +112,7 @@ const app = {
       Object.assign(app.work, { map: pack(found), colors: found.shapes.map(() => freshColor()), lost: found.lost, found: key, kept: found.how, sure });
       app.finding = false;
       app.changed('found', !again);
-      const words = found.blind ? "The part that spots the art didn't load, so the page used everything in the photo. Circle your piece, or check the internet and press Find them again." : found.trouble;
+      const words = found.blind ? "The part that spots the art didn't load, so the page used everything in the photo. Draw around your art in step 1, or check the internet and press Find them again in step 2." : found.trouble;
       for (const id of ['blobs-note', 'photo-note']) say($(id), words, !!words);
     } catch (problem) {
       app.explain($('blobs-note'), problem);
@@ -312,6 +312,8 @@ tabs.forEach((tab, i) => {
   };
 });
 
+for (const back of document.querySelectorAll('[data-go]')) back.onclick = () => app.go(back.dataset.go);
+
 $('save').onclick = async () => { const { work, rolls } = app; give(`${work.title || 'sculpture'}.json`, toFile(work, rolls, await app.readings.of(work.piece)), 'application/json'); };
 $('open').onchange = async ({ target }) => {
   const [file] = target.files;
@@ -353,6 +355,7 @@ async function showExample() {
   for (const who of [worker, sharpener].filter(Boolean)) {
     const { parts } = await app.ask('look', { ...plan, sharp: who === sharpener }, who);
     if (app.work.photo) return;
+    $('welcome').textContent = 'This is the example as puffy blobs. Drag to turn it.';
     app.view.show(parts.map((p) => ({ ...p, hex: (p.color < 0 ? made.baseRoll : made.colors[p.color].roll).hex })));
   }
 }

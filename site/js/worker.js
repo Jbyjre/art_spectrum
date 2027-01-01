@@ -17,7 +17,7 @@ import { within } from './shapemap.js';
 import { fullName } from './spools.js';
 import { trouble } from './trouble.js';
 
-const EMPTY = 'No shape is big enough to print yet. In step 2, press Find them again, or draw one by hand.';
+const EMPTY = 'No shape is big enough to print yet. In step 2, open Fix the shapes and draw one, or press Find them again.';
 const NARROW = 'That part of the photo is too long and narrow to print. In step 1, crop it to something closer to a square.';
 const STUCK = "This shape can't be cut into parts. Move one of the sliders in step 4 a little, or change the crop.";
 const facts = (solid) => ({ box: solid.boundingBox(), volume: solid.volume(), area: solid.surfaceArea() });

@@ -37,7 +37,7 @@ export function partsList({ title, made, plates, names, rolls, baseRoll, printer
   const hexOf = (p) => (p.color < 0 ? baseRoll : rolls[p.color]).hex;
   const parts = made.parts.map((p) => ({ ...p, outline: p.color >= 0 && p.side !== 'back' ? p.solid.slice(1).simplify(0.2).toPolygons() : null }));
   const rows = plates.map((plate) => {
-    const { minutes, grams } = estimate(plate.items.map((i) => ({ ...i, volume: i.solid.volume(), area: i.solid.surfaceArea() })), printer);
+    const { minutes, grams } = estimate(plate.items.map((i) => ({ ...i, volume: i.solid.volume(), area: i.solid.surfaceArea() })), printer, set);
     return `<tr><td>${safe(plate.file)}</td><td>${box(plate.roll.hex)} ${safe(plate.rollName)}</td><td>${tally(plate.items)}</td><td>${clock(minutes)}</td><td>${Math.round(grams)} g</td></tr>`;
   });
   const what = parts.map((p) => {
@@ -46,7 +46,7 @@ export function partsList({ title, made, plates, names, rolls, baseRoll, printer
   });
   const order = steps({ shape: set.shape, backs: set.backs, pins: made.pins });
   const slot = made.slot ? `<p>To make your own base, cut a slot ${made.slot.wide.toFixed(1)} mm wide, ${made.slot.thick.toFixed(1)} mm thick and at least ${made.slot.deep.toFixed(1)} mm deep.</p>` : '';
-  const doubt = guessed.length ? `<p>The lace on these comes from the photo's colors, not from the sensor: ${safe(guessed.join(', '))}.</p>` : '<p>Every color was read with the sensor.</p>';
+  const doubt = guessed.length ? `<p>These colors come from the photo, not from the sensor: ${safe(guessed.join(', '))}.</p>` : '<p>Every color was read with the sensor.</p>';
   return `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${safe(title || 'Sculpture')}: parts list</title>
 <style>
