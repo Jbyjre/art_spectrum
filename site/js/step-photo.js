@@ -68,21 +68,22 @@ export function circled(app, line) {
   circling = false;
   const xs = line.map((p) => p.x), ys = line.map((p) => p.y), edge = (list, pick, way) => Math.min(1, Math.max(0, pick(...list) + way * 0.03));
   const crop = { left: edge(xs, Math.min, -1), top: edge(ys, Math.min, -1), right: edge(xs, Math.max, 1), bottom: edge(ys, Math.max, 1) };
-  if (Math.max(...xs) - Math.min(...xs) < 0.05 || Math.max(...ys) - Math.min(...ys) < 0.05) { say($('photo-note'), 'Draw all the way around your piece, in one line.', true); app.draw(); return; }
+  if (Math.max(...xs) - Math.min(...xs) < 0.05 || Math.max(...ys) - Math.min(...ys) < 0.05) { say($('photo-note'), 'Draw all the way around your art, in one line.', true); app.draw(); return; }
   Object.assign(app.work, { crop, how: '', ring: line, near: false });
   app.draw();
   app.findBlobs(true);
 }
 
 export function drawPhotoStep({ work, finding }) {
-  $('photo-tools').hidden = !work.photo;
+  for (const id of ['photo-tools', 'photo-next']) $(id).hidden = !work.photo;
+  for (const id of ['photo-intro', 'photo-private', 'try-example']) $(id).hidden = !!work.photo;
   $('photo-label').textContent = work.photo ? 'Choose a different photo' : 'Choose a photo';
   $('photo-label').classList.toggle('quiet', !!work.photo);
   if (document.activeElement !== $('title')) $('title').value = work.title;
   for (const side of SIDES) $(`crop-${side}`).value = Math.round(100 * work.crop[side]);
   for (const [id, on] of [['piece', work.kept === 'piece'], ['whole', work.kept === 'whole'], ['ring', work.kept === 'ring']]) $(`take-${id}`).ariaPressed = String(circling ? id === 'ring' : !finding && on);
-  $('take-now').textContent = circling ? 'Draw a line around your piece on the photo.' : finding ? 'Looking for the art.'
-    : !work.map || !work.kept ? '' : work.sure ? 'The faded part stays out. If that is wrong, choose another one.' : "I'm not sure about this photo. If the faded part is wrong, choose another one or circle your piece.";
+  $('take-now').textContent = circling ? 'Draw a line around your art on the photo.' : finding ? 'Looking for the art.'
+    : !work.map || !work.kept ? '' : work.sure ? 'The faded part is left out. If that looks wrong, pick another button.' : "I'm not sure about this photo. If the faded part looks wrong, pick another button.";
 }
 
 // A drawing made for this page, with its shapes already found.

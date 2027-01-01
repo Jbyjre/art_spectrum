@@ -42,6 +42,8 @@ export function setUpBlobs(app) {
     app.changed('name');
   };
   $('leave-out').onclick = () => { const { map } = app.derived; if (chosen !== null) keep(app, joined(map, chosen, NONE)); };
+  // Closing the tools puts them away, so the next click only picks a shape.
+  $('fix').ontoggle = () => { if (!$('fix').open && tool !== 'pick') { tool = 'pick'; app.draw(); } };
   $('to-rub').onclick = () => app.go('rub');
 }
 
@@ -103,14 +105,17 @@ export function drawBlobsStep(app) {
   }, swatch(c.hex), c.name)));
 
   const count = work.colors.length, name = names[chosen];
-  $('blob-count').textContent = finding ? 'Looking for the shapes in your photo.' : count ? `${count} ${count === 1 ? 'shape' : 'shapes'}.` : 'No shapes yet.';
+  $('blob-count').textContent = finding ? 'Looking for the shapes in your photo.' : count ? `${count} ${count === 1 ? 'shape' : 'shapes'} found.` : 'No shapes yet.';
+  $('if-right').hidden = !count;
+  $('fix-words').textContent = `Fix the shapes${!finding && work.lost.length ? ` (${work.lost.length} ${work.lost.length === 1 ? 'color' : 'colors'} left out)` : ''}`;
+  if (!count && !finding && work.map) $('fix').open = true;
   $('holding').textContent = {
-    pick: count ? 'Tap a shape on the photo, or its name here, to change it.' : 'Press Add, then tap each color you want.',
-    add: 'Tap a color that is missing, and it gets its own shape. Or draw the shape.',
+    pick: count ? 'Pick a tool, then use it on the photo.' : 'Press Add, then click each color you want.',
+    add: 'Click a color that is missing, and it gets its own shape. Or draw the shape.',
     draw: name ? `Draw on the photo where ${name} should be.` : 'Draw over a shape to make it bigger, or beside them all to start a new one.',
     erase: "Draw over anything that isn't part of the art.",
     split: 'Draw a line across a shape to cut it in two.',
-    join: name ? `Now tap the shape that belongs with ${name}.` : 'Tap two shapes that belong together.',
+    join: name ? `Now click the shape that belongs with ${name}.` : 'Click two shapes that belong together.',
   }[tool];
   $('brush-row').hidden = !['add', 'draw', 'erase'].includes(tool);
   $('brush').value = wide;

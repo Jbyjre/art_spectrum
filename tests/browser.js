@@ -53,6 +53,14 @@ async function open({ before: first = '', ...how } = {}) {
   const page = await context.newPage(), errors = [];
   page.setDefaultTimeout(20000);
   page.on('pageerror', (e) => errors.push(e.message));
+  // Extras are folded away. This opens what a click needs first, the way a person would.
+  for (const how2 of ['click', 'check', 'fill', 'selectOption']) {
+    const really = page[how2].bind(page);
+    page[how2] = async (what, ...rest) => {
+      await page.evaluate((w) => { let d = null; try { d = document.querySelector(w); } catch { return; } for (d = d?.matches('summary') ? null : d?.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; }, what).catch(() => {});
+      return really(what, ...rest);
+    };
+  }
   await page.goto(address);
   const words = (id) => page.textContent(`#${id}`), pick = (name, buffer, mimeType = 'image/png') => page.setInputFiles('#photo', { name, mimeType, buffer });
   return { page, context, words, pick, errors, done: async () => { await context.close(); assert.deepEqual(errors, []); } };
@@ -145,7 +153,6 @@ describe('the page', { concurrency: 3 }, () => {
     assert.match(await words('rub-note'), /quick.*Nothing was changed/);
     assert.equal(await marks(), 2);
 
-    await page.click('summary:has-text("White and black")');
     await page.click('#paper-white');
     await slide(0, 1, 'black');
     await slide(0, 1, 'white');
@@ -240,7 +247,6 @@ describe('the page', { concurrency: 3 }, () => {
     await page.waitForFunction(() => document.getElementById('take-piece').ariaPressed === 'true');
     await looked();
     assert.deepEqual((await work()).crop, near.crop, 'the same photo gives the same crop');
-    await page.click('details:has(#whole) > summary');
     await page.click('#whole');
     await page.waitForTimeout(300);
     await looked();
@@ -331,6 +337,25 @@ describe('the page', { concurrency: 3 }, () => {
     await done();
   });
 
+  test('every step has one big button to go on, and the extras open with one click', async () => {
+    const { page, pick, done } = await open(), big = () => page.evaluate(() => [...document.querySelectorAll('.panel .button:not(.quiet), .panel label.button:not(.quiet)')].filter((b) => b.offsetParent).map((b) => b.textContent.trim()));
+    assert.deepEqual(await big(), ['Choose a photo']);
+    await pick('art.png', png(kid));
+    await page.waitForFunction(() => { const words = document.getElementById('take-now').textContent; return words && !/Looking/.test(words); });
+    for (const [want, next] of [[['Next: Shapes'], 'to-blobs'], [['Next: Scan'], 'to-rub'], [['Connect the sensor'], 'to-shape'], [['Next: Print'], 'to-print'], [['Download the print files'], null]]) {
+      assert.deepEqual(await big(), want);
+      // Everything that is folded away can be reached, and nothing else is open.
+      const folded = await page.evaluate(() => [...document.querySelectorAll('.step:not([hidden]) details')].filter((d) => d.offsetParent && !d.parentElement.closest('details')).map((d) => d.open));
+      assert.ok(folded.length >= 1 && !folded.includes(true), `${want}: ${folded}`);
+      for (const line of await page.locator('.step:not([hidden]) > details > summary, .step:not([hidden]) > .group > details > summary').all()) { if (!(await line.isVisible())) continue; await line.click(); assert.ok(await line.evaluate((e) => e.parentElement.open && e.nextElementSibling !== null)); await line.click(); }
+      const inView = await page.evaluate((id) => { const b = (id ? document.getElementById(id) : document.getElementById('download')).getBoundingClientRect(); return b.top > 0 && b.bottom <= innerHeight; }, next);
+      assert.ok(inView, `the button of ${want} stays in view`);
+      if (next) await page.click(`#${next}`);
+    }
+    for (const title of ['Step 4: Sculpture', 'Step 3: Scan', 'Step 2: Shapes', 'Step 1: Photo']) { await page.locator('.step:not([hidden]) [data-go]').click(); assert.equal((await page.locator('.step:not([hidden]) :is(h1, h2)').first().textContent()).trim(), title); }
+    await done();
+  });
+
   test('every pattern can be picked, also one from a file, and taken back', async () => {
     const { page, words, done } = await open(), made = async () => { await page.waitForTimeout(250); await page.waitForFunction(() => document.getElementById('shaping').hidden); };
     const pattern = (name) => page.check(`[name=pattern][value=${name}]`), picked = () => page.evaluate(() => { const { photos, now } = JSON.parse(localStorage.getItem('art-spectrum-piece')), { set, mine } = JSON.parse(now); return [set.pattern, mine?.name ?? '', !!photos[mine?.tile]]; });
@@ -402,10 +427,10 @@ describe('the page', { concurrency: 3 }, () => {
     await page.waitForSelector('#while-on:not([hidden])');
     await page.click('#table');              // skips the table
     assert.doesNotMatch(await words('rub-now'), /table/);
-    await page.click('#kept-readings summary');
     await page.waitForTimeout(700);
     await page.evaluate(() => pico.slide({ seconds: 1.5, bumps: waves(14, 1.5) }));
     assert.match(await words('rub-note'), /no arrow yet/);
+    await page.click('#kept-readings summary');
     await page.waitForFunction(() => /from 1 slide/.test(document.getElementById('reading-count').textContent));     // kept all the same
     const hand = page.evaluate(() => pico.slide({ seconds: 7, bumps: waves(14, 1.5) }));
     await arrow(page);

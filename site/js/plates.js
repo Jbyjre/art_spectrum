@@ -68,10 +68,13 @@ export function layPlates(items, { bed, tall }) {
 // standard 0.2 mm speed setting. Lace takes longer than plain parts. The U1 needs 0.78 of
 // that, going by plates sliced for both. A single plate can be 15 percent off.
 const MINUTES = { u1: [2.93, 1.2, 0.32, 0.195], mk4: [3.76, 1.54, 0.41, 0.25] };
-export function estimate(items, printer) {
+// Next to the deep lace, going by the same piece sliced with every pattern. Many short
+// walls side by side are slow on a flat blob, and hardly matter on a tall hill.
+const PACE = { puffy: { layers: 1.4, ripples: 1.1, stars: 1.6, whirlpool: 1.1 }, hills: { ripples: 0.85, stars: 1.05, whirlpool: 0.8, mine: 0.85 } };
+export function estimate(items, printer, { shape, pattern } = {}) {
   const [lace, plain, inside, layers] = MINUTES[printer] || MINUTES.mk4, sum = (key, some = () => true) => items.reduce((n, i) => n + (some(i) ? i[key] : 0), 0) / 1000, blob = (i) => i.name.startsWith('part');
   const tall = Math.max(...items.map((i) => i.box.max[2] - i.box.min[2]));
-  return { minutes: lace * sum('area', blob) + plain * sum('area', (i) => !blob(i)) + inside * sum('volume') + layers * tall, grams: 0.857 * sum('area') + 0.235 * sum('volume') };
+  return { minutes: lace * (PACE[shape]?.[pattern] ?? 1) * sum('area', blob) + plain * sum('area', (i) => !blob(i)) + inside * sum('volume') + layers * tall, grams: 0.857 * sum('area') + 0.235 * sum('volume') };
 }
 
 export function clock(minutes) {

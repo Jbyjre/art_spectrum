@@ -15,7 +15,7 @@ import { keepHand } from './store.js';
 
 const TOOLS = { slide: 'Sensor', rubbing: 'Crayon rubbing', paint: 'Paint it' };
 // `paper` is what the next slide is for when it isn't the art: 'table', 'white' or 'black'.
-let link = null, tool = 'slide', chosen = 0, row = 0, paper = null, skipped = false, usual = 3, stay = false, brush = { deep: true, size: 0.03 };
+let link = null, tool = 'slide', chosen = 0, row = 0, paper = null, skipped = false, usual = 3, stay = false, shownHow = false, brush = { deep: true, size: 0.03 };
 let levels = [], drawnAt = 0;
 
 // Points inside one of a blob's rings, by the even-odd rule.
@@ -38,7 +38,7 @@ const placed = (app) => app.derived.marks.map((mark, i) => ({ mark, saved: app.w
 // "gray", or "green, top left" when there is more than one green blob.
 export function blobNames(app) {
   const list = areas(app), names = list.map((a) => {
-    const name = app.derived.colors[a.color]?.name || 'blob', [x, y] = a.middle;
+    const name = app.derived.colors[a.color]?.name || 'shape', [x, y] = a.middle;
     if (list.filter((b) => b.color === a.color).length < 2) return name;
     const up = y < 0.36 ? 'top' : y > 0.64 ? 'bottom' : '', side = x < 0.36 ? 'left' : x > 0.64 ? 'right' : '';
     return `${name}, ${[up, side].filter(Boolean).join(' ') || 'middle'}`;
@@ -79,7 +79,6 @@ export function rubStage(app) {
 const watcher = new Watcher();
 
 export function setUpRub(app) {
-  $('hold-how').open = !app.work.marks.some((m) => m.kind === 'slide');
   const note = $('rub-note'), rowNow = () => areas(app)[chosen]?.rows[row];
   let aimed = false;          // the arrow was on screen when the sensor came down
 
@@ -282,6 +281,7 @@ export function drawRubStep(app) {
   const wants = tool === 'slide', slid = work.marks.some((m) => m.kind === 'slide');
   // The very first slide goes over a table, unless someone would rather not.
   if (on && wants && !paper && !skipped && !work.hand && !slid) paper = 'table';
+  if (on && !slid && !shownHow) { shownHow = true; $('hold-how').open = true; }
   if (link.ready && wants !== link.streaming) { if (wants) { watcher.reset(); link.go(); } else link.halt(); }
 
   document.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tool === tool));
@@ -289,18 +289,23 @@ export function drawRubStep(app) {
   const every = list.length > 0 && list.every((_, i) => has.has(i)), rows = list[chosen]?.rows.length || 0;
   const nextRow = () => `the ${names[chosen]}${rows > 1 && (row > 0 || every) ? `, row ${row + 1} of ${rows}` : ''}. Start on your art where the dot is, slide to the arrow in about 3 seconds, then lift.`;
   const now = () => {
-    if (tool === 'slide' && !on) return 'Plug in the Pico and connect the sensor.';
+    if (tool === 'slide' && !on) return 'Plug in the Pico, then press the button.';
     if (paper === 'table') return 'First, slide over a smooth table for about 3 seconds, then lift. This shows the page how steady your hand is.';
     if (!list.length) return 'Finding the shapes first.';
-    if (tool === 'paint') return 'Paint on the photo where the lace should go.';
-    if (tool === 'rubbing') return `Next: the ${names[chosen]}. Tap another blob on the photo to change that.`;
+    if (tool === 'paint') return 'Paint on the photo where the pattern should go.';
+    if (tool === 'rubbing') return `Next: the ${names[chosen]}. Click another part on the photo to change that.`;
     if (paper) return `Rest the sensor on the ${paper} paper for 2 seconds, then lift it.`;
     if (watcher.down) return `Reading the ${names[chosen]}.`;
-    return every ? `Every blob has something, so you can go on. Or add a row: ${nextRow()}` : `Next: ${nextRow()}`;
+    return every ? `Every part is done, so you can press Next. Or add a row: ${nextRow()}` : `Next: ${nextRow()}`;
   };
   $('rub-now').textContent = now();
   $('while-on').hidden = !on;
   $('first-time').hidden = on;
+  $('light').hidden = !on;
+  $('scans-words').textContent = `All parts (${has.size - has.has(-1)} of ${list.length} done)`;
+  // Without a scan this step is only skipped, so the big button belongs to the sensor.
+  $('to-shape').textContent = work.marks.length ? 'Next: Sculpture' : 'Skip this step';
+  $('to-shape').classList.toggle('quiet', !work.marks.length);
   $('table').textContent = paper === 'table' ? 'Skip the table' : work.hand ? 'Slide over the table again' : 'Slide over a table first';
   $('hold').textContent = watcher.byHand ? 'Stop' : 'Start by hand';
   $('stay').checked = stay;
@@ -331,20 +336,20 @@ function blobRow(app, area, i, names, mine) {
   const said = [slides.length ? `${slides.length} ${slides.length > 1 ? 'rows' : 'row'}` : '', strokes ? 'painted' : ''].filter(Boolean).join(', ');
   const wipe = strokes && make('button', { type: 'button', className: 'link', textContent: 'Clear the paint', onclick: () => { const gone = mine.filter((p) => p.mark.kind === 'paint').map((p) => p.saved); app.work.marks = app.work.marks.filter((m) => !gone.includes(m)); app.changed(); app.touch(i); } });
   return make('li', { className: `color-row${i === chosen && tool !== 'paint' ? ' chosen' : ''}` }, picture,
-    make('div', { className: 'what' }, make('b', {}, swatch(color.hex), names[i]), make('span', { className: said ? 'tag read' : 'tag', textContent: said || 'lace all over' }),
+    make('div', { className: 'what' }, make('b', {}, swatch(color.hex), names[i]), make('span', { className: said ? 'tag read' : 'tag', textContent: said || 'not scanned' }),
       tool === 'paint' ? wipe || null : make('button', { type: 'button', className: 'link', textContent: !slides.length ? 'Do this one' : hasRoom(app, i) ? 'Add a row' : 'Do it again', onclick: () => { pick(app, i); app.draw(); } })),
     make('div', { className: 'marks' }, ...slides.map((p) => markRow(app, p, names))));
 }
 
 // What a slide felt, from the dot to the arrow: pale is smooth, dark is lace.
 function strip(dips) {
-  const much = dips.filter((v) => v >= 50).length / dips.length, words = !much ? 'smooth, stays plain' : `lace on ${Math.max(5, 5 * Math.round(20 * much))}% of the way`;
+  const much = dips.filter((v) => v >= 50).length / dips.length, words = !much ? 'smooth, stays plain' : `pattern on ${Math.max(5, 5 * Math.round(20 * much))}% of the way`;
   return make('span', { className: 'strip', role: 'img', ariaLabel: words, title: words, style: `background:linear-gradient(90deg,${dips.filter((_, i) => i % 2 === 0).map((v) => `rgb(32 48 56 / ${(0.06 + 0.009 * v).toFixed(2)})`).join(',')})` });
 }
 
 function markRow(app, { mark, saved, blob }, names) {
   const change = (next) => { app.work.marks = app.work.marks.map((m) => (m === saved ? next : m)).filter(Boolean); app.changed(); if (blob >= 0) app.touch(blob); };
-  const move = make('select', { ariaLabel: `Blob for ${saved.name}`, onchange: (e) => {
+  const move = make('select', { ariaLabel: `Part for ${saved.name}`, onchange: (e) => {
     const to = +e.target.value, area = areas(app)[to], r = area.rows[freeRow(app, to)];
     if (saved.kind === 'slide') change({ ...saved, from: whole(app, r.from), to: whole(app, r.to), name: names.includes(saved.name) ? names[to] : saved.name });
     else { const xs = area.outline.flat().map((q) => q[0]), ys = area.outline.flat().map((q) => q[1]); change({ ...saved, name: names[to], at: whole(app, area.middle), from: whole(app, [Math.min(...xs), Math.min(...ys)]), to: whole(app, [Math.max(...xs), Math.max(...ys)]) }); }

@@ -46,5 +46,6 @@
 - Filaments are matched by how they look, with hue counting most, so a pale green prints green.
 - Shapes of the same color share a roll. Two different colors share one only when no other roll comes about as close, and the page says so.
 - Photo colors are corrected for the lamp before guessing a roll. The page says which readings came from the photo and which from the sensor.
+- The page is plain: one system font, ordinary buttons, and one blue button on each step for what comes next. Everything else is behind "More options", because someone who opens the page for the first time shouldn't have to sort through thirty controls.
 - The live page is not tied to GitHub, so merging changes only the code. To put a version live, upload the `site` folder to the Cloudflare Pages project `art-spectrum`, branch `main`. Then compare a file that changed, because a missing file shows the start page instead of an error.
 - Print times come from plates sliced in PrusaSlicer for the MK4. Lace is timed apart from plain parts, because its many short walls take over twice as long for the same surface.

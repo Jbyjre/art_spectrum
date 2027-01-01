@@ -14,15 +14,15 @@ Everything you need to make one is in here: the [page](site/index.html), the [Pi
 
 You can go through all five steps without a sensor. Rub a crayon over thin paper on your art and photograph that, or paint the lace on with the mouse. A blob you leave alone gets lace all over.
 
-1. **Photo.** Open a photo of a painting, a drawing, a clay piece, anything. The page finds the art, crops to it and fades the room. If it got that wrong, draw a line around your piece, or tap "The whole photo".
-2. **Shapes.** The page finds up to 12 of them, and thin ones like a river get wide enough to print. Tap a color that is missing and it gets its own shape, even a tiny sun in an empty sky. You can also draw, erase, split, join, rename or leave out shapes. Colors that went into the shape next to them are listed below, and one tap brings each one back.
-3. **Scan.** Connect the sensor and hold the bare board like a pencil: steep, with the short edge next to the chip on the art. The first slide goes over a smooth table, so the page learns how steady your hand is. Then it shows a dot and an arrow on one blob at a time. Touch down at the dot, slide to the arrow in about 3 seconds, and lift. The lace appears while your hand moves, and a short sound tells you it was kept, so you can watch the art. One slide for each blob is enough, more rows give more detail, and you can do them in any order or skip some. If too much or too little lace shows up, one slider changes how much roughness counts, also for slides you already made.
+1. **Photo.** Open a photo of a painting, a drawing, a clay piece, anything. The page finds the art, crops to it and fades the room. If it got that wrong, press "Draw around it" and draw a line around your art, or press "The whole photo".
+2. **Shapes.** The page finds up to 12 of them, and thin ones like a river get wide enough to print. If something is missing, open "Fix the shapes", press Add and click it on the photo. Then it gets its own shape, even a tiny sun in an empty sky. You can also draw, erase, split, join, rename or leave out shapes. Colors that were left out are listed there too, and one click brings each one back.
+3. **Scan.** Connect the sensor and hold the bare board like a pencil: steep, with the short edge next to the chip on the art. The first slide goes over a smooth table, so the page learns how steady your hand is. Then it shows a dot and an arrow on one part at a time. Touch down at the dot, slide to the arrow in about 3 seconds, and lift. The lace appears while your hand moves, and a short sound tells you it was kept, so you can watch the art. One slide for each blob is enough, more rows give more detail, and you can do them in any order or skip some. If too much or too little lace shows up, one slider changes how much roughness counts, also for slides you already made.
 4. **Sculpture.** Choose puffy blobs or soft hills, and pick a pattern or upload one you made. Look at it from all sides and change the size, the roundness and how deep the pattern goes. You can also save flat outlines as DXF or SVG for Fusion.
 5. **Print.** Download one 3MF file for each filament, every part as an STL, and a parts list with the order to put it together. Any filament works. The page suggests the rolls closest to your paint.
 
 Everything can be undone, also after you close the page. The photo and the readings stay in your browser. Use Save project to keep a copy or move it to another computer.
 
-The page also keeps every number the sensor sent, exactly as it came in. Under "Every reading" in step 3 you can save them as a spreadsheet, with the time, the lights, all eight colors, and what your hand was doing.
+The page also keeps every number the sensor sent, exactly as it came in. Under "More options" in step 3 you can save them as a spreadsheet, with the time, the lights, all eight colors, and what your hand was doing.
 
 The sensor connects in Chrome and Edge on a computer, Firefox 151 or newer on a computer, and Chrome 148 or newer on an Android phone. iPhones and iPads can't connect to it. Everything else works in any current browser.
 
@@ -43,9 +43,11 @@ Slicer times for a clay landscape with a river, in five filaments plus black. Th
 | Soft hills | 150 mm wide | 6 | 5 h 55 | 7 h 33 | 123 g |
 | Puffy blobs | 170 mm wide | 6 | 6 h 20 | 8 h 06 | 152 g |
 
+These times are for the deep lace. On the puffy blobs, color layers took about a third longer in the slicer and star screens about half as long again, because of all their short walls. Ripples and whirlpool took about the same. On the soft hills no pattern took more than 5 percent longer.
+
 Small parts that stand tall can tip over while they print. If the slicer warns about low bed adhesion, turn on a 4 mm brim for that plate, a thin flat rim that peels off by hand. In PrusaSlicer that cleared the warning on everything except the river and one narrow strip of the soft hills, which needed 8 mm.
 
-Print the practice blob first. It has two blob halves, pins, a plate and a base, so it shows whether pins fit on your printer. If they're too tight, raise "Room around pins" by 0.05 mm.
+Print the practice blob first. It has two blob halves, pins, a plate and a base, so it shows whether pins fit on your printer. If they're too tight, open "More options" in step 4 and raise "Room around pins" by 0.05 mm.
 
 ## The lace
 
@@ -131,7 +133,7 @@ It also takes 18 drawn pictures all the way to print files, from a kid's crayon 
 - Sculptures from awkward shapes, like thirty colors, a bridge on two feet or a single tapped dot, and with every slider pushed to its ends.
 - A thousand damaged project files, which have to open safely or say why they can't.
 
-What still goes wrong: quilts and other art with many small patches come out simpler than they are, and in a crowded photo a bit of the room can get in. Circling your piece in step 1 fixes the second problem.
+What still goes wrong: quilts and other art with many small patches come out simpler than they are, and in a crowded photo a bit of the room can get in. Drawing a line around your art in step 1 fixes the second problem.
 
 `npm run test:browser` opens the page in a real browser, goes from a picture to print files, and clicks around at random.
 

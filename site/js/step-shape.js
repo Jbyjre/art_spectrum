@@ -26,7 +26,7 @@ export function setUpShape(app) {
       app.changed();
     };
   }
-  const use = (pattern) => { asking = false; app.work.set.pattern = pattern; app.changed(); };
+  const use = (pattern) => { asking = false; app.work.set.pattern = pattern; app.changed(); if (pattern === 'mine') $('own').scrollIntoView({ block: 'nearest' }); };
   for (const radio of document.querySelectorAll('[name=pattern]')) {
     radio.onchange = () => {
       if (radio.value !== 'mine' || app.work.mine) { use(radio.value); return; }
@@ -35,7 +35,7 @@ export function setUpShape(app) {
       $('own').scrollIntoView({ block: 'nearest' });
     };
   }
-  const own = (name, tile, notes) => { app.work.mine = { name: name.slice(0, 40), tile: packTile(tile), notes }; use('mine'); };
+  const own = (name, tile, notes) => { app.work.mine = { name: name.slice(0, 40), tile: packTile(tile), notes }; $('own-how').open = false; use('mine'); };
   app.readOwn = async (file) => {
     asking = !app.work.mine || asking;
     say($('own-said'), 'Reading the file.');
@@ -115,6 +115,9 @@ export function drawShapeStep({ work: { set, mine }, made, derived }) {
   say($('own-said'), picked === 'mine' && mine ? `${mine.name} is on the sculpture now.` : '');
   $('own-notes').replaceChildren(...(mine?.notes || []).map((words) => make('li', {}, words)));
   $('own-picture').hidden = !mine;
+  $('own-size').hidden = !!mine;
+  $('own-label').textContent = mine ? 'Choose another file' : 'Choose a file';
+  $('own-label').classList.toggle('quiet', !!mine);
   $('set-laceDepth').parentElement.hidden = set.pattern !== 'lace';
   $('set-tileDepth').parentElement.hidden = set.pattern === 'lace';
   if (derived.colors.length) drawPatterns(derived.colors.map((c) => c.shares[0]), derived.colors[0].roll.hex, mine);

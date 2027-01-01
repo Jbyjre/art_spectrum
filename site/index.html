@@ -5,9 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Art Spectrum</title>
 <meta name="description" content="Turn a photo of your art into a puffy blob sculpture you can 3D print, with lace sunk in where a light sensor feels that the art is rough.">
-<meta name="theme-color" content="#fcfdfd">
+<meta name="theme-color" content="#ffffff">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -21,85 +20,86 @@
     <label class="link" for="open">Open project</label><input class="hidden-file" type="file" id="open" accept=".json,application/json">
     <button class="link" id="start-over" type="button">Start over</button>
     <a href="#build">Build the sensor</a>
-    <a href="https://github.com/Jbyjre/art_spectrum">Code</a>
   </nav>
 </header>
 
 <main>
 <section id="work" class="work" aria-label="Make a sculpture">
   <div class="tabs" role="tablist" aria-label="Steps">
-    <button role="tab" data-step="photo" id="tab-photo" aria-controls="step-photo"><b>1</b> Photo</button>
-    <button role="tab" data-step="blobs" id="tab-blobs" aria-controls="step-blobs"><b>2</b> Shapes</button>
-    <button role="tab" data-step="rub" id="tab-rub" aria-controls="step-rub"><b>3</b> Scan</button>
-    <button role="tab" data-step="shape" id="tab-shape" aria-controls="step-shape"><b>4</b> Sculpture</button>
-    <button role="tab" data-step="print" id="tab-print" aria-controls="step-print"><b>5</b> Print</button>
+    <button role="tab" data-step="photo" id="tab-photo" aria-controls="step-photo"><b>1.</b> Photo</button>
+    <button role="tab" data-step="blobs" id="tab-blobs" aria-controls="step-blobs"><b>2.</b> Shapes</button>
+    <button role="tab" data-step="rub" id="tab-rub" aria-controls="step-rub"><b>3.</b> Scan</button>
+    <button role="tab" data-step="shape" id="tab-shape" aria-controls="step-shape"><b>4.</b> Sculpture</button>
+    <button role="tab" data-step="print" id="tab-print" aria-controls="step-print"><b>5.</b> Print</button>
   </div>
 
   <div class="panel" id="panel">
     <div role="tabpanel" id="step-photo" aria-labelledby="tab-photo" class="step">
-      <h1>Turn your art into a sculpture</h1>
-      <p>Take a photo of any art: a painting, a drawing, clay, cloth. Its shapes become puffy blobs with layers of lace inside. Then slide a light sensor over the real thing: blobs stay plain where it is smooth and open up where it is rough.</p>
+      <h1>Step 1: Photo</h1>
+      <p id="photo-intro">Pick a photo of your art. It can be a painting, a drawing, clay, anything. Every shape in it turns into a puffy blob you can 3D print.</p>
       <div class="row">
         <label class="button" for="photo" id="photo-label">Choose a photo</label><input class="hidden-file" type="file" id="photo" accept="image/*">
-        <button class="button quiet" type="button" id="try-example">Try the example</button>
+        <button class="button quiet" type="button" id="try-example">Use the example</button>
       </div>
-      <p class="small">The photo stays on this device.</p>
+      <p class="small" id="photo-private">Your photo stays on this computer.</p>
       <p class="note" id="photo-note" role="status"></p>
       <div id="photo-tools" class="group" hidden>
-        <h2>What goes into the sculpture?</h2>
-        <div class="chips" role="group" aria-label="What goes into the sculpture">
-          <button type="button" class="chip" id="take-piece">Just the piece</button>
+        <h3>Which part is your art?</h3>
+        <div class="chips" role="group" aria-label="Which part is your art">
+          <button type="button" class="chip" id="take-piece">Just the art</button>
           <button type="button" class="chip" id="take-whole">The whole photo</button>
-          <button type="button" class="chip" id="take-ring">Circle it</button>
+          <button type="button" class="chip" id="take-ring">Draw around it</button>
         </div>
         <p id="take-now" class="now" role="status"></p>
-        <p class="small">You can also drag the corners of the frame on the photo.</p>
-        <details><summary>Crop with sliders</summary>
+        <details><summary>More options</summary>
+          <label class="field">Name of your art <input type="text" id="title" maxlength="40" autocomplete="off"></label>
+          <p class="small">To crop, drag the corners on the photo or use these.</p>
           <label class="slider">Left <input type="range" id="crop-left" min="0" max="100"></label>
           <label class="slider">Right <input type="range" id="crop-right" min="0" max="100"></label>
           <label class="slider">Top <input type="range" id="crop-top" min="0" max="100"></label>
           <label class="slider">Bottom <input type="range" id="crop-bottom" min="0" max="100"></label>
           <button class="link" type="button" id="whole">Take the crop off</button>
         </details>
-        <label class="field">Name of the piece <input type="text" id="title" maxlength="40" autocomplete="off"></label>
-        <button class="button" type="button" id="to-blobs">Next: shapes</button>
       </div>
+      <div class="next" id="photo-next" hidden><button class="button" type="button" id="to-blobs">Next: Shapes</button></div>
     </div>
 
     <div role="tabpanel" id="step-blobs" aria-labelledby="tab-blobs" class="step" hidden>
-      <h2>Check the shapes</h2>
+      <h2>Step 2: Shapes</h2>
       <p id="blob-count" class="now" role="status"></p>
       <p class="note" id="blobs-note" role="status"></p>
-      <div class="chips" id="edit-tools" role="group" aria-label="What a tap on the photo does"></div>
-      <p id="holding"></p>
-      <label class="slider" id="brush-row" hidden>Brush size <input type="range" id="brush" min="0.006" max="0.07" step="0.002"></label>
+      <p id="if-right">If they look like your art, press Next. Click a shape to rename it or leave it out.</p>
       <div class="chips" id="chips" role="group" aria-label="Shapes"></div>
       <div id="one-shape" class="group" hidden>
         <label class="field">Name of this shape <input type="text" id="shape-name" maxlength="30" autocomplete="off"></label>
         <button class="link" type="button" id="leave-out">Leave this shape out</button>
       </div>
-      <div id="lost" class="group" hidden>
-        <h3>Left out or joined</h3>
-        <p class="small">These colors went into the shape next to them. Tap one to bring it back.</p>
-        <div class="chips" id="lost-chips"></div>
-      </div>
-      <label class="slider">Most shapes <output id="out-most"></output><input type="range" id="most" min="3" max="20" step="1"></label>
-      <div class="row">
-        <button class="button quiet" type="button" id="find-again">Find them again</button>
-        <button class="link" type="button" id="clear-colors">Clear all</button>
-      </div>
-      <button class="button" type="button" id="to-rub">Next: scan it</button>
+      <details id="fix"><summary id="fix-words">Fix the shapes</summary>
+        <div class="chips" id="edit-tools" role="group" aria-label="What a click on the photo does"></div>
+        <p id="holding"></p>
+        <label class="slider" id="brush-row" hidden>Brush size <input type="range" id="brush" min="0.006" max="0.07" step="0.002"></label>
+        <div id="lost" class="group" hidden>
+          <p>These colors were left out. Click one to bring it back.</p>
+          <div class="chips" id="lost-chips"></div>
+        </div>
+        <label class="slider">Most shapes to find <output id="out-most"></output><input type="range" id="most" min="3" max="20" step="1"></label>
+        <div class="row">
+          <button class="link" type="button" id="find-again">Find them again</button>
+          <button class="link" type="button" id="clear-colors">Clear all</button>
+        </div>
+      </details>
+      <div class="next"><button class="button quiet" type="button" data-go="photo">Back</button><button class="button" type="button" id="to-rub">Next: Scan</button></div>
     </div>
 
     <div role="tabpanel" id="step-rub" aria-labelledby="tab-rub" class="step" hidden>
-      <h2>Scan your art</h2>
-      <p>Slide the light sensor over the real thing. Smooth parts stay plain, and rough parts get lace.</p>
+      <h2>Step 3: Scan</h2>
+      <p>Slide the light sensor over your real art. Smooth parts stay smooth, and rough parts get the pattern.</p>
       <div class="chips" id="tools" role="group" aria-label="How to read the surface"></div>
       <p id="rub-now" class="now" role="status"></p>
       <p class="note" id="rub-note" role="status"></p>
       <div id="with-slide" class="group">
         <div id="sensor-box" class="row"></div>
-        <p class="small" id="first-time">First time? <a href="#build">Build the sensor</a>, then try it on the <a href="test.html">test page</a>.</p>
+        <canvas id="light" class="light-line" role="img" aria-label="The light coming back while you slide"></canvas>
         <details id="hold-how"><summary>How to hold the sensor</summary>
           <p class="small">Hold the bare board steep, like a pencil. The short edge next to the chip touches the art the whole way, with the chip facing down. Slide with the wires first.</p>
           <svg class="hold-it" viewBox="0 0 220 120" role="img" aria-label="The board stands steep on the art, like a pencil, and slides along with its wires leading.">
@@ -110,10 +110,15 @@
             <path d="M144 70h44m-9-7 9 7-9 7" fill="none" stroke="currentColor" stroke-width="2"/>
           </svg>
         </details>
+        <p class="small" id="first-time">No sensor yet? <a href="#build">Build one</a>, then try it on the <a href="test.html">test page</a>.</p>
         <div id="while-on" class="group">
-          <canvas id="light" class="light-line" role="img" aria-label="The light coming back while you slide"></canvas>
-          <div class="row"><button class="button quiet" type="button" id="hold">Start by hand</button><span class="small">or the space bar, for paint too dark to notice</span></div>
-          <div class="row"><button class="link" type="button" id="skip">Skip this blob</button><button class="link" type="button" id="table"></button><label class="check"><input type="checkbox" id="stay"> Stay on one blob</label><label class="check"><input type="checkbox" id="sounds" checked> Sounds</label></div>
+          <div class="row"><button class="link" type="button" id="skip">Skip this part</button><button class="link" type="button" id="table"></button></div>
+          <details><summary>Sensor options</summary>
+            <p class="small">It starts when the sensor touches down. If your paint is very dark and nothing happens, start by hand with this button or the space bar.</p>
+            <button class="link" type="button" id="hold">Start by hand</button>
+            <label class="check"><input type="checkbox" id="stay"> Stay on one part</label>
+            <label class="check"><input type="checkbox" id="sounds" checked> Sounds</label>
+          </details>
         </div>
       </div>
       <div id="with-rubbing" class="group" hidden>
@@ -121,30 +126,32 @@
         <div class="row"><label class="button" for="rubbing">Choose the photo of the rubbing</label><input class="hidden-file" type="file" id="rubbing" accept="image/*"></div>
       </div>
       <div id="with-paint" class="group" hidden>
-        <p>On a blob nobody has touched yet, the lace goes only where you paint.</p>
-        <div class="chips"><button type="button" class="chip" id="brush-lace">Lace</button><button type="button" class="chip" id="brush-smooth">Smooth</button></div>
+        <p>On a part nobody has touched yet, the pattern goes only where you paint.</p>
+        <div class="chips"><button type="button" class="chip" id="brush-lace">Pattern</button><button type="button" class="chip" id="brush-smooth">Smooth</button></div>
         <label class="slider">Brush size <input type="range" id="brush-size" min="0.01" max="0.09" step="0.005"></label>
       </div>
-      <label class="slider" id="sense-row" hidden>What counts as rough <input type="range" id="sense" min="-1" max="1" step="0.1" aria-describedby="sense-words"><span class="small" id="sense-words">Left: only deep dips. Right: every small bump. It reads all your slides again, so there is nothing to redo.</span></label>
-      <ul class="color-rows" id="blob-rows"></ul>
-      <div id="off-art" class="group" hidden><h3>Not on a blob</h3><p class="small">These rows lie outside the blobs since you changed them. They are kept, and you can put them on one.</p><div id="off-rows" class="group"></div></div>
-      <details><summary>White and black paper</summary>
-        <p class="small">You can skip this, or do it at any time. With both papers the page knows exactly how bright each paint is, so its filament picks get better. Earlier slides are corrected too.</p>
-        <div class="row"><button class="button quiet" type="button" id="paper-white"></button><button class="button quiet" type="button" id="paper-black"></button><button class="link" type="button" id="paper-forget">Forget them</button></div>
-        <p class="small" id="paper-said"></p>
+      <label class="slider" id="sense-row" hidden>What counts as rough <input type="range" id="sense" min="-1" max="1" step="0.1" aria-describedby="sense-words"><span class="small" id="sense-words">Left: only deep dips. Right: every small bump. It changes the slides you already made too.</span></label>
+      <div id="off-art" class="group" hidden><h3>Not on a part</h3><p class="small">These scans lie outside the shapes since you changed them. You can put them on a part.</p><div id="off-rows" class="group"></div></div>
+      <details id="scans"><summary id="scans-words">All parts</summary>
+        <ul class="color-rows" id="blob-rows"></ul>
       </details>
-      <details id="kept-readings"><summary>Every reading</summary>
-        <p class="small">The page keeps the sensor's numbers exactly as they came in, and saves them in your project too. <span id="reading-count"></span></p>
+      <details id="kept-readings"><summary>More options</summary>
+        <h3>White and black paper</h3>
+        <p class="small">You can skip this. With both papers the page knows how bright each paint is, so it picks better filaments. It fixes earlier slides too.</p>
+        <div class="row"><button class="link" type="button" id="paper-white"></button><button class="link" type="button" id="paper-black"></button><button class="link" type="button" id="paper-forget">Forget them</button></div>
+        <p class="small" id="paper-said"></p>
+        <h3>Every reading</h3>
+        <p class="small">The page keeps the sensor's numbers exactly as they came in. <span id="reading-count"></span></p>
         <button class="link" type="button" id="csv">Save them as a spreadsheet</button>
       </details>
-      <button class="button" type="button" id="to-shape">Next: sculpture</button>
+      <div class="next"><button class="button quiet" type="button" data-go="blobs">Back</button><button class="button" type="button" id="to-shape">Next: Sculpture</button></div>
     </div>
 
     <div role="tabpanel" id="step-shape" aria-labelledby="tab-shape" class="step" hidden>
-      <h2>Set up the sculpture</h2>
-      <fieldset class="choice"><legend>Sculpture</legend>
-        <label><input type="radio" name="shape" value="puffy"> <span><b>Puffy blobs</b> Stands up on a small base</span></label>
-        <label><input type="radio" name="shape" value="hills"> <span><b>Soft hills</b> Lies in a tray, tallest at the back</span></label>
+      <h2>Step 4: Sculpture</h2>
+      <fieldset class="choice kinds"><legend>Kind</legend>
+        <label><input type="radio" name="shape" value="puffy"> Puffy blobs (standing)</label>
+        <label><input type="radio" name="shape" value="hills"> Soft hills (in a tray)</label>
       </fieldset>
       <fieldset class="choice patterns"><legend>Pattern</legend>
         <label><input type="radio" name="pattern" value="lace"><canvas width="96" height="96" aria-hidden="true"></canvas> Deep lace</label>
@@ -156,76 +163,91 @@
       </fieldset>
       <p class="small" id="pattern-note"></p>
       <div id="own" class="group" hidden>
-        <h3>Make your own pattern</h3>
-        <svg viewBox="30 24 300 122" class="how-box" role="img" aria-label="A box 40 mm wide, 40 mm deep and 14 mm tall, with shapes cut into its top and 2 mm left at the bottom">
-          <path d="M40 62 130 34 232 62 142 94Z"/><path d="M40 62V106L142 138V94Z"/><path d="M142 94V138L232 106V62Z"/>
-          <path class="cut" d="M92 63 131 50 180 63 142 78Z"/><path class="cut" d="M92 63 142 78 180 63 143 70Z"/><path class="floor" d="M40 99 142 131 232 99"/>
-          <text x="78" y="136">40 mm</text><text x="192" y="138">40 mm</text><text x="238" y="82">14 mm tall</text><text x="238" y="108">2 mm floor</text>
-        </svg>
-        <ol class="small">
-          <li>In Fusion, make a box 40 mm wide, 40 mm deep and 14 mm tall.</li>
-          <li>Cut your pattern into the top. Stop 2 mm above the bottom, so 12 mm is the deepest cut.</li>
-          <li>The box repeats like a tile. A shape that runs over one side has to come back in on the opposite side.</li>
-          <li>Right-click the body in the list on the left, pick Save As Mesh, choose STL, and save it.</li>
-        </ol>
-        <div class="row"><label class="button" for="own-file">Choose the file</label><input type="file" id="own-file" class="hidden-file" accept=".stl,.3mf,.obj"><button class="link" type="button" id="own-example">Try an example</button></div>
+        <p id="own-size">Draw it in Fusion on a box of 40 x 40 x 14 mm, save it as STL, and choose the file here.</p>
         <p id="own-said" role="status"></p>
         <ul class="small" id="own-notes"></ul>
         <canvas id="own-picture" width="360" height="360" role="img" aria-label="Your pattern from above, repeated twice each way" hidden></canvas>
-        <button class="button quiet" type="button" id="own-back">Back to deep lace</button>
+        <div class="row"><label class="button" for="own-file" id="own-label">Choose a file</label><input type="file" id="own-file" class="hidden-file" accept=".stl,.3mf,.obj"><button class="link" type="button" id="own-example">Try an example</button><button class="link" type="button" id="own-back">Back to deep lace</button></div>
+        <details id="own-how"><summary>How to make one</summary>
+          <svg viewBox="30 24 300 122" class="how-box" role="img" aria-label="A box 40 mm wide, 40 mm deep and 14 mm tall, with shapes cut into its top and 2 mm left at the bottom">
+            <path d="M40 62 130 34 232 62 142 94Z"/><path d="M40 62V106L142 138V94Z"/><path d="M142 94V138L232 106V62Z"/>
+            <path class="cut" d="M92 63 131 50 180 63 142 78Z"/><path class="cut" d="M92 63 142 78 180 63 143 70Z"/><path class="floor" d="M40 99 142 131 232 99"/>
+            <text x="48" y="138">40 mm</text><text x="194" y="138">40 mm</text><text x="238" y="82">14 mm tall</text><text x="238" y="106">2 mm floor</text>
+          </svg>
+          <ol class="small">
+            <li>In Fusion, make a box 40 mm wide, 40 mm deep and 14 mm tall.</li>
+            <li>Cut your pattern into the top. Leave 2 mm at the bottom, so 12 mm is the deepest cut.</li>
+            <li>The box repeats like a tile. A shape that runs over one side has to come back in on the opposite side.</li>
+            <li>Right-click the body in the list on the left and pick Save As Mesh. Choose STL and save it.</li>
+            <li>Choose that file here.</li>
+          </ol>
+        </details>
       </div>
       <label class="slider">Width <output id="out-size"></output><input type="range" id="set-size" step="5"></label>
       <div class="row"><button class="link" type="button" id="size-full">Full size</button><button class="link" type="button" id="size-small">Small, one color, one plate</button></div>
-      <label class="slider">Puffiness <output id="out-puff"></output><input type="range" id="set-puff" step="0.05"></label>
-      <label class="slider">Rounded outlines <output id="out-soft"></output><input type="range" id="set-soft" step="0.05"></label>
-      <label class="slider">Pattern size <output id="out-laceSize"></output><input type="range" id="set-laceSize" step="0.05"></label>
-      <label class="slider">Pattern depth <output id="out-laceDepth"></output><input type="range" id="set-laceDepth" step="0.5"></label>
-      <label class="slider">Pattern depth <output id="out-tileDepth"></output><input type="range" id="set-tileDepth" step="0.5"></label>
-      <div id="only-puffy" class="group">
-        <label class="slider">Bring the bottom forward <output id="out-step"></output><input type="range" id="set-step" step="2"></label>
-        <label class="check"><input type="checkbox" id="set-backs"> Blobs on the back too</label>
-        <label class="field">Words on the base <input type="text" id="set-title" maxlength="18" autocomplete="off"></label>
-      </div>
-      <div id="only-hills" class="group">
-        <label class="slider">Height at the back <output id="out-rise"></output><input type="range" id="set-rise" step="0.05"></label>
-      </div>
-      <label class="slider">Room around pins <output id="out-fit"></output><input type="range" id="set-fit" step="0.05"></label>
-      <p class="small">If pins won't go in, raise this by 0.05 mm. The practice blob in step 5 is a quick way to find out.</p>
-      <div class="row"><span class="small">Flat outlines for Fusion, with a layer for each depth of the pattern:</span><button class="link" type="button" id="dxf">DXF</button><button class="link" type="button" id="svg">SVG</button></div>
-      <p class="small" id="flat-note" role="status"></p>
-      <div class="row"><button class="button" type="button" id="to-print">Next: print</button><button class="link" type="button" id="start-values">Back to starting values</button></div>
+      <details><summary>More options</summary>
+        <label class="slider">Pattern size <output id="out-laceSize"></output><input type="range" id="set-laceSize" step="0.05"></label>
+        <label class="slider">Pattern depth <output id="out-laceDepth"></output><input type="range" id="set-laceDepth" step="0.5"></label>
+        <label class="slider">Pattern depth <output id="out-tileDepth"></output><input type="range" id="set-tileDepth" step="0.5"></label>
+        <label class="slider">Puffiness <output id="out-puff"></output><input type="range" id="set-puff" step="0.05"></label>
+        <label class="slider">Rounded outlines <output id="out-soft"></output><input type="range" id="set-soft" step="0.05"></label>
+        <div id="only-puffy" class="group">
+          <label class="slider">Bring the bottom forward <output id="out-step"></output><input type="range" id="set-step" step="2"></label>
+          <label class="check"><input type="checkbox" id="set-backs"> Blobs on the back too</label>
+          <label class="field">Words on the base <input type="text" id="set-title" maxlength="18" autocomplete="off"></label>
+        </div>
+        <div id="only-hills" class="group">
+          <label class="slider">Height at the back <output id="out-rise"></output><input type="range" id="set-rise" step="0.05"></label>
+        </div>
+        <label class="slider">Room around pins <output id="out-fit"></output><input type="range" id="set-fit" step="0.05"></label>
+        <p class="small">If pins won't go in, raise this by 0.05 mm.</p>
+        <button class="link" type="button" id="start-values">Back to starting values</button>
+      </details>
+      <details><summary>Flat outlines for Fusion</summary>
+        <p class="small">One file with a layer for each depth of the pattern.</p>
+        <div class="row"><button class="link" type="button" id="dxf">Save DXF</button><button class="link" type="button" id="svg">Save SVG</button></div>
+        <p class="small" id="flat-note" role="status"></p>
+      </details>
+      <div class="next"><button class="button quiet" type="button" data-go="rub">Back</button><button class="button" type="button" id="to-print">Next: Print</button></div>
     </div>
 
     <div role="tabpanel" id="step-print" aria-labelledby="tab-print" class="step" hidden>
-      <h2>Print it in parts</h2>
-      <label class="field">Printer <select id="printer"></select></label>
-      <label class="check"><input type="checkbox" id="one-color"> Print it all in one color</label>
-      <label class="field"><span id="base-words"></span> <select id="base-roll"></select></label>
-      <label class="field">Pins <select id="pins"><option value="4">Printed, 4 mm</option><option value="1.75">Cut from 1.75 mm filament</option></select></label>
-      <ul class="color-rows" id="roll-rows"></ul>
-      <p class="small">Any filament works. These are the closest rolls to your paint, and you can pick others.</p>
-      <p class="small warn" id="same-roll" hidden></p>
-      <details><summary>Rolls to pick from</summary>
-        <p class="small">Untick the ones you don't have. The list starts with 15 rolls read with this sensor.</p>
-        <ul class="rolls" id="roll-list"></ul>
-        <form id="roll-form" class="group">
-          <h3>Add a roll</h3>
-          <label class="field">Name <input type="text" id="roll-name" maxlength="40" autocomplete="off" placeholder="Brand and color"></label>
-          <label class="pick-color">Color <input type="color" id="roll-color" value="#c86432"></label>
-          <button class="button quiet">Add this roll</button>
-          <p class="note" id="roll-note" role="status"></p>
-        </form>
-      </details>
+      <h2>Step 5: Print</h2>
+      <label class="field">Your printer <select id="printer"></select></label>
       <p id="total" class="now"></p>
-      <ul class="plates" id="plates"></ul>
       <p class="small warn" id="too-big" hidden></p>
-      <div class="row"><button class="button" type="button" id="download">Download the print files</button><button class="button quiet" type="button" id="download-practice">Practice blob first</button></div>
+      <p class="small">Any filament works. You get one 3MF file for each plate, plus a list of the parts and how they go together.</p>
+      <p class="small warn" id="same-roll" hidden></p>
       <p class="note" id="print-note" role="status"></p>
-      <p class="small">The download has one 3MF for each plate, every part as an STL, flat outlines, a parts list and your project. Times are rough until your slicer has a look.</p>
-      <h3>Put it together</h3>
-      <div id="number-map" class="number-map"></div>
-      <ol id="assembly" class="assembly"></ol>
-      <p id="own-base" class="small">To design your own base, give it a slot <span id="slot"></span>.</p>
+      <div class="row"><button class="link" type="button" id="download-practice">Print a practice blob first</button></div>
+      <details id="filaments"><summary>Filaments</summary>
+        <p class="small">These are the closest rolls to your paint. You can pick others.</p>
+        <ul class="color-rows" id="roll-rows"></ul>
+        <label class="field"><span id="base-words"></span> <select id="base-roll"></select></label>
+        <label class="check"><input type="checkbox" id="one-color"> Print it all in one color</label>
+        <label class="field">Pins <select id="pins"><option value="4">Printed, 4 mm</option><option value="1.75">Cut from 1.75 mm filament</option></select></label>
+        <details><summary>Rolls to pick from</summary>
+          <p class="small">Untick the ones you don't have. The list starts with 15 rolls read with this sensor.</p>
+          <ul class="rolls" id="roll-list"></ul>
+          <form id="roll-form" class="group">
+            <h3>Add a roll</h3>
+            <label class="field">Name <input type="text" id="roll-name" maxlength="40" autocomplete="off" placeholder="Brand and color"></label>
+            <label class="pick-color">Color <input type="color" id="roll-color" value="#c86432"></label>
+            <button class="button quiet">Add this roll</button>
+            <p class="note" id="roll-note" role="status"></p>
+          </form>
+        </details>
+      </details>
+      <details><summary>Plates and times</summary>
+        <ul class="plates" id="plates"></ul>
+        <p class="small">Times are rough until your slicer has a look.</p>
+      </details>
+      <details><summary>Put it together</summary>
+        <div id="number-map" class="number-map"></div>
+        <ol id="assembly" class="assembly"></ol>
+        <p id="own-base" class="small">To design your own base, give it a slot <span id="slot"></span>.</p>
+      </details>
+      <div class="next"><button class="button quiet" type="button" data-go="shape">Back</button><button class="button" type="button" id="download">Download the print files</button></div>
     </div>
   </div>
 
@@ -233,20 +255,20 @@
     <canvas id="photo-view" class="fill" hidden></canvas>
     <div id="solid" class="fill">
       <canvas id="view" class="fill" tabindex="0" role="img" aria-label="The sculpture in 3D. Arrow keys turn it."></canvas>
-      <p id="welcome" class="welcome">The example drawing as puffy blobs. Drag to turn it.</p>
+      <p id="welcome" class="welcome">Loading the example.</p>
       <p id="no-3d" class="welcome" hidden>This browser can't show 3D. The print files still work.</p>
       <div id="glance" class="glance" hidden>
         <figure><canvas id="thumb" role="img" aria-label="Your photo"></canvas><figcaption>Photo</figcaption></figure>
         <figure><canvas id="flat" role="img" aria-label="The same shapes, flat"></canvas><figcaption>Shapes</figcaption></figure>
       </div>
       <p id="shape-note" class="note over" role="status"></p>
+      <p id="shaping" class="shaping" role="status" hidden>Making the 3D shape...</p>
       <div id="look" class="look" hidden>
         <button type="button" id="look-front">Front</button><button type="button" id="look-side">Corner</button><button type="button" id="look-back">Back</button><button type="button" id="look-top">Top</button>
         <label>Flat to puffy <input type="range" id="puffed" min="0" max="1" step="0.01" value="1"></label>
         <label>Pull apart <input type="range" id="pull" min="0" max="1" step="0.01" value="0"></label>
       </div>
     </div>
-    <p id="shaping" class="shaping" role="status" hidden>Shaping</p>
   </div>
 </section>
 <p id="not-saved" class="note bad wide" hidden>This browser won't let the page keep your work. Use Save project before you close it.</p>
@@ -296,7 +318,7 @@
 </main>
 
 <footer class="foot">
-  <p>The code is free to use under the MIT license. The art finder is <a href="vendor/art-LICENSE.txt">U2-Net-p</a>, run by <a href="vendor/ort-LICENSE.txt">ONNX Runtime Web</a>, and the 3D shapes come from <a href="vendor/manifold-LICENSE.txt">Manifold</a>.</p>
+  <p><a href="https://github.com/Jbyjre/art_spectrum">The code</a> is free to use under the MIT license. The art finder is <a href="vendor/art-LICENSE.txt">U2-Net-p</a>, run by <a href="vendor/ort-LICENSE.txt">ONNX Runtime Web</a>, and the 3D shapes come from <a href="vendor/manifold-LICENSE.txt">Manifold</a>.</p>
 </footer>
 <script type="module" src="js/app.js"></script>
 </body>
