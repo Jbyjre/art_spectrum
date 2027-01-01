@@ -17,6 +17,11 @@
 - Blobs keep a plain rim about 1.6 mm wide. The lace stops there, so the outline stays easy to read.
 - The lace has rooms behind it, like a geode. Deep holes alone lost the pattern, and more layers without rooms looked like dents.
 - Lace grows out of columns as pointed arches, because a printer can lean out by 45 degrees and no more. The page puts a column wherever a line would hang too far from the last one, so no part needs supports.
+- The other patterns are maps of heights, seen from straight above. Nothing can hang over in a map like that, so whatever someone draws will print.
+- One repeat is 40 mm, big enough to draw in without tiny numbers. Slim blobs get it smaller, but not under 25 mm, because there the steps get thinner than a printed line.
+- Walls too thin for the printer get thicker, in every pattern. An error would only send people back to Fusion.
+- Where the art is only a little rough, the pattern goes to about half its depth. Where it's very rough, it goes all the way.
+- A pattern someone made is kept as 200 by 200 heights. That is finer than the printer, and a project stays small enough to save in the browser.
 - Lace is at least 1.4 mm wide and stops 1.7 mm before the edge. Side walls get lace only above the pins, and less of it where a blob is narrow, or holes from both sides would meet.
 - Smooth stays plain. A spot gets lace when the light there jumps more than it does over a smooth table, spot by spot, not for the slide as a whole.
 - The sensor is held in the hand. It had a printed foot before, and that meant printing a part before the first try. The edge of the board on the art does the same job: it keeps the height steady and feels the bumps.

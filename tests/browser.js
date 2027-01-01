@@ -10,6 +10,8 @@ import { createRequire } from 'node:module';
 import { extname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { deflateSync } from 'node:zlib';
+import { stl, triangles } from '../site/js/files3d.js';
+import { library } from './helpers.js';
 import { photo } from './photos.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -326,6 +328,39 @@ describe('the page', { concurrency: 3 }, () => {
     await page.click('#find-again');
     await page.waitForTimeout(1500);
     assert.equal(await words('chips'), last, 'the picture on screen belongs to these blobs');
+    await done();
+  });
+
+  test('every pattern can be picked, also one from a file, and taken back', async () => {
+    const { page, words, done } = await open(), made = async () => { await page.waitForTimeout(250); await page.waitForFunction(() => document.getElementById('shaping').hidden); };
+    const pattern = (name) => page.check(`[name=pattern][value=${name}]`), picked = () => page.evaluate(() => { const { photos, now } = JSON.parse(localStorage.getItem('art-spectrum-piece')), { set, mine } = JSON.parse(now); return [set.pattern, mine?.name ?? '', !!photos[mine?.tile]]; });
+    const upload = async (name, buffer, want) => { await page.setInputFiles('#own-file', { name, mimeType: 'model/stl', buffer }); await page.waitForFunction((w) => new RegExp(w).test(document.getElementById('own-said').textContent), want, { timeout: 8000 }).catch(async () => assert.fail(`${name}: ${await words('own-said')}`)); await made(); };
+    await page.click('#try-example');
+    await made();
+    await page.click('#tab-shape');
+    for (const name of ['layers', 'ripples', 'stars', 'whirlpool', 'lace']) { await pattern(name); await made(); assert.equal(await page.locator('#shape-note.bad').count(), 0, name); }
+    await pattern('mine');
+    assert.ok(await page.isVisible('#own-example'));
+    const { Manifold } = await library(), box = Manifold.cube([40, 40, 14]), file = (solid) => Buffer.from(stl(triangles(solid)));
+    await upload('flat.stl', file(box), 'top is flat');
+    await page.waitForTimeout(400);
+    assert.deepEqual(await picked(), ['lace', '', false], 'the lace stays until there is a pattern to use');
+    await upload('bowl.stl', file(box.subtract(Manifold.sphere(16, 48).translate([20, 20, 16]))), 'bowl is on the sculpture');
+    await upload('flat.stl', file(box), 'last pattern is still here');
+    await page.waitForTimeout(400);
+    assert.deepEqual(await picked(), ['mine', 'bowl', true]);
+    await page.reload();
+    await page.click('#tab-shape');
+    await made();
+    assert.match(await words('own-said'), /bowl is on the sculpture/);
+    const [saved] = await Promise.all([page.waitForEvent('download', { timeout: 40000 }), page.evaluate(() => document.getElementById('dxf').click())]);
+    assert.match(await readFile(await saved.path(), 'latin1'), /P1F?_PATTERN_\d+-\dMM/);
+    await page.click('#own-back');
+    await page.waitForTimeout(400);
+    assert.deepEqual(await picked(), ['lace', 'bowl', true]);
+    await page.click('#undo');
+    await page.waitForTimeout(400);
+    assert.deepEqual(await picked(), ['mine', 'bowl', true]);
     await done();
   });
 

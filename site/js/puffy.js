@@ -14,7 +14,7 @@ const BASE_TALL = 13, SLOT_FLOOR = 2.6;
 const FRONT = [[1, 0, 0], [0, 0, -1], [0, 1, 0]];
 const BACK = [[-1, 0, 0], [0, 0, 1], [0, 1, 0]];
 
-export function puffy(K, map, readings, set, spacing, { marks, must, hint }) {
+export function puffy(K, map, readings, set, spacing, { marks, must, hint, tiles }) {
   let width = set.size, tall = (set.size * map.height) / map.width;
   if (tall > 1.03 * set.size) { width *= (1.03 * set.size) / tall; tall = 1.03 * set.size; }
   const frame = layOut(map, { width, tall, soft: set.soft, spacing, must });
@@ -28,13 +28,13 @@ export function puffy(K, map, readings, set, spacing, { marks, must, hint }) {
   let reach = 0, weight = 0, pullX = 0;
   areas.forEach((area, i) => {
     const spots = pinsAndNumber(frame, area, set.pin);
-    const round = blobTop(frame, area, readings[area.color], { ...set, most: 0.176 * width, pins: spots.pins, dip: dipsFor(frame, area, marks.filter((_, m) => owners[m] === i), marks.filter((m) => m.kind === 'paint')) });
+    const round = blobTop(frame, area, readings[area.color], { ...set, tile: tiles[area.color], most: 0.176 * width, pins: spots.pins, dip: dipsFor(frame, area, marks.filter((_, m) => owners[m] === i), marks.filter((m) => m.kind === 'paint')) });
     area.blob = round;
     spots.pins.forEach((p) => pins.push(p));
     if (spots.number) numbers.push({ text: String(i + 1), ...spots.number });
     const [center] = roomiest(frame, area.edge, 1, 0, 0);
     const make = (side) => {
-      const wall = SIDE + side, laced = wall > 12 && set.laceDepth > 0, made = round.carved(() => wall, { laced }), rim = new Float32Array(made.surface.length).fill(wall);
+      const wall = SIDE + side, laced = wall > 12 && (round.tile ? set.tileDepth : set.laceDepth) > 0, made = round.carved(() => wall, { laced }), rim = new Float32Array(made.surface.length).fill(wall);
       area.carved ||= made;
       made.tops.forEach((h, k) => { if (area.edge[k] > 0) { weight += h; pullX += h * X(k); } });
       return drill(K, hollow(K, solidFrom(K, skin(frame, area.edge, hint ? made.seen : made.surface, rim, laced ? wallLace(round) : null)), frame, hint ? [] : made.rooms), spots, set, `${i + 1}`);

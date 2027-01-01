@@ -13,7 +13,7 @@ const FLOOR = 4.2, RIM = 3, WALL = 3.2;
 const PIN_IN_TRAY = 3.4;
 const UP = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
-export function hills(K, map, readings, set, spacing, { marks, must, hint }) {
+export function hills(K, map, readings, set, spacing, { marks, must, hint, tiles }) {
   let width = set.size, deep = (SQUASH * set.size * map.height) / map.width;
   if (deep > 0.93 * set.size) { width *= (0.93 * set.size) / deep; deep = 0.93 * set.size; }
   const frame = layOut(map, { width, tall: deep, soft: set.soft, spacing, must });
@@ -27,13 +27,13 @@ export function hills(K, map, readings, set, spacing, { marks, must, hint }) {
   const parts = [], pins = [], numbers = [], move = [-width / 2, -deep / 2, FLOOR], owners = marks.map((m) => (m.kind === 'paint' ? null : owner(frame, areas, m)));
   areas.forEach((area, i) => {
     const spots = pinsAndNumber(frame, area, set.pin);
-    const round = blobTop(frame, area, readings[area.color], { ...set, most: 0.147 * width, pins: spots.pins, dip: dipsFor(frame, area, marks.filter((_, m) => owners[m] === i), marks.filter((m) => m.kind === 'paint')) });
+    const round = blobTop(frame, area, readings[area.color], { ...set, tile: tiles[area.color], most: 0.147 * width, pins: spots.pins, dip: dipsFor(frame, area, marks.filter((_, m) => owners[m] === i), marks.filter((m) => m.kind === 'paint')) });
     area.blob = round;
     let rows = 0, cells = 0;
     area.mask.forEach((v, k) => { if (v) { cells++; rows += y0 + Math.floor(k / nx) * s; } });
     const place = rows / cells / deep;
     const rim = climb.map((f) => Math.max(10, low + (high - low) * (0.72 * place + 0.28 * f) - 0.04 * set.size));
-    const laced = set.laceDepth > 0;
+    const laced = (round.tile ? set.tileDepth : set.laceDepth) > 0;
     area.face = (dip) => skin(frame, area.edge, round.carved((k) => rim[k], { low: dip, laced }).seen, rim);
     const made = round.carved((k) => rim[k], { laced });
     area.carved = made;

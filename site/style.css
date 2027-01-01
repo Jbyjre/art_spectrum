@@ -192,3 +192,18 @@ summary { font-weight: 600; cursor: pointer; min-height: 1.75rem; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 .strip { flex: 1 1 5rem; min-width: 4.5rem; height: 0.8rem; border: 1px solid var(--edge); border-radius: 0.4rem; }
 .hold-it { display: block; width: min(100%, 15rem); height: auto; }
+
+.patterns { grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr)); }
+.patterns legend { grid-column: 1 / -1; }
+.patterns label { flex-direction: column; gap: 0.35rem; padding: 0.45rem; font-size: 0.9rem; position: relative; }
+.patterns input { position: absolute; top: 0.6rem; left: 0.65rem; margin: 0; }
+.patterns canvas { width: 100%; aspect-ratio: 1; border-radius: 3px; background: var(--line); }
+#own ol { margin: 0; padding-left: 1.3rem; display: grid; gap: 0.35rem; }
+#own ul { margin: 0; padding-left: 1.1rem; }
+#own ul:empty { display: none; }
+#own-picture { width: 100%; max-width: 15rem; height: auto; border-radius: 4px; }
+.how-box { width: 100%; max-width: 21rem; }
+.how-box path { fill: var(--card); stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+.how-box .cut { fill: #b9c6cc; stroke-width: 1; }
+.how-box .floor { fill: none; stroke-dasharray: 4 3; stroke-width: 1; }
+.how-box text { font: 600 13px system-ui, sans-serif; fill: var(--ink); }

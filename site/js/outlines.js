@@ -46,6 +46,8 @@ export function flatLayers({ parts, areas, frame }) {
       for (const { reach, depth } of cuts) out.push({ name: `${id}_LACE${i + 1}_${deep(depth)}`, color: p.color, rings: rings(frame, into, -reach) });
       out.push({ name: `${id}_ROOM${i + 1}`, color: p.color, rings: rings(frame, space, 0) });
     });
+    // A pattern that repeats has a layer halfway down to each of its steps.
+    if (one.carved?.pattern) { const { open, depth: most, steps } = one.carved.pattern; steps.slice(1).forEach((h, i) => out.push({ name: `${id}_PATTERN_${deep((1 - h) * most)}`, color: p.color, rings: rings(frame, open, 1 - (h + steps[i]) / 2) })); }
     return out.filter((layer) => layer.rings.length);
   });
 }
@@ -63,7 +65,7 @@ export function toDXF(layers) {
   const names = layers.map((l) => l.name), out = ['0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1009', '9', '$INSUNITS', '70', '4', '0', 'ENDSEC', '0', 'SECTION', '2', 'TABLES'];
   out.push('0', 'TABLE', '2', 'LTYPE', '70', '1', '0', 'LTYPE', '2', 'CONTINUOUS', '70', '0', '3', 'Solid line', '72', '65', '73', '0', '40', '0', '0', 'ENDTAB');
   out.push('0', 'TABLE', '2', 'LAYER', '70', String(names.length + 1), '0', 'LAYER', '2', '0', '70', '0', '62', '7', '6', 'CONTINUOUS');
-  names.forEach((name) => out.push('0', 'LAYER', '2', name, '70', '0', '62', String(name.endsWith('OUTLINE') ? 7 : /ROOM/.test(name) ? 8 : 1 + (+/LACE(\d)/.exec(name)[1] % 6)), '6', 'CONTINUOUS'));
+  names.forEach((name) => out.push('0', 'LAYER', '2', name, '70', '0', '62', String(name.endsWith('OUTLINE') ? 7 : /ROOM/.test(name) ? 8 : 1 + (+(/LACE(\d)/.exec(name)?.[1] ?? 2) % 6)), '6', 'CONTINUOUS'));
   out.push('0', 'ENDTAB', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES');
   for (const { name, rings: all } of layers) for (const ring of all) {
     out.push('0', 'POLYLINE', '8', name, '66', '1', '70', '1', '10', '0', '20', '0', '30', '0');

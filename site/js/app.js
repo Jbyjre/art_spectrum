@@ -40,7 +40,7 @@ const app = {
   },
   plan() {
     const { work, derived } = app;
-    return { map: derived.map, readings: derived.colors.map((c) => c.shares), marks: derived.marks, set: work.set, must: work.colors.map((_, i) => i) };
+    return { map: derived.map, readings: derived.colors.map((c) => c.shares), marks: derived.marks, set: work.set, must: work.colors.map((_, i) => i), mine: work.set.pattern === 'mine' ? work.mine.tile : null };
   },
 
   // `coming` is a project or the promise of one. Only the newest counts, so a big
@@ -169,7 +169,7 @@ const app = {
   // blob at a time is redone instead, and this waits for a pause.
   shape() {
     if (!app.derived.map || app.step === 'photo') return;
-    const plan = app.plan(), under = ground(app.work), key = JSON.stringify([derive.seen.map.uses.slice(1), app.work.crop, app.work.photo.length, plan.readings, plan.marks, plan.set, plan.must]);
+    const plan = app.plan(), under = ground(app.work), key = JSON.stringify([derive.seen.map.uses.slice(1), app.work.crop, app.work.photo.length, plan.readings, plan.marks, plan.set, plan.must, plan.mine]);
     if (key === wanted && key !== shaping) return;
     clearTimeout(timer);
     wanted = key;

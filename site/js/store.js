@@ -13,10 +13,11 @@ const MOST = 80;                // steps back
 // `map` says which shape each spot of the crop belongs to, `lost` holds the colors
 // that went into another shape, and `how` what the photo shows: a 'piece' in a
 // room, the 'whole' picture, or '' to let the page decide. `kept` is what it chose.
+// `mine` is a pattern somebody drew, kept as letters.
 // `hand` is how much the light jumps when this hand slides over something smooth.
 export const fresh = () => ({
   version: VERSION, piece: newId(), title: '', photo: null, example: false, crop: { left: 0, top: 0, right: 1, bottom: 1 }, how: '', ring: null, near: false, found: '', kept: '', sure: true,
-  map: null, colors: [], lost: [], marks: [], hand: steady(kept(HAND)), paper: { white: null, black: null }, set: { ...START }, printer: 'u1', baseRoll: 'black', oneColor: false,
+  map: null, colors: [], lost: [], marks: [], hand: steady(kept(HAND)), paper: { white: null, black: null }, set: { ...START }, mine: null, printer: 'u1', baseRoll: 'black', oneColor: false,
 });
 export const freshColor = () => ({ roll: null });
 export const noRolls = () => ({ mine: [], off: [] });
@@ -50,12 +51,12 @@ export class History {
 
   pack(work) {
     const number = (big) => { const at = this.photos.indexOf(big); return at < 0 ? this.photos.push(big) - 1 : at; };
-    return JSON.stringify({ ...work, photo: work.photo ? number(work.photo) : -1, map: work.map ? { ...work.map, runs: number(work.map.runs) } : null, lost: (work.lost || []).map((l) => ({ ...l, runs: number(l.runs) })) });
+    return JSON.stringify({ ...work, ...(work.mine ? { mine: { ...work.mine, tile: number(work.mine.tile) } } : {}), photo: work.photo ? number(work.photo) : -1, map: work.map ? { ...work.map, runs: number(work.map.runs) } : null, lost: (work.lost || []).map((l) => ({ ...l, runs: number(l.runs) })) });
   }
   open(packed) {
     const work = JSON.parse(packed);
     const whole = (one) => ({ ...one, runs: typeof one.runs === 'number' ? this.photos[one.runs] : one.runs });
-    return upToDate({ ...work, photo: this.photos[work.photo] ?? null, map: work.map ? whole(work.map) : null, lost: (work.lost || []).map(whole) }) || fresh();
+    return upToDate({ ...work, mine: work.mine ? { ...work.mine, tile: this.photos[work.mine.tile] } : null, photo: this.photos[work.photo] ?? null, map: work.map ? whole(work.map) : null, lost: (work.lost || []).map(whole) }) || fresh();
   }
 
   // Call this after a change. Changes of one `kind` close together, like
@@ -89,7 +90,7 @@ export class History {
     clearTimeout(this.timer);
     let ok = false, { past, next } = this;
     for (;;) {
-      const all = [...past, this.now, ...next], used = [...new Set(all.flatMap((p) => { const { photo, map, lost = [] } = JSON.parse(p); return [photo, map?.runs, ...lost.map((l) => l.runs)]; }))].filter((n) => n >= 0), photos = [];
+      const all = [...past, this.now, ...next], used = [...new Set(all.flatMap((p) => { const { photo, map, mine, lost = [] } = JSON.parse(p); return [photo, map?.runs, mine?.tile, ...lost.map((l) => l.runs)]; }))].filter((n) => n >= 0), photos = [];
       used.forEach((n) => { photos[n] = this.photos[n]; });
       ok = keep(PIECE, JSON.stringify({ photos: Array.from(photos, (p) => p ?? null), past, now: this.now, next }));
       if (ok || (!past.length && !next.length)) break;
