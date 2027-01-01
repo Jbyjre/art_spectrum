@@ -6,17 +6,17 @@ import { blobTop, numberTall, PIN_DEPTH, pinsAndNumber, wallLace } from './blobs
 import { blur } from './grid.js';
 import { dipsFor, owner } from './marks.js';
 import { skin } from './skin.js';
-import { hollow, post, solidFrom, stampBelow, word } from './solids.js';
+import { hollow, post, solidFrom, stampBelow, whole, word } from './solids.js';
 
 const SQUASH = 0.74;            // depth of the floor plan against the photo's height
 const FLOOR = 4.2, RIM = 3, WALL = 3.2;
 const PIN_IN_TRAY = 3.4;
 const UP = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
-export function hills(K, map, readings, set, spacing, { marks, must, hint, tiles }) {
+export function hills(K, map, readings, set, spacing, { marks, must, hint, tiles, grid }) {
   let width = set.size, deep = (SQUASH * set.size * map.height) / map.width;
   if (deep > 0.93 * set.size) { width *= (0.93 * set.size) / deep; deep = 0.93 * set.size; }
-  const frame = layOut(map, { width, tall: deep, soft: set.soft, spacing, must });
+  const frame = layOut(map, { width, tall: deep, soft: set.soft, spacing, grid, must });
   if (!frame) return null;
   const { nx, ny, y0, edge, areas } = frame, s = frame.spacing, inside = edge.map((e) => (e > 0 ? 1 : 0));
   const low = 0.105 * set.size, high = 0.61 * set.size * set.rise;
@@ -26,7 +26,7 @@ export function hills(K, map, readings, set, spacing, { marks, must, hint, tiles
 
   const parts = [], pins = [], numbers = [], move = [-width / 2, -deep / 2, FLOOR], owners = marks.map((m) => (m.kind === 'paint' ? null : owner(frame, areas, m)));
   areas.forEach((area, i) => {
-    const spots = pinsAndNumber(frame, area, set.pin);
+    const spots = pinsAndNumber(area.drawn, set.pin);
     const round = blobTop(frame, area, readings[area.color], { ...set, tile: tiles[area.color], most: 0.147 * width, pins: spots.pins, dip: dipsFor(frame, area, marks.filter((_, m) => owners[m] === i), marks.filter((m) => m.kind === 'paint')) });
     area.blob = round;
     let rows = 0, cells = 0;
@@ -58,5 +58,5 @@ function trayFor(K, frame, pins, numbers, set) {
   const inner = solidFrom(K, skin(frame, frame.edge.map((e) => e + set.fit), level(RIM + 1), level(RIM + 1))).translate([0, 0, FLOOR]);
   const cuts = [inner, ...pins.map((p) => post(K, p.x, p.y, FLOOR - PIN_IN_TRAY, FLOOR, (p.wide + set.fit) / 2)),
     ...numbers.map((n) => n.section.translate([n.x, n.y]).extrude(2).translate([0, 0, FLOOR - 0.6]))];
-  return outer.subtract(K.Manifold.union(cuts));
+  return whole(outer.subtract(K.Manifold.union(cuts)));
 }

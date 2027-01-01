@@ -10,15 +10,19 @@ const instead = (next, ...old) => { old.forEach((one) => one.delete()); return n
 const raw = (K, { position, triangle }) => new K.Manifold(new K.Mesh({ numProp: 3, vertProperties: position, triVerts: triangle }));
 export const solidFrom = (K, mesh) => { const first = raw(K, mesh); return instead(first.simplify(0.008), first); };
 
+// A crumb smaller than a nozzle can print may come loose at a narrow spot. The rest stays in one piece.
+export function whole(solid) {
+  const pieces = solid.decompose();
+  if (pieces.length < 2) return instead(solid, ...pieces);
+  const main = pieces.reduce((a, b) => (b.volume() > a.volume() ? b : a));
+  return instead(main, solid, ...pieces.filter((p) => p !== main));
+}
+
 // Cuts the rooms of a geode out of a solid.
 export function hollow(K, solid, frame, rooms) {
   const cuts = rooms.filter((r) => r.space.some((d) => d > 0)).map((r) => raw(K, skin(frame, r.space, r.ceiling, r.ceiling, null, r.floor)));
   if (!cuts.length) return solid;
-  const out = K.Manifold.difference([solid, ...cuts]), pieces = out.decompose();
-  if (pieces.length < 2) return instead(out, solid, ...cuts, ...pieces);
-  // A crumb smaller than a nozzle can print may come loose at the edge of a room.
-  const main = pieces.reduce((a, b) => (b.volume() > a.volume() ? b : a));
-  return instead(main, solid, ...cuts, out, ...pieces.filter((p) => p !== main));
+  return whole(instead(K.Manifold.difference([solid, ...cuts]), solid, ...cuts));
 }
 
 export const box = (K, w, d, h, x = 0, y = 0, z = 0) => K.Manifold.cube([w, d, h]).translate([x - w / 2, y - d / 2, z]);

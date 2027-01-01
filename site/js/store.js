@@ -131,7 +131,7 @@ export const allToFile = (pieces, rolls) => (pieces.length === 1 ? [toFile(piece
   : [`{"kind":"art-spectrum","version":${VERSION},"rolls":${JSON.stringify(rolls.mine)},"pieces":[`, ...pieces.flatMap(({ work, slides }, i) => [i ? ',' : '', JSON.stringify({ ...work, slides })]), ']}']);
 
 export function fromFile(text, name) {
-  const no = () => new Problem(`${name} isn't a project saved from this page.`), list = (v) => (Array.isArray(v) ? v : []);
+  const no = () => new Problem(`${name} isn't a project saved from this page, or part of it is missing. Choose the file that Save project made.`), list = (v) => (Array.isArray(v) ? v : []);
   let file;
   try { file = JSON.parse(text); } catch { throw no(); }
   const saved = file?.kind !== 'art-spectrum' ? [] : Array.isArray(file.pieces) ? file.pieces : [file];
@@ -142,7 +142,7 @@ export function fromFile(text, name) {
       if (!Array.isArray(one?.colors) || typeof one.photo !== 'string') throw no();
       const { kind, rolls, slides, ...rest } = one, work = upToDate(rest);
       if (!work) throw new Problem(`${name} was saved by a newer version of this page. Reload the page and open it again.`);
-      if (!work.photo) throw new Problem(`The photo in ${name} is damaged, so it can't be opened.`);
+      if (!work.photo) throw new Problem(`The photo in ${name} is damaged, so it can't be opened. Try an older copy of the project, or start with the photo again.`);
       pieces.push({ work, slides: list(slides) });
     } catch (problem) { wrong.push(problem); }
   }

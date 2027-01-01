@@ -15,6 +15,7 @@
 - A shape that is too thin to print grows to about 5 mm wide, so a river stays a river. One that is too small grows around its middle. Slim ones are pinned with a bit of filament, because a printed pin wouldn't fit.
 - The photo gives the shapes and the sensor gives the surface.
 - Outlines are smoothed just enough to lose the pixels. Any more and mountains lose their peaks.
+- The art is divided into parts once, on the fine grid of the print files, and the preview uses the same parts. Before, each did it on its own grid, and for about half of the test photos a thin neck made one shape in the preview and two in the files.
 - The top of a blob is a soap film with a square root taken, because the plain film has pointed edges like a tent.
 - Blobs keep a plain rim about 1.6 mm wide. The lace stops there, so the outline stays easy to read.
 - The lace has rooms behind it, like a geode. Deep holes alone lost the pattern, and more layers without rooms looked like dents.
@@ -33,6 +34,7 @@
 - Where smooth meets rough, the smoother side counts, so lace never creeps onto the smooth part.
 - The front and back of the puffy sculpture are mirror images. Printing halves flat side down means no supports.
 - Pins are 4 mm with a flat side, printed lying down so they don't snap along a layer.
+- The plate is 2 mm smaller than the blobs all around, so it can't be seen. Around a pin close to the edge it comes out further, or that hole would be open at the side.
 - Parts have 0.3 mm shaved off each side, so neighbors don't rub.
 - Numbers go on the flat undersides, where they can't be seen once it's together.
 - Every ninth reading is taken with the LEDs off. That is the room's light, and it is taken out of the readings around it, so a lamp can change in the middle of a slide. Nine is odd, so the room gets measured in all eight colors. With every eighth it was always the same four.

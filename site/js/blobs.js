@@ -105,12 +105,12 @@ export function wallLace({ cell, draw, along, inward, tile, wide }) {
 
 // Pins go where there is the most room, and the number goes beside them. Slim
 // shapes get thinner pins.
-export function pinsAndNumber(frame, area, { diameter, most = 2 }) {
-  const place = (wide) => roomiest(frame, area.edge, most, Math.max(12, 0.1 * frame.width), wide / 2 + 1.2).map((p) => ({ ...p, wide }));
+export function pinsAndNumber({ frame, edge }, { diameter, most = 2 }) {
+  const place = (wide) => roomiest(frame, edge, most, Math.max(12, 0.1 * frame.width), wide / 2 + 1.2).map((p) => ({ ...p, wide }));
   let pins = place(diameter);
   if (!pins.length) pins = place(SLIM);
-  if (!pins.length) pins = roomiest(frame, area.edge, 1, 0, 1).map((p) => ({ ...p, wide: SLIM }));
-  const free = Float32Array.from(area.edge, (e, k) => {
+  if (!pins.length) pins = roomiest(frame, edge, 1, 0, 1).map((p) => ({ ...p, wide: SLIM }));
+  const free = Float32Array.from(edge, (e, k) => {
     const x = frame.x0 + (k % frame.nx) * frame.spacing, y = frame.y0 + Math.floor(k / frame.nx) * frame.spacing;
     return pins.reduce((room, p) => Math.min(room, Math.hypot(p.x - x, p.y - y) - p.wide / 2 - 0.8), e);
   });

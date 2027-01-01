@@ -1,6 +1,6 @@
 // Step 4: adjust the sculpture.
 
-import { $, give, make, say } from './page.js';
+import { $, give, make, reveal, say } from './page.js';
 import { LIMITS, START } from './sculpture.js';
 import { packTile, roundSteps } from './tiles.js';
 
@@ -25,13 +25,13 @@ export function setUpShape(app) {
       app.changed();
     };
   }
-  const use = (pattern) => { asking = false; app.work.set.pattern = pattern; app.changed(); if (pattern === 'mine') $('own').scrollIntoView({ block: 'nearest' }); };
+  const use = (pattern) => { asking = false; app.work.set.pattern = pattern; app.changed(); if (pattern === 'mine') reveal($('own')); };
   for (const radio of document.querySelectorAll('[name=pattern]')) {
     radio.onchange = () => {
       if (radio.value !== 'mine' || app.work.mine) { use(radio.value); return; }
       asking = true;
       drawShapeStep(app);
-      $('own').scrollIntoView({ block: 'nearest' });
+      reveal($('own'));
     };
   }
   const own = (name, tile, notes) => { app.work.mine = { name: name.slice(0, 40), tile, notes }; $('own-how').open = false; use('mine'); };
