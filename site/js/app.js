@@ -285,9 +285,9 @@ const app = {
   },
   // Once things are quiet, swap in the shape at full detail. A small part can
   // show up only there, so the plates on the page follow it too.
-  async sharpen() {
-    // With few cores there is one helper for everything, so it waits until someone wants to print.
-    if ((!spare && app.step !== 'print') || sharpening || shaping !== wanted || !app.made || app.step === 'blobs' || app.step === 'rub') return;
+  async sharpen(now = false) {
+    // With few cores there is one helper for everything, so it waits until someone wants to print or to keep a picture.
+    if ((!spare && app.step !== 'print' && !now) || sharpening || shaping !== wanted || !app.made || app.step === 'blobs' || app.step === 'rub') return;
     const key = shaping, under = ground(app.work);
     sharpening = true;
     try {

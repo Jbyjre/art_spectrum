@@ -89,6 +89,18 @@ export function setUpShape(app) {
   $('look-side').onclick = () => view.look(0.9, 0.25);
   $('look-back').onclick = () => view.look(Math.PI, 0.08);
   $('look-top').onclick = () => view.look(0, 1.45);
+  $('save-picture').onclick = async ({ target: button }) => {
+    if (!view.works || !app.made) return;
+    // Right after a change it's still a quick shape. The picture waits for the sharp one.
+    button.disabled = true;
+    button.textContent = 'Getting it sharp';
+    for (let tries = 0; tries < 80 && app.step !== 'rub' && app.made && !app.made.sharp; tries++) { if (tries % 8 === 0) app.sharpen(true); await new Promise((done) => setTimeout(done, 250)); }
+    button.disabled = false;
+    button.textContent = 'Save a picture';
+    if (!app.made) return;
+    const { shape, pattern } = app.work.set, words = document.querySelector(`[name=pattern][value=${pattern}]`).closest('label').textContent.trim().toLowerCase();
+    view.picture(2400).toBlob((file) => file && give(`${app.label()}, ${shape === 'hills' ? 'soft hills, ' : ''}${words}.png`, file, 'image/png'), 'image/png');
+  };
 }
 
 function plus(canvas) {

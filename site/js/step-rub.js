@@ -37,6 +37,12 @@ function blobOf(app, mark) {
 }
 const placed = (app) => app.derived.marks.map((mark, i) => ({ mark, saved: app.work.marks[i], blob: blobOf(app, mark) }));
 
+// How many parts of the art have been scanned or painted, for step 5.
+export function scanned(app) {
+  const marks = placed(app).filter((p) => p.blob >= 0);
+  return { all: areas(app).length, done: new Set(marks.map((p) => p.blob)).size, painted: marks.some((p) => p.mark.kind === 'paint') };
+}
+
 // "gray", or "green, top left" when there is more than one green blob.
 export function blobNames(app) {
   const list = areas(app), names = list.map((a) => {

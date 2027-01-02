@@ -252,6 +252,8 @@
       <p id="total" class="now"></p>
       <p class="small warn" id="too-big" hidden></p>
       <ul class="plates" id="plates"></ul>
+      <p class="note" id="stand-tip" hidden><span id="stand-words"></span> <button class="link" type="button" id="use-stand"></button></p>
+      <p class="small" id="scan-state" hidden></p>
       <p class="small" id="print-words"></p>
       <p class="small warn" id="same-roll" hidden></p>
       <p class="note" id="print-note" role="status"></p>
@@ -301,7 +303,7 @@
       <p id="shape-note" class="note over" role="status"></p>
       <p id="shaping" class="shaping" role="status" hidden>Making the 3D shape...</p>
       <div id="look" class="look" hidden>
-        <button type="button" id="look-front">Front</button><button type="button" id="look-side">Corner</button><button type="button" id="look-back">Back</button><button type="button" id="look-top">Top</button>
+        <button type="button" id="look-front">Front</button><button type="button" id="look-side">Corner</button><button type="button" id="look-back">Back</button><button type="button" id="look-top">Top</button><button type="button" id="save-picture">Save a picture</button>
         <label>Flat to puffy <input type="range" id="puffed" min="0" max="1" step="0.01" value="1"></label>
         <label>Pull apart <input type="range" id="pull" min="0" max="1" step="0.01" value="0"></label>
       </div>
