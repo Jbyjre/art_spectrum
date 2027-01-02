@@ -5,6 +5,26 @@
 const safe = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const TOWER = 222;      // mm from the front left corner, in the corner that layPlates keeps free
 
+// How easily a part tips over while it prints. Taller is worse, a bigger and wider foot is better.
+// The foot is every triangle that lies on the bed.
+export function tips({ mesh: { points, faces }, box: { min, max } }) {
+  let [area, x, y, xx, yy, xy] = [0, 0, 0, 0, 0, 0];
+  for (const face of faces) {
+    const [a, b, c] = face.map((k) => points[k]);
+    if (Math.max(a[2], b[2], c[2]) > min[2] + 0.02) continue;
+    const size = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2, u = [a, b, c].map((p) => p[0] - min[0]), v = [a, b, c].map((p) => p[1] - min[1]);
+    const sum = (p) => p[0] + p[1] + p[2], both = (p, q) => (size / 12) * (p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + sum(p) * sum(q));
+    area += size; x += (size / 3) * sum(u); y += (size / 3) * sum(v); xx += both(u, u); yy += both(v, v); xy += both(u, v);
+  }
+  if (!area) return 0;
+  x /= area; y /= area; xx = xx / area - x * x; yy = yy / area - y * y; xy = xy / area - x * y;
+  const narrow = Math.sqrt(12 * Math.max(0.01, (xx + yy) / 2 - Math.hypot((xx - yy) / 2, xy)));      // mm, the short way across
+  return (1000 * (max[2] - min[2])) / (area * narrow);
+}
+// From here on PrusaSlicer warns. Such a part gets a brim, a thin flat rim around its foot. Parts lie
+// 6 mm apart, so two rims of 3 mm fit in between. The pins, the plate and the base lie flat.
+const brimFor = (item) => (!/^(pin|plate|base)$/.test(item.name) && tips(item) > 1.2 ? [['brim_type', 'outer_only'], ['brim_width', 3]] : []);
+
 // Snapmaker Orca fills in whatever isn't named here from its own U1 settings.
 function forU1({ items, heads, rolls }, name) {
   const each = (value) => heads.map((roll) => (typeof value === 'function' ? value(roll) : value));
@@ -19,7 +39,7 @@ function forU1({ items, heads, rolls }, name) {
   const meta = (key, value) => `<metadata key="${key}" value="${safe(value)}"/>`;
   const objects = items.map((item, i) => {
     const tool = heads.indexOf(item.roll) + 1;
-    return `  <object id="${i + 1}">\n    ${meta('name', item.name)}\n    ${meta('extruder', tool)}\n    <part id="${i + 1}" subtype="normal_part">\n      ${meta('name', item.name)}\n      ${meta('matrix', '1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1')}\n      ${meta('extruder', tool)}\n    </part>\n  </object>\n`;
+    return `  <object id="${i + 1}">\n    ${[['name', item.name], ['extruder', tool], ...brimFor(item)].map((one) => meta(...one)).join('\n    ')}\n    <part id="${i + 1}" subtype="normal_part">\n      ${meta('name', item.name)}\n      ${meta('matrix', '1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1')}\n      ${meta('extruder', tool)}\n    </part>\n  </object>\n`;
   });
   const plate = `  <plate>\n    ${meta('plater_id', 1)}\n    ${meta('plater_name', name)}\n    ${meta('locked', 'false')}\n${items.map((_, i) => `    <model_instance>\n      ${meta('object_id', i + 1)}\n      ${meta('instance_id', 0)}\n      ${meta('identify_id', 101 + i)}\n    </model_instance>\n`).join('')}  </plate>\n`;
   return {
@@ -29,11 +49,10 @@ function forU1({ items, heads, rolls }, name) {
 }
 
 // PrusaSlicer needs the complete list. vendor/mk4.txt is Prusa's own for the MK4.
-// Small parts that could tip over get a brim, a thin flat rim around the foot.
 function forMK4({ items, roll }, name, all) {
   const meta = (type, key, value) => `<metadata type="${type}" key="${key}" value="${safe(value)}"/>`;
-  const objects = items.map(({ name: part, mesh, box, foot }, i) => {
-    const stands = foot ? foot.cells.reduce((n, v) => n + v, 0) * 4 : 1e9, brim = !/^(pin|plate|base)$/.test(part) && (box.max[2] - box.min[2]) ** 2 > 0.16 * stands ? [meta('object', 'brim_type', 'outer_only'), meta('object', 'brim_width', 4)] : [];
+  const objects = items.map((item, i) => {
+    const { name: part, mesh } = item, brim = brimFor(item).map((one) => meta('object', ...one));
     return ` <object id="${i + 1}" instances_count="1">\n  ${[meta('object', 'name', part), ...brim].join('\n  ')}\n  <volume firstid="0" lastid="${mesh.faces.length - 1}">\n   ${[meta('volume', 'name', part), meta('volume', 'volume_type', 'ModelPart')].join('\n   ')}\n  </volume>\n </object>\n`;
   });
   return {

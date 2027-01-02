@@ -5,7 +5,7 @@ import { openEdges, triangles } from '../site/js/files3d.js';
 import { startOrder, tipping } from '../site/js/parts-list.js';
 import { layPlates, planFor, PRINTERS } from '../site/js/plates.js';
 import { facts, fileName, namePlates, partsToPrint, printSet } from '../site/js/print-set.js';
-import { settingsFor } from '../site/js/slicers.js';
+import { settingsFor, tips } from '../site/js/slicers.js';
 import { whole } from '../site/js/solids.js';
 import { quick, sculpt, START } from '../site/js/sculpture.js';
 import { BLACK, fullName, SPOOLS } from '../site/js/spools.js';
@@ -174,6 +174,15 @@ test('the print files carry the settings each printer needs, and name the right 
   assert.deepEqual(other.files, [], 'another printer gets the shapes alone');
 });
 
+test('a part that could tip over gets a brim on both printers, and the others get none', () => {
+  // Blocks that are only as detailed as they have to be: the two triangles on the bed, and one corner at the top.
+  const block = (name, wide, long, tall) => ({ name, roll: BLACK, box: { min: [0, 0, 0], max: [wide, long, tall] }, mesh: { points: [[0, 0, 0], [wide, 0, 0], [wide, long, 0], [0, long, 0], [0, 0, tall]], faces: [[0, 1, 2], [0, 2, 3], [0, 1, 4]] }, at: [50, 50], turn: 0 });
+  const items = [block('part 1F', 8, 8, 9), block('part 2F', 40, 70, 16), block('part 3F', 18, 44, 12), block('part 4F', 8, 73, 11), block('pin', 4, 5, 5), block('base', 20, 20, 20)], own = readFileSync(new URL('../site/vendor/mk4.txt', import.meta.url), 'utf8');
+  const brims = (printer, name) => settingsFor({ printer, items, heads: [BLACK], rolls: [BLACK], roll: BLACK }, 'Plate 1', own).files.find(([file]) => file === `Metadata/${name}`)[1].split('<object ').slice(1).map((one) => +(one.match(/key="brim_width" value="(\d)"/)?.[1] || 0));
+  assert.ok(Math.abs(tips(items[2]) - 0.842) < 0.001, `${tips(items[2])}`);
+  for (const [printer, name] of [['u1', 'model_settings.config'], ['mk4', 'Slic3r_PE_model.config']]) assert.deepEqual(brims(printer, name), [3, 0, 0, 3, 0, 0], printer);
+});
+
 test('the start order names every plate once, and every roll before the plate that needs it', async () => {
   const made = await build({}), items = partsToPrint(made, SPOOLS.slice(0, 6), BLACK).map((i) => ({ ...i, ...facts(i.solid, true) }));
   for (const id of ['u1', 'mk4', 'both', 'other']) {
@@ -187,7 +196,7 @@ test('the start order names every plate once, and every roll before the plate th
     assert.match(lines.at(-1), /^Everything is printed after about \d+ (h|min)/);
   }
   assert.match(tipping('both'), /pins and the plate.+lie flat.+8 mm brim/);
-  assert.equal(tipping('u1'), '', "the U1's own program puts a brim where one is needed");
+  assert.match(tipping('u1'), /^Small parts print with a brim.+Peel it off by hand\.$/);
   assert.match(tipping('other'), /4 mm brim/);
 });
 
