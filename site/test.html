@@ -5,13 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Surface test - Art Spectrum</title>
 <meta name="description" content="A five-minute test of whether the light sensor can feel your art.">
-<meta name="theme-color" content="#fcfdfd">
+<meta name="theme-color" content="#ffffff">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/dynapuff.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<svg width="0" height="0" style="position: absolute" aria-hidden="true"><filter id="puff" x="-5%" y="-10%" width="110%" height="130%" color-interpolation-filters="sRGB">
+  <feGaussianBlur in="SourceAlpha" stdDeviation="2" result="soft"/>
+  <feDiffuseLighting in="soft" surfaceScale="3.2" diffuseConstant="1.15" lighting-color="#fff" result="body"><feDistantLight azimuth="240" elevation="58"/></feDiffuseLighting>
+  <feComposite in="SourceGraphic" in2="body" operator="arithmetic" k1="1" result="clay"/>
+  <feSpecularLighting in="soft" surfaceScale="3.2" specularConstant="0.85" specularExponent="22" lighting-color="#fff" result="shine"><feDistantLight azimuth="240" elevation="52"/></feSpecularLighting>
+  <feComposite in="clay" in2="shine" operator="arithmetic" k2="1" k3="0.8" result="wet"/>
+  <feComposite in="wet" in2="SourceAlpha" operator="in"/>
+</filter></svg>
 <header class="top">
-  <a class="mark" href="./">Art Spectrum</a>
+  <a class="mark" href="./" aria-label="Art Spectrum" style="filter: url(#puff)"><b>A</b><b>r</b><b>t</b> <b>S</b><b>p</b><b>e</b><b>c</b><b>t</b><b>r</b><b>u</b><b>m</b></a>
   <nav aria-label="Page"><a href="./">Make a sculpture</a><a href="./#build">Build the sensor</a></nav>
 </header>
 <main class="sheet">

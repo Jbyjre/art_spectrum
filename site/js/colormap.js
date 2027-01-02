@@ -47,5 +47,16 @@ export function colorMap(picture, taps, smooth = 2) {
       }
     }
   });
+  // A speck is where two colors meet, so it joins whatever is around it.
+  const around = (k) => [k % w && k - 1, (k + 1) % w && k + 1, k - w, k + w].filter((n) => n > 0 && n < w * h), seen = new Uint8Array(w * h);
+  for (let k = 0; k < w * h; k++) {
+    if (seen[k]) continue;
+    const spot = [k], own = labels[k], beside = new Map();
+    seen[k] = 1;
+    for (let i = 0; i < spot.length; i++) for (const n of around(spot[i])) {
+      if (labels[n] !== own) beside.set(labels[n], (beside.get(labels[n]) || 0) + 1); else if (!seen[n]) { seen[n] = 1; spot.push(n); }
+    }
+    if (spot.length < 0.001 * w * h && beside.size) { const [[most]] = [...beside].sort((a, b) => b[1] - a[1]); for (const n of spot) labels[n] = most; }
+  }
   return { width: w, height: h, labels };
 }

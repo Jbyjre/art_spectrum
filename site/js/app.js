@@ -29,10 +29,10 @@ const derive = new Derived(), shelf = new Shelf();
 const cores = navigator.hardwareConcurrency || 2, strong = cores >= 4 && !(navigator.deviceMemory < 4), REST = 15000;
 const shaper = new Helper('shaper', { fresh: () => { shaping = ''; } }), spare = strong ? new Helper('detail') : null;
 const finders = [new Helper('finder', { rest: REST }), ...(strong && cores >= 8 && !(navigator.deviceMemory < 8) ? [new Helper('finder 2', { rest: REST, late: true })] : [])];
-let image = null, turns = 0, shaping = '', wanted = '', timer = 0, sharpening = false, looking = false, later = null, wish = null, touching = false, going = Promise.resolve(), opening = Promise.resolve(), switching = false, held = null;
+let image = null, turns = 0, shaping = '', wanted = '', timer = 0, sharpening = false, looking = false, later = null, wish = null, touching = false, flatYet = false, puffed = false, going = Promise.resolve(), opening = Promise.resolve(), switching = false, held = null;
 
 const app = {
-  steps: new History(), rolls: loadRolls(), readings: new Readings(), step: 'photo', derived: null, made: null, sliding: false, finding: false, view: new View($('view')),
+  steps: new History(), rolls: loadRolls(), readings: new Readings(), step: 'photo', derived: null, made: null, sliding: false, finding: false, view: new View($('view'), { onTouch: () => $('tip').classList.add('seen') }),
   shelf, finders, strong, moves: { done: [], undone: [] }, touchedAt: 0,
   failed: new Set(),            // photos that can't be looked at
   get work() { return app.steps.work; },
@@ -215,7 +215,8 @@ const app = {
     $('solid').hidden = !solid;
     $('look').hidden = !work.photo;
     $('welcome').hidden = !!work.photo;
-    $('glance').hidden = !work.photo || photo;
+    $('still-flat').hidden = !!work.photo || puffed;
+    $('glance').hidden = $('tip').hidden = !work.photo || photo;
     if (derived.picture && !photo) {
       const { picture } = derived, thumb = $('thumb');
       thumb.width = picture.width;
@@ -224,6 +225,8 @@ const app = {
       drawFlat($('flat'), picture, app.fitting, derived.colors);
     }
     if (solid) app.view.draw();
+    // Coming from the flat shapes, they puff up once.
+    if (step !== 'shape') flatYet = step !== 'print'; else if (flatYet && app.made && shaping === wanted) { flatYet = false; app.view.inflate((round) => { $('puffed').value = round; }); }
     if (photo) stage.show(image, work, derived, { photo: 'crop', blobs: 'tap', rub: 'rub' }[step], step === 'rub' ? rubStage(app) : step === 'photo' ? { ...photoStage(), finding: app.finding } : { ...blobStage(), areas: shaping === wanted && !app.finding ? app.fitting?.areas : null });
   },
 
@@ -467,6 +470,7 @@ const follow = async () => {
 shelf.heard = follow;
 document.addEventListener('visibilitychange', () => { if (document.hidden) shelf.write(app.steps); else follow(); });
 window.addEventListener('pagehide', () => { shelf.leave(app.steps); shelf.write(app.steps); });
+window.addEventListener('pageshow', (e) => { if (e.persisted) shelf.back(app.steps); });
 // Only when something would really get lost does the page ask before it closes.
 window.addEventListener('beforeunload', (e) => { if (app.adding() || (app.work.photo && !$('not-saved').hidden)) e.preventDefault(); });
 
@@ -477,8 +481,11 @@ async function showExample() {
   for (const who of [shaper, spare].filter(Boolean)) {
     const { parts } = await who.ask('look', { ...plan, sharp: who === spare });
     if (app.work.photo) return;
-    $('welcome').textContent = 'This is the example as puffy blobs. Drag to turn it.';
+    $('welcome').textContent = 'The example as puffy blobs. Drag to turn it, press a blob to squish it.';
     app.view.show(parts.map((p) => ({ ...p, hex: p.color < 0 ? made.baseRoll.hex : made.colors[p.color].shown })));
+    if (!puffed) app.view.inflate((round) => { $('puffed').value = round; });
+    puffed = app.view.works;
+    $('still-flat').hidden = puffed;
   }
 }
 

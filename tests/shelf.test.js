@@ -158,6 +158,37 @@ test('the last change before the page closes is there the next time', () => inBr
   close(shelf, next);
 }));
 
+test('a change that is being written while the page closes is there the next time', () => inBrowser(async () => {
+  const database = new PretendDatabase(), shelf = await newTab(database), id = await shelf.add(piece(1)), steps = await shelf.open(id);
+  shelf.opened(id);
+  steps.note({ ...steps.work, title: 'halfway written' });
+  database.broken = 99;         // closing cuts the writing off
+  const writing = shelf.write(steps);
+  while (steps.dirty) await null;
+  shelf.leave(steps);
+  await writing;
+  database.broken = 0;
+  const next = await newTab(database);
+  assert.equal((await next.open(id)).work.title, 'halfway written');
+  close(shelf, next);
+}));
+
+test('a page that comes back to life goes on, and its old last change stays away', () => inBrowser(async (storage) => {
+  for (const tells of [true, false]) {       // not every browser says that the page is back
+    const database = new PretendDatabase(), shelf = await newTab(database), id = await shelf.add(piece(1)), steps = await shelf.open(id);
+    shelf.opened(id);
+    steps.note({ ...steps.work, title: 'before leaving' });
+    shelf.leave(steps);
+    await shelf.write(steps);
+    if (tells) { await shelf.back(steps); assert.equal(storage.getItem('art-spectrum-left'), null); }
+    for (const title of ['an hour later', 'the newest']) { steps.note({ ...steps.work, title }); await shelf.write(steps); }
+    const next = await newTab(database);
+    assert.equal((await next.open(id)).work.title, 'the newest');
+    assert.equal(next.list().length, 1);
+    close(shelf, next);
+  }
+}));
+
 test('a piece saved before there was a shelf moves over once, with its steps', () => inBrowser(async (storage) => {
   const packed = (title) => JSON.stringify({ ...piece(1), photo: 0, views: undefined, title });
   storage.setItem('art-spectrum-piece', JSON.stringify({ photos: [photo(1)], now: packed('now'), past: [packed('before')], next: [] }));

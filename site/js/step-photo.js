@@ -57,7 +57,7 @@ export function circled(app, line) {
 export function drawPhotoStep({ work, finding }) {
   for (const id of ['photo-tools', 'photo-next', 'more-label']) $(id).hidden = !work.photo;
   for (const id of ['photo-intro', 'photo-private', 'try-example']) $(id).hidden = !!work.photo;
-  $('photo-label').textContent = work.photo ? 'Choose a different photo' : 'Choose photos';
+  $('photo-label').textContent = work.photo ? 'Change the photo' : 'Choose photos';
   $('photo-label').classList.toggle('quiet', !!work.photo);
   if (document.activeElement !== $('title')) $('title').value = work.title;
   for (const side of SIDES) $(`crop-${side}`).value = Math.round(100 * work.crop[side]);
@@ -70,7 +70,7 @@ export function drawPhotoStep({ work, finding }) {
 export async function exampleWork() {
   const picture = await pictureFrom('example.svg'), tap = (x, y) => ({ x, y }), color = (...taps) => ({ taps, roll: null });
   const taps = {
-    ...fresh(), example: true, stamp: 'example', title: 'Example', photo: shrink(picture, picture.naturalWidth, picture.naturalHeight), thumb: shrink(picture, picture.naturalWidth, picture.naturalHeight, SMALL), smooth: 1.5,
+    ...fresh(), example: true, stamp: 'example', title: 'Example', photo: shrink(picture, picture.naturalWidth, picture.naturalHeight), thumb: shrink(picture, picture.naturalWidth, picture.naturalHeight, SMALL), smooth: 0,
     colors: [color(tap(0.4, 0.38), tap(0.63, 0.44)), color(tap(0.8, 0.2)), color(tap(0.5, 0.6), tap(0.2, 0.56), tap(0.87, 0.58)), color(tap(0.25, 0.72), tap(0.7, 0.88)), color(tap(0.78, 0.71)), color(tap(0.2, 0.9))],
     outs: [tap(0.1, 0.1), tap(0.5, 0.08), tap(0.93, 0.4)],
   };

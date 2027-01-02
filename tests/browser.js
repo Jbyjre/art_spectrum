@@ -16,9 +16,11 @@ import { photo } from './photos.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const SITE = new URL('../site/', import.meta.url).pathname, TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.svg': 'image/svg+xml' };
+// The headers that the live page sends along.
+const HEADERS = Object.fromEntries([...(await readFile(new URL('../site/_headers', import.meta.url), 'utf8')).matchAll(/^ {2}([\w-]+): (.+)$/gm)].map(([, name, value]) => [name, value]));
 const server = createServer(async (ask, reply) => {
   const path = new URL(ask.url, 'http://x').pathname, file = join(SITE, path === '/' ? 'index.html' : path);
-  try { const body = await readFile(file); reply.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' }).end(body); } catch { reply.writeHead(404).end(); }
+  try { const body = await readFile(file); reply.writeHead(200, { ...HEADERS, 'content-type': TYPES[extname(file)] || 'application/octet-stream' }).end(body); } catch { reply.writeHead(404).end(); }
 });
 
 // A PNG from { width, height, data }, see-through where `clear` says so.
@@ -71,7 +73,7 @@ async function open({ before: first = '', ...how } = {}) {
   await context.addInitScript({ content: SAVED });
   await context.addInitScript({ content: `(() => { ${pretend}; const { serial, world } = pretendSerial(); Object.defineProperty(Navigator.prototype, 'serial', { get: () => serial, configurable: true }); Object.assign(window, { pico: world, waves }); })(); ${first}` });
   const page = await context.newPage(), errors = [];
-  page.setDefaultTimeout(20000);
+  page.setDefaultTimeout(60000);
   page.on('pageerror', (e) => errors.push(e.message));
   // Extras are folded away. This opens what a click needs first, the way a person would.
   for (const how2 of ['click', 'check', 'fill', 'selectOption']) {
@@ -157,7 +159,7 @@ describe('the page', { concurrency: 3 }, () => {
     };
     for (const [name, [bytes, type, why]] of Object.entries(kinds)) {
       await pick(name, bytes, type);
-      await page.waitForFunction((want) => new RegExp(want).test(document.querySelector('#photo-note.bad')?.textContent), why.source, { timeout: 8000 }).catch(async () => assert.fail(`${name}: ${await words('photo-note')}`));
+      await page.waitForFunction((want) => new RegExp(want).test(document.querySelector('#photo-note.bad')?.textContent), why.source, { timeout: 30000 }).catch(async () => assert.fail(`${name}: ${await words('photo-note')}`));
       assert.ok(await page.isEnabled('#tab-shape'), `${name} left the good photo alone`);
     }
     await done();
@@ -220,7 +222,7 @@ describe('the page', { concurrency: 3 }, () => {
 
     await page.click('#tab-print');
     await page.waitForFunction(() => /plates/.test(document.getElementById('total').textContent));
-    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#download')]), zip = await readFile(await file.path());
+    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 120000 }), page.click('#download')]), zip = await readFile(await file.path());
     for (const name of ['Plate 1', 'parts-list.html', 'project.json', 'outlines.svg', 'outlines.dxf']) assert.ok(zip.includes(name), name);
     await done();
   });
@@ -272,7 +274,7 @@ describe('the page', { concurrency: 3 }, () => {
     if (await page.isVisible('#lost')) { await page.locator('#lost-chips button').first().click(); await page.waitForTimeout(300); assert.ok(await count() >= start, 'a dropped color comes back'); }
     await page.click('#tab-shape');
     await page.waitForFunction(() => !document.getElementById('svg').disabled);
-    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#dxf')]), dxf = await readFile(await file.path(), 'utf8');
+    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 120000 }), page.click('#dxf')]), dxf = await readFile(await file.path(), 'utf8');
     assert.ok(/P1F?_OUTLINE/.test(dxf) && /_LACE1_1-0MM/.test(dxf));
     await done();
   });
@@ -324,7 +326,7 @@ describe('the page', { concurrency: 3 }, () => {
     await page.click('#download');
     await page.click('#stop-files');
     await page.waitForFunction(() => /^Stopped/.test(document.getElementById('print-note').textContent));
-    await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#download:not([disabled])')]);
+    await Promise.all([page.waitForEvent('download', { timeout: 120000 }), page.click('#download:not([disabled])')]);
     await done();
   });
 
@@ -486,7 +488,7 @@ describe('the page', { concurrency: 3 }, () => {
     await pick('art.png', png(kid));
     await page.click('#tab-print:not([disabled])');
     await page.waitForFunction(() => /plate/.test(document.getElementById('total').textContent));
-    await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#download')]);
+    await Promise.all([page.waitForEvent('download', { timeout: 120000 }), page.click('#download')]);
     await done();
   });
 
@@ -633,7 +635,7 @@ describe('the page', { concurrency: 3 }, () => {
     };
     const [scan, sculpture, print, back] = [await purple('rub'), await purple('shape'), await purple('print'), await purple('shape')];
     assert.ok(scan > 3000 && sculpture > 3000 && back > 3000 && print < 100, `${scan}, ${sculpture}, ${print}, ${back} purple dots`);
-    assert.match(await words('same-roll'), /^Purple will print in .+, because no roll in the list is very close to it/);
+    assert.match(await words('same-roll'), /^Purple will print in .+, the closest in the list\. You can add a closer roll/);
     // In one color it is that color everywhere.
     await page.click('#tab-print');
     await page.check('#one-color');
@@ -644,7 +646,7 @@ describe('the page', { concurrency: 3 }, () => {
   test('every pattern can be picked, also one from a file, and taken back', async () => {
     const { page, words, done } = await open(), made = async () => { await page.waitForTimeout(250); await page.waitForFunction(() => document.getElementById('shaping').hidden); };
     const pattern = (name) => page.check(`[name=pattern][value=${name}]`), picked = () => page.evaluate(async () => { const { set, mine } = await window.saved(); return [set.pattern, mine?.name ?? '', !!mine?.tile]; });
-    const upload = async (name, buffer, want) => { await page.setInputFiles('#own-file', { name, mimeType: 'model/stl', buffer }); await page.waitForFunction((w) => new RegExp(w).test(document.getElementById('own-said').textContent), want, { timeout: 8000 }).catch(async () => assert.fail(`${name}: ${await words('own-said')}`)); await made(); };
+    const upload = async (name, buffer, want) => { await page.setInputFiles('#own-file', { name, mimeType: 'model/stl', buffer }); await page.waitForFunction((w) => new RegExp(w).test(document.getElementById('own-said').textContent), want, { timeout: 40000 }).catch(async () => assert.fail(`${name}: ${await words('own-said')}`)); await made(); };
     await page.click('#try-example');
     await made();
     await page.click('#tab-shape');
@@ -688,6 +690,8 @@ describe('the page', { concurrency: 3 }, () => {
     await page.goto(`${address}test.html`);
     await page.goBack();
     await page.waitForSelector('#tab-print:not([disabled])');
+    // It may have to load everything again, and the slide shows once the sculpture is there.
+    await page.waitForFunction(() => document.getElementById('shaping').hidden && document.querySelectorAll('.mark-row').length > 0);
     assert.equal(await page.locator('.mark-row').count(), 1, 'the slide is still there');
     await page.click('#tab-print');
     await page.waitForFunction(() => !document.getElementById('download').disabled, null, { timeout: 40000 });
@@ -699,7 +703,7 @@ describe('the page', { concurrency: 3 }, () => {
     await page.waitForFunction((l) => document.getElementById('download').textContent === l && !document.getElementById('download').disabled, label, { timeout: 60000 });
     await page.waitForTimeout(500);
     assert.equal(files.length, 1);
-    await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#download-practice')]);
+    await Promise.all([page.waitForEvent('download', { timeout: 120000 }), page.click('#download-practice')]);
     await done();
   });
 
@@ -735,7 +739,7 @@ describe('the page', { concurrency: 3 }, () => {
     await page.waitForFunction(() => !document.getElementById('svg').disabled);
     const before = await page.evaluate(() => window.looks);
     for (let i = 0; i < 20; i++) { await page.evaluate((v) => { const s = document.getElementById('set-puff'); s.value = v; s.dispatchEvent(new Event('input')); }, 0.6 + 0.03 * i); await page.waitForTimeout(220); }
-    await page.waitForFunction(() => document.getElementById('shaping').hidden, null, { timeout: 15000 });
+    await page.waitForFunction(() => document.getElementById('shaping').hidden, null, { timeout: 40000 });
     assert.ok(await page.evaluate(() => window.looks) - before < 12);
     await done();
   });

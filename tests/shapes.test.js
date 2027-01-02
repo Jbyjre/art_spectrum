@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Problem } from '../site/js/bands.js';
 import { fine, quick, sculpt, START } from '../site/js/sculpture.js';
-import { engine, look } from '../site/js/worker.js';
+import { engine, flat, look } from '../site/js/worker.js';
 import { mapOf, NONE, SHARES, sound, wasm } from './helpers.js';
 
 const disc = (x, y, cx, cy, r) => Math.hypot(x - cx, 0.75 * (y - cy)) < r;
@@ -68,4 +68,14 @@ test('a picture with nothing big enough, and one that is far too narrow, say wha
   for (const [map, words] of [[mapOf((x, y) => (disc(x, y, 0.5, 0.5, 0.004) ? 0 : NONE)), /No shape is big enough/], [mapOf(() => 0, 320, 20), /too long and narrow/], [mapOf(() => 0, 60, 900), /too long and narrow/]]) {
     await assert.rejects(async () => look(await engine(wasm), plan(map)), (problem) => problem instanceof Problem && words.test(problem.message));
   }
+});
+
+test('the flat outlines of a finished sculpture are there right away, and a change brings new ones', async () => {
+  const plan = { map: mapOf(SHAPES['a ring with a hole'][1]), readings: [SHARES], marks: [], must: [0], set: { ...START, size: 110 }, mine: null, kind: 'svg', hexes: ['#d9483b'] };
+  const fresh = flat(await engine(wasm), plan).words;
+  look(await engine(wasm), { ...plan, set: { ...plan.set, size: 120 }, sharp: true });
+  assert.notEqual(flat(null, { ...plan, set: { ...plan.set, size: 120 } }).words, fresh);      // without the 3D library it can only remember
+  look(await engine(wasm), { ...plan, sharp: true });
+  assert.equal(flat(null, plan).words, fresh);
+  assert.throws(() => flat(null, { ...plan, set: { ...plan.set, size: 111 } }));
 });

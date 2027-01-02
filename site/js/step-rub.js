@@ -142,6 +142,7 @@ export function setUpRub(app) {
     if (!hand) return say(note, 'The light jumped a lot on that table. Stand the sensor up more, like a pencil, and use something smooth and hard, like a desk or a book cover. Then slide again.', true);
     paper = null;
     app.work.hand = keepHand(hand);
+    $('hold-how').open = false;
     say(note, `Got it. On something smooth, your hand changes the light by ${Math.max(1, Math.round(100 * hand))}%. Only more than that counts as rough.`);
     app.changed();
   }
@@ -207,7 +208,7 @@ export function setUpRub(app) {
   $('stay').onchange = (e) => { stay = e.target.checked; if (stay) pick(app, chosen); app.draw(); };
   $('tools').append(...Object.entries(TOOLS).map(([id, words]) => make('button', { type: 'button', className: 'chip', data: { tool: id }, textContent: words, onclick: () => { tool = id; paper = null; say(note, ''); app.draw(); } })));
 
-  $('table').onclick = () => { paper = paper === 'table' ? null : 'table'; skipped ||= !paper; say(note, ''); app.draw(); };
+  $('table').onclick = $('table-again').onclick = () => { paper = paper === 'table' ? null : 'table'; skipped ||= !paper; say(note, ''); app.draw(); };
   for (const which of ['white', 'black']) $(`paper-${which}`).onclick = () => { paper = paper === which ? null : which; say(note, ''); app.draw(); };
   $('paper-forget').onclick = () => { app.work.paper = { white: null, black: null }; app.changed(); };
 
@@ -303,7 +304,7 @@ export function drawRubStep(app) {
   document.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tool === tool));
   for (const id of Object.keys(TOOLS)) $(`with-${id}`).hidden = id !== tool;
   const every = list.length > 0 && list.every((_, i) => has.has(i)), rows = list[chosen]?.rows.length || 0;
-  const nextRow = () => `the ${names[chosen]}${rows > 1 && row > 0 ? `, row ${row + 1} of ${rows}` : ''}. Start on your art where the dot is, slide to the arrow in about 3 seconds, then lift.`;
+  const nextRow = () => `the ${names[chosen]}${rows > 1 && row > 0 ? `, row ${row + 1} of ${rows}` : ''}. On your art, slide from the dot to the arrow in about 3 seconds, then lift.`;
   const now = () => {
     if (tool === 'slide' && !on) return 'Plug in the Pico, then press the button.';
     if (paper === 'table') return 'First, slide over a smooth table for about 3 seconds, then lift. This shows the page how steady your hand is.';
@@ -316,18 +317,21 @@ export function drawRubStep(app) {
     return `Next: ${nextRow()}`;
   };
   $('rub-now').textContent = now();
+  $('rub-intro').hidden = on || tool !== 'slide';
   $('while-on').hidden = !on;
   $('first-time').hidden = on;
-  $('light').hidden = !on;
   $('scans-words').textContent = `All parts (${has.size - has.has(-1)} of ${list.length} done)`;
   // Without a scan this step is only skipped, so the big button belongs to the sensor.
   $('to-shape').textContent = work.marks.length ? 'Next: Sculpture' : 'Skip this step';
   $('to-shape').classList.toggle('quiet', !work.marks.length);
-  $('table').textContent = paper === 'table' ? 'Skip the table' : work.hand ? 'Slide over the table again' : 'Slide over a table first';
+  $('table').hidden = !on || paper !== 'table';
+  $('table-again').hidden = !on || paper === 'table';
+  $('hold').disabled = !on;
+  $('table-again').textContent = work.hand ? 'Slide over the table again' : 'Slide over a table first';
   $('hold').textContent = watcher.byHand ? 'Stop' : 'Start by hand';
   $('stay').checked = stay;
   $('sounds').checked = sounds.on;
-  $('skip').hidden = list.length < 2;
+  $('skip').hidden = !on || paper === 'table' || list.length < 2;
   for (const which of ['white', 'black']) {
     $(`paper-${which}`).textContent = paper === which ? `Cancel the ${which} paper` : `Read the ${which} paper${work.paper[which] ? ' again' : ''}`;
     $(`paper-${which}`).disabled = !on;

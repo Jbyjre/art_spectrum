@@ -32,7 +32,7 @@ export function connectBox(place, { sample, changed = () => {} } = {}) {
     button.textContent = { off: 'Connect the sensor', opening: 'Connecting', ready: 'Disconnect', away: 'Stop looking for it' }[state];
     button.classList.toggle('quiet', state === 'ready' || state === 'away');
     const bad = !canConnect() ? whyNot() : problem || link.trouble || (state === 'away' ? link.words : '');
-    words.textContent = bad || { off: link.words || '', opening: '', ready: `The sensor is working. ${link.notes || ''}`.trim(), away: '' }[state];
+    words.textContent = bad || { off: link.words || '', opening: '', ready: `Sensor on. ${link.notes || ''}`.trim(), away: '' }[state];
     words.classList.toggle('bad', !!bad);
     changed(link);
   }

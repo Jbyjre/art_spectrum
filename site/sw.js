@@ -2,9 +2,9 @@
 // The newest files always come first. A copy is only used when the internet gives nothing.
 
 const BOX = 'art-spectrum-files', FILES = [
-  './', 'style.css', 'icon.svg', 'example.svg', 'test.html', 'test', 'pico/sensor.py',
-  ...['app', 'areas', 'balloon', 'bands', 'blobs', 'checked', 'color', 'colormap', 'connect', 'crew', 'derive', 'eye', 'files3d', 'find', 'geode', 'grid', 'heic', 'hills', 'letters', 'link', 'marks', 'match', 'mesh', 'names', 'outlines', 'page', 'parts-list', 'pattern', 'photo', 'pictures', 'pieces', 'plates', 'print-set', 'puffy', 'readings', 'regions', 'rub', 'rubbing', 'sculpture', 'seek', 'shapemap', 'shelf', 'skin', 'solids', 'sounds', 'spools', 'stage-photo', 'step-blobs', 'step-photo', 'step-print', 'step-rolls', 'step-rub', 'step-shape', 'store', 'surface', 'tile-file', 'tiles', 'trouble', 'unzip', 'version', 'view3d', 'views', 'worker'].map((name) => `js/${name}.js`),
-  ...['manifold.js', 'manifold.wasm', 'art.onnx', 'ort.wasm.min.mjs', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm', 'heif.mjs'].map((name) => `vendor/${name}`),
+  './', 'style.css', 'fonts/dynapuff.woff2', 'fonts/nunito.woff2', 'icon.svg', 'example.svg', 'test.html', 'test', 'pico/sensor.py',
+  ...['app', 'areas', 'balloon', 'bands', 'blobs', 'checked', 'color', 'colormap', 'connect', 'crew', 'derive', 'eye', 'files3d', 'find', 'geode', 'grid', 'heic', 'hills', 'letters', 'link', 'marks', 'match', 'mesh', 'names', 'outlines', 'page', 'parts-list', 'pattern', 'photo', 'pictures', 'pieces', 'plates', 'print-set', 'puffy', 'reach', 'readings', 'regions', 'rub', 'rubbing', 'sculpture', 'seek', 'shapemap', 'shelf', 'skin', 'slicers', 'solids', 'sounds', 'spools', 'stage-photo', 'step-blobs', 'step-photo', 'step-print', 'step-rolls', 'step-rub', 'step-shape', 'store', 'surface', 'tile-file', 'tiles', 'trouble', 'unzip', 'version', 'view3d', 'views', 'worker'].map((name) => `js/${name}.js`),
+  ...['manifold.js', 'manifold.wasm', 'art.onnx', 'depth.onnx', 'ort.wasm.min.mjs', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm', 'heif.mjs', 'mk4.txt'].map((name) => `vendor/${name}`),
 ];
 
 // An answer that came by way of another address can't open a page, so it gets packed anew.

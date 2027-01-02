@@ -64,7 +64,7 @@ export class History {
   constructor({ id = newId(), big = [], past = [], now = null, next = [], turn = 0, stored = [] } = {}) {
     const fine = (step) => { try { return !!JSON.parse(step.packed)?.version; } catch { return false; } }, steps = (list) => (Array.isArray(list) ? list.filter(fine) : []);
     const usable = Array.isArray(big) && fine(now);
-    Object.assign(this, { id, turn, stored: new Set(stored), big: usable ? big : [], past: usable ? steps(past) : [], next: usable ? steps(next) : [], kind: '', dirty: false });
+    Object.assign(this, { id, turn, stored: new Set(stored), big: usable ? big : [], past: usable ? steps(past) : [], next: usable ? steps(next) : [], kind: '', dirty: false, busy: false });
     this.work = (usable && this.open(now)) || fresh();
     this.now = usable ? now : this.pack(this.work, 0);
   }

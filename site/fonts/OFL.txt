@@ -1,3 +1,12 @@
+The fonts here, each under the license below:
+
+dynapuff.woff2 (the puffy letters on the page)
+Copyright 2021 The DynaPuff Project Authors (https://github.com/googlefonts/dynapuff)
+
+nunito.woff2 (the text on the page)
+Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
+
+Archivo, as outlines in js/letters.js (the numbers on the parts and the words on the base)
 Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

@@ -1,0 +1,4 @@
+# These two let the page use more than one core of the computer, so it finds the art faster.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp

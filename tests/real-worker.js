@@ -5,13 +5,13 @@ import { parentPort, workerData } from 'node:worker_threads';
 import * as ort from '../site/vendor/ort.wasm.min.mjs';
 import { layOut } from '../site/js/areas.js';
 import { hexToLab, toLab } from '../site/js/color.js';
-import { artIn } from '../site/js/eye.js';
+import { artIn, deepIn } from '../site/js/eye.js';
 import { seek } from '../site/js/worker.js';
 import decode from './real/jpeg.cjs';
 
 const here = (path) => new URL(path, import.meta.url), ALL = { left: 0, top: 0, right: 1, bottom: 1 };
 Object.assign(ort.env.wasm, { numThreads: 1, wasmBinary: await readFile(here('../site/vendor/ort-wasm-simd-threaded.wasm')) });
-const opened = Promise.resolve({ ort, session: await ort.InferenceSession.create(new Uint8Array(await readFile(here('../site/vendor/art.onnx'))), { executionProviders: ['wasm'] }) });
+const network = async (name) => ({ ort, session: await ort.InferenceSession.create(new Uint8Array(await readFile(here(`../site/vendor/${name}`))), { executionProviders: ['wasm'] }) }), art = network('art.onnx'), depth = network('depth.onnx');
 
 // A crop of the photo, 320 wide, the way the page's canvas makes it. `light` changes the light in the room.
 function cut({ width, height, data }, { left, top, right, bottom }, light = null) {
@@ -30,12 +30,12 @@ function cut({ width, height, data }, { left, top, right, bottom }, light = null
 
 // Which printed blob lies at a spot, from 0 to 1 across the crop, or null.
 async function blobs(photo, crop = ALL, light = null) {
-  const see = (p) => artIn(p, opened);
-  let found = await seek({ picture: cut(photo, crop, light), most: 12, zoom: true }, see), inner = ALL;
+  const see = (p) => artIn(p, art), deep = (p) => deepIn(p, depth);
+  let found = await seek({ picture: cut(photo, crop, light), most: 12, zoom: true }, see, deep), inner = ALL;
   if (found.closer) {
     inner = found.closer;
     const x = (v) => crop.left + v * (crop.right - crop.left), y = (v) => crop.top + v * (crop.bottom - crop.top);
-    found = await seek({ picture: cut(photo, { left: x(inner.left), top: y(inner.top), right: x(inner.right), bottom: y(inner.bottom) }, light), how: 'piece', most: 12 }, see);
+    found = await seek({ picture: cut(photo, { left: x(inner.left), top: y(inner.top), right: x(inner.right), bottom: y(inner.bottom) }, light), wide: { picture: cut(photo, crop, light), box: inner }, how: 'piece', most: 12 }, see, deep);
   }
   let width = 170, tall = (170 * found.height) / found.width;
   if (tall > 175) { width *= 175 / tall; tall = 175; }

@@ -1,12 +1,25 @@
-// A small 3D view: drag to turn, pinch or scroll to zoom, slide the parts apart.
+// A small 3D view: drag to turn, pinch or scroll to zoom, slide the parts apart, and press
+// a blob to squish it.
+
+// Presses the blobs flatter around one spot, like a cushion, and turns their normals along.
+const SQUISH = `
+uniform vec4 poke, push;      // where and how much of the height goes, which way is up and how wide
+vec3 squish(inout vec3 n, vec3 p, float high) {
+  vec3 d = p - poke.xyz;
+  d -= push.xyz * dot(push.xyz, d);
+  float give = poke.w * exp(-dot(d, d) / (push.w * push.w));
+  n += (push.xyz - d * high * 2.0 / (push.w * push.w)) * give * dot(push.xyz, n) / (1.0 - give);
+  return p - push.xyz * give * high;
+}`;
 
 const VERTEX = `#version 300 es
 in vec3 at; in vec3 facing;
 uniform mat4 eye, sun, pose; uniform float thin;
-out vec3 normal, world; out vec4 lit;
+out vec3 normal, world; out vec4 lit;${SQUISH}
 void main() {
   vec4 p = pose * vec4(at.xy, at.z * thin, 1.0);
-  world = p.xyz; normal = mat3(pose) * vec3(facing.xy, facing.z / thin);
+  normal = normalize(mat3(pose) * vec3(facing.xy, facing.z / thin));
+  p.xyz = world = squish(normal, p.xyz, at.z * thin);
   lit = sun * p; gl_Position = eye * p;
 }`;
 
@@ -15,25 +28,27 @@ precision highp float; precision highp sampler2DShadow;
 in vec3 normal, world; in vec4 lit;
 uniform vec3 color, from, toSun; uniform sampler2DShadow shade; uniform float floorOnly;
 out vec4 ink;
-float light(vec3 n) {
+float light(vec3 n, float wide) {
   vec3 p = lit.xyz / lit.w * 0.5 + 0.5;
   if (any(lessThan(p, vec3(0.0))) || any(greaterThan(p, vec3(1.0)))) return 1.0;
   float sum = 0.0, lean = 0.002 + 0.006 * (1.0 - max(0.0, dot(n, toSun)));
-  for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) sum += texture(shade, vec3(p.xy + vec2(x, y) * 0.0011, p.z - lean));
+  for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) sum += texture(shade, vec3(p.xy + vec2(x, y) * wide, p.z - lean));
   return sum / 25.0;
 }
 void main() {
   vec3 n = normalize(normal), look = normalize(from - world);
-  float open = light(n);
-  if (floorOnly > 0.5) { ink = vec4(0.0, 0.0, 0.0, 0.26 * (1.0 - open) * smoothstep(1.0, 0.55, length(world.xy) / floorOnly)); return; }
-  float key = max(0.0, dot(n, toSun)) * open, sky = 0.5 + 0.5 * n.z, side = max(0.0, dot(n, normalize(vec3(-0.8, -0.35, 0.25))));
-  vec3 c = color * (0.30 * sky + 0.16 + 0.78 * key + 0.16 * side);
-  c += 0.10 * open * pow(max(0.0, dot(n, normalize(look + toSun))), 26.0);
+  if (floorOnly > 0.5) { ink = vec4(0.03, 0.06, 0.12, 0.3 * (1.0 - 0.5 * (light(n, 0.0016) + light(n, 0.0062))) * smoothstep(1.0, 0.55, length(world.xy) / floorOnly)); return; }
+  // Soft like modeling clay: the light creeps a little around the edge, and the rim glows.
+  float open = light(n, 0.0011), sun = dot(n, toSun), key = mix(max(0.0, sun), max(0.0, (sun + 0.4) / 1.4), 0.35) * open;
+  float sky = 0.5 + 0.5 * n.z, side = max(0.0, dot(n, normalize(vec3(-0.8, -0.35, 0.25)))), rim = pow(1.0 - max(0.0, dot(n, look)), 3.0);
+  vec3 c = color * (0.30 * sky + 0.16 + 0.78 * key + 0.14 * side) + (0.35 * color + 0.035) * rim * (0.35 + 0.65 * sky);
+  c += 0.07 * open * pow(max(0.0, dot(n, normalize(look + toSun))), 14.0) + 0.05 * open * pow(max(0.0, dot(n, normalize(look + toSun))), 60.0);
   ink = vec4(pow(c, vec3(1.0 / 2.2)), 1.0);
 }`;
 
 const SHADOW = `#version 300 es
-in vec3 at; uniform mat4 sun, pose; uniform float thin; void main() { gl_Position = sun * pose * vec4(at.xy, at.z * thin, 1.0); }`;
+in vec3 at; uniform mat4 sun, pose; uniform float thin;${SQUISH}
+void main() { vec3 n = vec3(0.0); vec4 p = pose * vec4(at.xy, at.z * thin, 1.0); gl_Position = sun * vec4(squish(n, p.xyz, at.z * thin), 1.0); }`;
 const NOTHING = `#version 300 es
 precision lowp float; void main() {}`;
 
@@ -43,7 +58,9 @@ const linear = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) 
 const times = (a, b) => Float32Array.from({ length: 16 }, (_, i) => [0, 1, 2, 3].reduce((sum, k) => sum + a[k * 4 + (i % 4)] * b[(i & ~3) + k], 0));
 const minus = (a, b) => a.map((v, i) => v - b[i]);
 const unit = (a) => { const n = Math.hypot(...a) || 1; return a.map((v) => v / n); };
+const upOf = ({ turn }) => turn.map((row) => row[2]);
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
 
 function lookAt(from, to) {
@@ -57,9 +74,9 @@ function perspective(angle, aspect, near, far) {
 const flat = (r, near, far) => Float32Array.from([1 / r, 0, 0, 0, 0, 1 / r, 0, 0, 0, 0, -2 / (far - near), 0, 0, 0, -(far + near) / (far - near), 1]);
 
 export class View {
-  constructor(canvas, { onSpin } = {}) {
+  constructor(canvas, { onTouch } = {}) {
     this.canvas = canvas;
-    this.onSpin = onSpin || (() => {});
+    this.onTouch = onTouch || (() => {});
     const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, preserveDrawingBuffer: true });
     this.gl = gl;
     this.works = !!gl;
@@ -82,6 +99,7 @@ export class View {
     this.spin = 0.42;
     this.lift = 0.3;
     this.zoom = 1;
+    this.dent = null;           // { at, up, deep, speed, held } while a blob is squished
     this.floor = this.load(new Float32Array([-1, -1, 0, 0, 0, 1, 1, -1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, -1, -1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, -1, 1, 0, 0, 0, 1]));
     this.listen();
     new ResizeObserver(() => this.draw()).observe(canvas);
@@ -162,6 +180,81 @@ export class View {
     this.draw();
   }
 
+  // Blows the flat shapes up, with a little bounce at the end. `show` hears how round they are.
+  inflate(show) {
+    if (!this.works || !this.parts.length || calm()) return;
+    const start = performance.now() + 350, step = (now) => {
+      if (this.blowing !== step) return;
+      const t = Math.max(0, now - start) / 1000;
+      this.puff(t > 1.3 ? 1 : 1 - Math.exp(-5.5 * t) * Math.cos(6 * t));
+      show(Math.min(1, this.round));
+      if (t > 1.3) this.blowing = null; else requestAnimationFrame(step);
+    };
+    this.blowing = step;
+    this.puff(0);
+    show(0);
+    requestAnimationFrame(step);
+  }
+
+  // The spot under the pointer, and which way is up for the blob there.
+  spot(x, y) {
+    const { seen, canvas: { clientWidth: w, clientHeight: h } } = this;
+    if (!seen) return null;
+    const { from, angle, thin, poses } = seen, z = unit(minus(from, this.center)), right = unit(cross([0, 0, 1], z)), up = cross(z, right), tall = Math.tan(angle / 2);
+    const ray = unit([0, 1, 2].map((k) => -z[k] + right[k] * ((2 * x) / w - 1) * tall * (w / h) + up[k] * (1 - (2 * y) / h) * tall));
+    let near = Infinity, hit = null;
+    this.parts.forEach((part, n) => {
+      const { mesh, turn } = part;
+      // Into the part's own space, where its triangles are.
+      const into = (v, k) => turn[0][k] * v[0] + turn[1][k] * v[1] + turn[2][k] * v[2], off = [0, 1, 2].map((k) => from[k] - poses[n][12 + k]), [ox, oy, oz] = [into(off, 0), into(off, 1), into(off, 2) / thin[n]], [dx, dy, dz] = [into(ray, 0), into(ray, 1), into(ray, 2) / thin[n]];
+      for (let i = 0; i < mesh.length; i += 18) {
+        const ax = mesh[i] - ox, ay = mesh[i + 1] - oy, az = mesh[i + 2] - oz, ux = mesh[i + 6] - ox - ax, uy = mesh[i + 7] - oy - ay, uz = mesh[i + 8] - oz - az, vx = mesh[i + 12] - ox - ax, vy = mesh[i + 13] - oy - ay, vz = mesh[i + 14] - oz - az;
+        const px = dy * vz - dz * vy, py = dz * vx - dx * vz, pz = dx * vy - dy * vx, det = ux * px + uy * py + uz * pz;
+        if (Math.abs(det) < 1e-9) continue;
+        const a = -(ax * px + ay * py + az * pz) / det;
+        if (a < 0 || a > 1) continue;
+        const qx = az * uy - ay * uz, qy = ax * uz - az * ux, qz = ay * ux - ax * uy, b = (dx * qx + dy * qy + dz * qz) / det;
+        if (b < 0 || a + b > 1) continue;
+        const t = (vx * qx + vy * qy + vz * qz) / det;
+        if (t > 0 && t < near) { near = t; hit = part; }
+      }
+    });
+    return hit && !hit.whole ? { at: from.map((v, k) => v + near * ray[k]), up: upOf(hit) } : null;
+  }
+
+  // Press a blob in, and let it wobble back when the finger lifts.
+  press(x, y) {
+    const spot = this.works && this.spot(x, y);
+    if (!spot) return false;
+    this.dent = { ...spot, deep: 0, speed: 0, held: true };
+    this.onTouch();
+    this.wobble();
+    return true;
+  }
+
+  let() {
+    if (this.dent) this.dent.held = false;
+  }
+
+  wobble() {
+    if (this.wobbling) return;
+    let before = performance.now();
+    const step = (now) => {
+      const { dent } = this, loose = dent && !dent.held && !calm();
+      for (let left = Math.min(0.05, (now - before) / 1000); dent && left > 0; left -= 0.004) {
+        dent.speed += 0.004 * ((loose ? 420 : 700) * ((dent.held ? 1 : 0) - dent.deep) - (loose ? 9 : 46) * dent.speed);
+        dent.deep += 0.004 * dent.speed;
+      }
+      before = now;
+      if (dent && !dent.held && Math.abs(dent.deep) < 0.004 && Math.abs(dent.speed) < 0.06) this.dent = null;
+      this.draw();
+      this.wobbling = !!this.dent;
+      if (this.dent) requestAnimationFrame(step);
+    };
+    this.wobbling = true;
+    requestAnimationFrame(step);
+  }
+
   pull(apart) {
     this.apart = apart;
     this.draw();
@@ -192,6 +285,14 @@ export class View {
     const turned = this.spin - 0.75, toSun = unit([Math.sin(turned), -Math.cos(turned), 1.15]), wide = reach * 1.7;
     const sun = times(flat(wide, 0, 6 * reach), lookAt(this.center.map((v, k) => v + 3 * reach * toSun[k]), this.center));
 
+    this.seen = { from, angle, poses, thin: this.parts.map(thin) };
+    // Only blobs on the same side give. The plate and the base stay stiff.
+    const { dent } = this, squish = ({ at }, part) => {
+      const soft = dent && part && !part.whole && dot(upOf(part), dent.up) > 0.5;
+      gl.uniform4f(at('poke'), ...(dent?.at || [0, 0, 0]), soft ? 0.55 * dent.deep : 0);
+      gl.uniform4f(at('push'), ...(dent?.up || [0, 0, 1]), 0.2 * this.radius);
+    };
+
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame);
@@ -202,6 +303,7 @@ export class View {
     this.parts.forEach((p, i) => {
       gl.uniformMatrix4fv(this.dark.at('pose'), false, poses[i]);
       gl.uniform1f(this.dark.at('thin'), thin(p));
+      squish(this.dark, p);
       gl.bindVertexArray(p.vao);
       gl.drawArrays(gl.TRIANGLES, 0, p.count);
     });
@@ -221,12 +323,14 @@ export class View {
     this.parts.forEach((part, i) => {
       gl.uniformMatrix4fv(at('pose'), false, poses[i]);
       gl.uniform1f(at('thin'), thin(part));
+      squish(this.main, part);
       gl.uniform3fv(at('color'), part.color);
       gl.bindVertexArray(part.vao);
       gl.drawArrays(gl.TRIANGLES, 0, part.count);
     });
     const ground = 2.4 * reach;
     gl.uniform1f(at('thin'), 1);
+    squish(this.main, null);
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.uniform1f(at('floorOnly'), ground);
@@ -238,25 +342,30 @@ export class View {
 
   listen() {
     const { canvas } = this, fingers = new Map();
-    let gap = 0;
+    let gap = 0, still = null;       // `still` is where a finger went down, until it moves
     const turn = (dx, dy) => {
       this.spin -= dx * 0.008;
       this.lift = Math.min(1.5, Math.max(-0.1, this.lift + dy * 0.006));
-      this.onSpin();
       this.draw();
     };
     const zoom = (by) => { this.zoom = Math.min(2.5, Math.max(0.3, this.zoom * by)); this.draw(); };
-    canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });
+    canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; still = fingers.size === 1 && this.press(e.offsetX, e.offsetY) ? [e.clientX, e.clientY] : null; if (!still) this.let(); });
     canvas.addEventListener('pointermove', (e) => {
       const was = fingers.get(e.pointerId);
       if (!was) return;
+      if (still) {
+        // A finger that presses shakes a little. Only a real drag turns the sculpture.
+        if (Math.hypot(e.clientX - still[0], e.clientY - still[1]) < 5) return;
+        still = null;
+        this.let();
+      }
       fingers.set(e.pointerId, [e.clientX, e.clientY]);
       if (fingers.size === 1) return turn(e.clientX - was[0], e.clientY - was[1]);
       const [a, b] = [...fingers.values()], now = Math.hypot(a[0] - b[0], a[1] - b[1]);
       if (gap) zoom(gap / now);
       gap = now;
     });
-    for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, (e) => { fingers.delete(e.pointerId); gap = 0; });
+    for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, (e) => { fingers.delete(e.pointerId); gap = 0; still = null; this.let(); });
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false });
     canvas.addEventListener('keydown', (e) => {
       const step = { ArrowLeft: [18, 0], ArrowRight: [-18, 0], ArrowUp: [0, 14], ArrowDown: [0, -14] }[e.key];

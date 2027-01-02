@@ -4,8 +4,8 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { openEdges, triangles } from '../site/js/files3d.js';
 import { find } from '../site/js/find.js';
 import { guess, shares } from '../site/js/match.js';
-import { estimate, PRINTERS } from '../site/js/plates.js';
-import { partsToPrint, sortPlates } from '../site/js/print-set.js';
+import { planFor } from '../site/js/plates.js';
+import { facts, partsToPrint } from '../site/js/print-set.js';
 import { fine, sculpt, START } from '../site/js/sculpture.js';
 import { BLACK, SPOOLS } from '../site/js/spools.js';
 import { hanging, library, middleOf, placed, thinLines } from './helpers.js';
@@ -18,8 +18,8 @@ for (const { name, shape } of workerData) {
   const readings = found.shapes.map(({ hex }) => [shares(guess(hex, SPOOLS))]);
   const set = { ...START, shape, ...(shape === 'hills' ? { size: 150 } : {}) }, made = sculpt(K, found, readings, set, fine(set.size), { must: readings.map((_, i) => i) });
 
-  const cost = (laid, id) => laid.map((p) => estimate(p.items.map((i) => ({ ...i, area: i.solid.surfaceArea(), volume: i.solid.volume() })), id));
-  const plates = Object.fromEntries(Object.entries(PRINTERS).filter(([id]) => id !== 'other').map(([id, printer]) => { const { plates: laid, tooBig } = sortPlates(partsToPrint(made, readings.map((_, i) => SPOOLS[i % SPOOLS.length]), BLACK), printer); return [id, { plates: laid.length, tooBig: tooBig.length, hours: cost(laid, id).reduce((n, c) => n + c.minutes, 0) / 60, grams: cost(laid, id).reduce((n, c) => n + c.grams, 0) }]; }));
+  const known = new Map(), items = partsToPrint(made, readings.map((_, i) => SPOOLS[i % SPOOLS.length]), BLACK).map((i) => ({ ...i, ...(known.get(i.solid) || known.set(i.solid, facts(i.solid, true)).get(i.solid)) }));
+  const plates = Object.fromEntries(['u1', 'mk4', 'both'].map((id) => { const { plates: laid, tooBig, done } = planFor(items, id); return [id, { plates: laid.length, tooBig: tooBig.length, hours: done / 60, grams: laid.reduce((n, p) => n + p.grams, 0) }]; }));
   const [x, , z] = middleOf(made.parts.map(placed)), base = made.parts.find((p) => p.id === 'base'), box = base && placed(base).boundingBox();
   parentPort.postMessage({
     name, shape, looking, shapes: found.shapes.length, blobs: made.areas.length, plates,

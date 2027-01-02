@@ -4,7 +4,7 @@
 import { toHex, toLinearByte } from './color.js';
 import { distanceTo, islands, opened } from './grid.js';
 import { NONE, pack } from './shapemap.js';
-import { calm, labOf, patches, shapesFrom, sharp, unlike } from './regions.js';
+import { calm, inLight, labOf, patches, shapesFrom, sharp, unlike } from './regions.js';
 
 const OUT = NONE;
 export const MOST = 12;         // shapes, unless someone asks for more or fewer
@@ -134,6 +134,32 @@ function backdrop({ w, h, lab }, map, shapes, look) {
   });
 }
 
+// The shadow under a piece and the spots where it meets the table: a small shape at the edge, as
+// low as the table, in the color the table has right next to it or that color in less light.
+function tableBits({ w, h, lab }, map, shapes, height) {
+  const LOOK = 7, ways = [[1, 0], [-1, 0], [0, 1], [0, -1]], of = shapes.map(() => ({ n: 0, up: 0, edge: 0, out: 0, beside: [0, 0, 0], spots: 0 }));
+  for (let k = 0; k < w * h; k++) {
+    const s = of[map[k]], x = k % w, y = (k - x) / w;
+    if (!s) continue;
+    s.n++;
+    s.up += height[k];
+    for (const [dx, dy] of ways) {
+      const at = (n) => (x + n * dx < 0 || x + n * dx >= w || y + n * dy < 0 || y + n * dy >= h ? -1 : k + n * (dy * w + dx)), next = at(1), past = at(LOOK);
+      if (next < 0 || map[next] === map[k]) continue;
+      s.edge++;
+      if (map[next] !== OUT) continue;
+      s.out++;
+      if (past >= 0 && map[past] === OUT) { s.spots++; lab.forEach((c, i) => { s.beside[i] += c[past]; }); }
+    }
+  }
+  return shapes.flatMap(({ share, color }, i) => {
+    const s = of[i];
+    if (share > 0.04 || !s.spots || s.up > 0.25 * s.n || s.out < 0.35 * s.edge) return [];
+    const table = s.beside.map((v) => v / s.spots), { d, shade } = inLight(color, table);
+    return color[0] < table[0] + 4 && (d < 7 || shade > 0.3) ? [i] : [];
+  });
+}
+
 // The paint of a shape as it would look in good light. Shade and glare both dull
 // a color, so the clearer half of it counts.
 export function paintOf({ data }, spots) {
@@ -177,7 +203,7 @@ export function shapeAt({ w, h, lab }, { x, y }) {
 
 // how: 'piece' keeps what the network saw, 'whole' keeps the whole picture. `ring` is a
 // mask of what someone drew a line around. More shapes means smaller differences count.
-export function find(picture, { seen = null, both = null, how = 'whole', ring = null, most = MOST, stop = 15 * Math.min(2, Math.max(0.5, (MOST / most) ** 1.3)), ready = prepare(picture) } = {}) {
+export function find(picture, { seen = null, both = null, height = null, how = 'whole', ring = null, most = MOST, stop = 15 * Math.min(2, Math.max(0.5, (MOST / most) ** 1.3)), ready = prepare(picture) } = {}) {
   const { w, h, lab } = ready, look = seen && lookup(picture, seen);
   let mask = how === 'piece' && look ? pieceOf(ready, look, both && lookup(picture, both)) : null;
   if (ring) {
@@ -194,7 +220,7 @@ export function find(picture, { seen = null, both = null, how = 'whole', ring = 
   left.sort((a, b) => b.n - a.n);
   const place = new Map(left.map((s, i) => [s.id, i])), map = Uint8Array.from(labels, (v) => (!keep || keep[v] ? place.get(top(v)) : OUT));
   if (look) { const much = averages(map.map((v) => (v === OUT ? left.length : v)), left.length + 1, look); left.forEach((s, i) => { s.look = much[i]; }); }
-  const behind = keep ? [] : backdrop(ready, map, left, look);
+  const behind = !keep ? backdrop(ready, map, left, look) : height && mask !== ring ? tableBits(ready, map, left, lookup(picture, height)) : [];
   if (behind.length && behind.length < left.length) for (let k = 0; k < map.length; k++) if (behind.includes(map[k])) map[k] = OUT;
   const used = left.map((_, i) => i).filter((i) => behind.length === left.length || !behind.includes(i)), at = new Map(used.map((v, i) => [v, i]));
   for (let k = 0; k < map.length; k++) if (map[k] !== OUT) map[k] = at.get(map[k]);

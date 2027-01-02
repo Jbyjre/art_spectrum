@@ -139,7 +139,11 @@ export class Shelf {
   }
   write(steps) {
     clearTimeout(steps.timer);
-    steps.writing = (steps.writing || Promise.resolve()).then(() => (steps.dirty ? this.put(steps) : true));
+    steps.writing = (steps.writing || Promise.resolve()).then(async () => {
+      if (!steps.dirty) return true;
+      steps.busy = true;
+      try { return await this.put(steps); } finally { steps.busy = false; }
+    });
     return steps.writing;
   }
   async put(steps) {
@@ -225,19 +229,24 @@ export class Shelf {
   }
 
   // The page is closing and the database may not finish in time. The simple storage does,
-  // so the last change goes there, and `adopt` puts it in its place the next time.
+  // so the last change goes there, and `adopt` puts it in its place the next time. That also
+  // goes for a change that is being written right now, because closing cuts it off.
   leave(steps) {
-    if (!steps?.dirty || !steps.work.photo) return true;
+    if (!(steps?.dirty || steps?.busy) || !steps.work.photo) return true;
     const { id, turn, past, now, next } = steps, big = (uses) => Object.fromEntries([...uses].filter((n) => !steps.stored.has(n)).map((n) => [n, steps.big[n]]));
     return keep(LEFT, JSON.stringify({ id, turn, tab: TAB, past, now, next, big: big(steps.uses) })) || keep(LEFT, JSON.stringify({ id, turn, tab: TAB, now, big: big(now.uses) }));
   }
+  // The browser can bring a closed page back to life, for example with its Back button. Then the
+  // page goes on by itself, and its last change must not come back later on top of newer ones.
+  back(steps) { forget(LEFT); return this.write(steps); }
   async adopt() {
     const left = kept(LEFT);
     forget(LEFT);
     if (left?.now?.packed) {
       const steps = (this.cards.has(left.id) && await this.read(left.id)) || new History({ id: left.id }), card = this.cards.get(left.id);
       const mine = !card || card.turn === left.turn || card.tab === left.tab;
-      if (steps.now.packed !== left.now.packed) {
+      const wentOn = card?.tab === left.tab && card.turn > left.turn + 1;
+      if (!wentOn && steps.now.packed !== left.now.packed) {
         for (const [n, long] of Object.entries(left.big || {})) steps.big[n] = long;
         const work = steps.open(left.now);
         if (work.photo) {
