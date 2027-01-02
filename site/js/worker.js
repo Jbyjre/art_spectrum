@@ -4,7 +4,7 @@ import init from '../vendor/manifold.js';
 import { Problem } from './bands.js';
 import { roomiest } from './areas.js';
 import { triangles } from './files3d.js';
-import { artIn, twice, warmUp } from './eye.js';
+import { artIn, deepIn, twice, warmUp } from './eye.js';
 import { closer, find, prepare, shapeAt } from './find.js';
 import { dipsFor, owner, rowsFor } from './marks.js';
 import { shaded, shadedSkin } from './mesh.js';
@@ -12,6 +12,7 @@ import { flatLayers, toDXF, toSVG } from './outlines.js';
 import { partsList } from './parts-list.js';
 import { PRINTERS } from './plates.js';
 import { fileName, namePlates, partsToPrint, printSet, sortPlates } from './print-set.js';
+import { carried, reach } from './reach.js';
 import { fine, quick, sculpt } from './sculpture.js';
 import { within } from './shapemap.js';
 import { fullName } from './spools.js';
@@ -86,10 +87,17 @@ export function blob({ area: which, marks, live }) {
   return { mesh: shadedSkin(mine.face(dipsFor(frame, mine, here.filter((m) => m.kind !== 'paint'), all.filter((m) => m.kind === 'paint')))) };
 }
 
-// What the network saw in the last few pictures. Asking for more shapes, or drawing a line
+// What the networks saw in the last few pictures. Asking for more shapes, or drawing a line
 // around the piece, needs no new look.
 const looks = new Map();
 const markOf = ({ width, height, data }) => { let n = 2166136261; for (let k = 0; k < data.length; k++) n = Math.imul(n ^ data[k], 16777619); return `${width} ${height} ${n}`; };
+function knownOf(key) {
+  const known = looks.get(key) || {};
+  looks.delete(key);
+  looks.set(key, known);
+  if (looks.size > 6) looks.delete(looks.keys().next().value);
+  return known;
+}
 
 // The same goes for the patches of one color in the picture it worked on last.
 let patched = { key: '', ready: null };
@@ -99,20 +107,37 @@ function patchesOf(picture) {
   return patched.ready;
 }
 
-// Finds the art in a picture and the shapes in the art. `how` is empty until
-// someone says which one it is, so then the network decides.
-// With `zoom` the answer can be only a crop around the piece, to look at again from closer by.
-export async function seek({ picture, how = '', ring = null, most, zoom = false }, see = artIn) {
-  const key = see === artIn && markOf(picture), known = (key && looks.get(key)) || {};
-  let blind = false;
+// Where the whole piece is. When the page looks from closer by, it starts with what it found in
+// the `wide` picture. A flat piece has no depth to go by, so there the network that spots the
+// art looks twice, at the picture and at the mirror image of it.
+async function whole(picture, known, { wide, see, deep, key }) {
+  if (deep) try {
+    const once = { ...known.once, both: known.once.look }, box = wide && Object.values(wide.box).join(), far = wide && (await looked(wide.picture, { how: 'piece', see, deep, key })).seen;
+    known.deep ||= await deep(picture);
+    if (!known.stands || known.box !== box) Object.assign(known, { stands: reach(far ? carried(once, far, wide.box) : once, known.deep), box });
+    if (known.stands.jump) return known.stands;
+  } catch (problem) { console.error(problem); }
+  return known.twice ||= await twice(picture, known.once, see);
+}
+
+// What is art in a picture. `how` is empty until someone says which one it is, so then the
+// network decides.
+async function looked(picture, { how, wide = null, see, deep, key }) {
+  const known = key ? knownOf(markOf(picture)) : {};
+  let blind = false, seen = null;
   try { known.once ||= await see(picture); } catch (problem) { console.error(problem); blind = true; }
   const kind = how || (known.once && known.once.whole <= 0 ? 'piece' : 'whole');
-  if (known.once && kind === 'piece') try { known.twice ||= await twice(picture, known.once, see); } catch (problem) { console.error(problem); }
-  const seen = (kind === 'piece' && known.twice) || known.once || null;
-  if (key) { looks.delete(key); looks.set(key, known); if (looks.size > 4) looks.delete(looks.keys().next().value); }
+  if (known.once && kind === 'piece') try { seen = await whole(picture, known, { wide, see, deep, key }); } catch (problem) { console.error(problem); }
+  return { kind, seen: seen || known.once || null, blind };
+}
+
+// Finds the art in a picture and the shapes in the art. With `zoom` the answer can be only a
+// crop around the piece, to look at again from closer by.
+export async function seek({ picture, wide = null, how = '', ring = null, most, zoom = false }, see = artIn, deep = see === artIn ? deepIn : null) {
+  const { kind, seen, blind } = await looked(picture, { how, wide, see, deep, key: see === artIn });
   const near = zoom && seen && !ring && kind === 'piece' && closer(seen.look, seen.both);
   if (near) return { closer: near, sure: Math.abs(seen.whole) > 0.8 };
-  const ready = patchesOf(picture), found = find(picture, { seen: seen?.look, both: seen?.both, how: kind, ring: ring && within(picture, ring), most, ready });
+  const ready = patchesOf(picture), found = find(picture, { seen: seen?.look, both: seen?.both, height: seen?.height, how: kind, ring: ring && within(picture, ring), most, ready });
   const { width, height, labels, shapes, lost } = found;
   return { width, height, labels, shapes, lost, how: ring ? 'ring' : found.how, sure: !!how || !!ring || Math.abs(seen?.whole ?? 0) > 0.8, blind, trouble: trouble(ready, found) };
 }

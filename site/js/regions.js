@@ -15,6 +15,19 @@ export function unlike(a, b, light = LIGHT) {
   return Math.sqrt(dl * dl + (dc / (1 + 0.02 * mid)) ** 2 + dh2 / (1 + 0.006 * mid) ** 2);
 }
 
+// On a piece with depth, the side away from the lamp is the same paint in less light. Less
+// light makes every color weaker by the same share, so `paint` compares two colors as if both
+// had the same light. Where the paint is the same and strong, light and dark count only half.
+// Brown could be beige in less light, and gray could be white, but it may just as well be
+// another paint. Only on a `rough` gray surface, which has light and dark spots of its own,
+// it is more likely the same one.
+export function inLight(a, b, light = LIGHT, rough = 0) {
+  const same = (a[0] + b[0]) / 2 + 16, [p, q] = [a, b].map((c) => [0, (c[1] * same) / (c[0] + 16), (c[2] * same) / (c[0] + 16)]), paint = unlike(p, q);
+  const full = Math.max(Math.hypot(a[1], a[2]), Math.hypot(b[1], b[2])), much = (v) => Math.min(1, Math.max(0, v));
+  const strong = Math.max(rough * much((16 - full) / 6), much((Math.hypot(...(a[0] > b[0] ? a : b).slice(1)) - 30) / 20)), shade = Math.exp(-((paint / 4) ** 2));
+  return { d: Math.hypot(paint, light * (1 - 0.5 * strong * shade) * (a[0] - b[0])), shade };
+}
+
 export function labOf({ width: w, height: h, data }) {
   const out = [0, 1, 2].map(() => new Float32Array(w * h));
   for (let k = 0; k < w * h; k++) { const c = toLab(data[4 * k], data[4 * k + 1], data[4 * k + 2]); out[0][k] = c[0]; out[1][k] = c[1]; out[2][k] = c[2]; }
@@ -133,13 +146,13 @@ class Queue {
 // labels: the patch at every pixel. `keep` says which patches are part of the art.
 // Returns the shapes left, and every join on the way in order.
 export function shapesFrom(lab, w, h, labels, count, { keep = null, stop = 15, most = 12, least = 0.0012, light = LIGHT, solid = false } = {}) {
-  const [L, A, B] = lab, all = Array.from({ length: count }, (_, id) => ({ id, n: 0, sum: [0, 0, 0], near: new Map(), age: 0, gone: false, in: !keep || keep[id] }));
-  for (let k = 0; k < w * h; k++) { const r = all[labels[k]]; r.n++; r.sum[0] += L[k]; r.sum[1] += A[k]; r.sum[2] += B[k]; }
+  const apart = solid ? (a, b, rough) => inLight(a, b, light, rough) : (a, b) => ({ d: unlike(a, b, light), shade: 1 }), [L, A, B] = lab, all = Array.from({ length: count }, (_, id) => ({ id, n: 0, sum: [0, 0, 0], lights: 0, near: new Map(), age: 0, gone: false, in: !keep || keep[id] }));
+  for (let k = 0; k < w * h; k++) { const r = all[labels[k]]; r.n++; r.sum[0] += L[k]; r.sum[1] += A[k]; r.sum[2] += B[k]; r.lights += L[k] * L[k]; }
   const edge = (p, q, pp, qq) => {
     const a = labels[p], b = labels[q];
     if (a === b || !all[a].in || !all[b].in) return;
     // Look one pixel further in on both sides, past the blurry edge itself.
-    const s = labels[pp] === a ? pp : p, t = labels[qq] === b ? qq : q, d = unlike([L[s], A[s], B[s]], [L[t], A[t], B[t]], light);
+    const s = labels[pp] === a ? pp : p, t = labels[qq] === b ? qq : q, { d } = apart([L[s], A[s], B[s]], [L[t], A[t], B[t]]);
     for (const [one, other] of [[a, b], [b, a]]) { const e = all[one].near.get(other) || { long: 0, sharp: 0 }; e.long++; e.sharp += d; all[one].near.set(other, e); }
   };
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
@@ -149,7 +162,7 @@ export function shapesFrom(lab, w, h, labels, count, { keep = null, stop = 15, m
   }
   let total = 0, alive = 0;
   for (const r of all) if (r.in && r.n) { total += r.n; alive++; }
-  const mean = (r) => r.sum.map((v) => v / r.n);
+  const mean = (r) => r.sum.map((v) => v / r.n), spread = (r) => Math.sqrt(Math.max(0, r.lights / r.n - (r.sum[0] / r.n) ** 2));
   // In a pale or dark picture small differences are all there is, so they count for more.
   const whole = [0, 1, 2].map((c) => all.reduce((sum, r) => sum + (r.in ? r.sum[c] : 0), 0) / total), varied = Math.sqrt(all.reduce((sum, r) => sum + (r.in && r.n ? r.n * unlike(mean(r), whole, light) ** 2 : 0), 0) / total), calmer = Math.min(1, Math.max(0.4, varied / 15));
   const weigh = (share) => Math.min(1.7, (share / 0.012) ** 0.42);
@@ -163,9 +176,10 @@ export function shapesFrom(lab, w, h, labels, count, { keep = null, stop = 15, m
     return around ** 2 > 26 * little.n && little.near.get(big.id).long > 0.4 * around;
   };
   const cost = (a, b) => {
-    const e = a.near.get(b.id), d = unlike(mean(a), mean(b), light), sharp = e.sharp / e.long, small = Math.min(a.n, b.n) / total;
-    // Shade on a round shape changes slowly. The edge of a shape is sudden.
-    const sudden = Math.min(1, (sharp + 1.5) / (d + 1.5));
+    const e = a.near.get(b.id), { d, shade } = apart(mean(a), mean(b), Math.min(1, Math.max(0, (Math.min(spread(a), spread(b)) - 5) / 3))), sharp = e.sharp / e.long, small = Math.min(a.n, b.n) / total;
+    // Shade on a round shape changes slowly, and so does the shine on it. The edge of a shape is
+    // sudden. A big area in a paler or stronger paint is a shape even where the two run together.
+    const sudden = Math.max((1 - shade) * Math.min(1, small / 0.05), Math.min(1, (sharp + 1.5) / (d + 1.5)));
     return small < least ? 0.02 * d * (small / least) : d * (0.35 + 0.65 * sudden) * weigh(small) * (solid && shaded(a, b) ? 0.4 : 1);
   };
   const queue = new Queue(), offer = (a, b) => queue.push({ cost: cost(a, b), a, b, age: a.age + b.age });
@@ -178,6 +192,7 @@ export function shapesFrom(lab, w, h, labels, count, { keep = null, stop = 15, m
     const [big, little] = a.n >= b.n ? [a, b] : [b, a];
     joins.push({ cost: one.cost, into: big.id, from: little.id, n: little.n, color: mean(little), next: mean(big) });
     big.n += little.n;
+    big.lights += little.lights;
     big.sum = big.sum.map((v, c) => v + little.sum[c]);
     little.gone = true;
     little.into = big.id;
