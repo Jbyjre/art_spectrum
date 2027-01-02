@@ -696,9 +696,9 @@ describe('the page', { concurrency: 3 }, () => {
     await page.click('#sensor-box button');
     await page.waitForSelector('#while-on:not([hidden])');
     await overTable(page);
-    await arrow(page);
+    await page.waitForFunction(() => /^Next: .+slide from the dot to the arrow/.test(document.getElementById('rub-now').textContent));
     await page.waitForTimeout(900);
-    await page.evaluate(() => pico.slide({ seconds: 1.6, bumps: waves(12, 1.5), paint: () => 'gray' }));
+    await page.evaluate(() => pico.slide({ seconds: 2.7, bumps: waves(12, 1.5), paint: () => 'gray' }));
     await page.waitForFunction(() => document.querySelectorAll('.mark-row').length === 1);
     await page.click('#tab-print');
     await page.waitForFunction(() => /^1 of \d+ parts are scanned\. The other \d+ get the pattern everywhere\.$/.test(document.getElementById('scan-state').textContent));
