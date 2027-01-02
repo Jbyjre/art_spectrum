@@ -6,6 +6,9 @@ import { VERSION } from './version.js';
 
 export class Stopped extends Problem {}
 
+// How long a helper gets to say that it's here. Every next one gets twice as long, for a slow internet.
+const ON_ITS_WAY = 20000, NOT_HERE = "The part of the page that makes shapes didn't load. Check the internet and reload the page.";
+
 export class Helper {
   // `fresh` is called when a new one took over, because it knows nothing of what came before.
   // One with `rest` goes away when it had nothing to do for that long, to give its memory
@@ -19,9 +22,11 @@ export class Helper {
   begin() {
     const worker = new Worker('js/worker.js', { type: 'module', name: this.name });
     this.worker = worker;
+    let here = false;
+    setTimeout(() => { if (!here && worker === this.worker) this.fell(new Problem(NOT_HERE), this.job); }, ON_ITS_WAY * 2 ** this.falls);
     worker.onmessage = ({ data: { id, answer, problem, known, now, version } }) => {
       if (worker !== this.worker) return;
-      if (version) { this.old = version !== VERSION; return; }
+      if (version) { here = true; this.old = version !== VERSION; return; }
       if (!this.job || id !== this.job.id) return;
       const one = this.job;
       if (now) { one.now?.(now); return; }
@@ -31,7 +36,7 @@ export class Helper {
       if (problem) one.fail(new Problem(problem)); else { this.falls = 0; one.done(answer); }
       this.next();
     };
-    worker.onerror = () => { if (worker === this.worker) this.fell(new Problem("The part of the page that makes shapes didn't load. Check the internet and reload the page."), this.job); };
+    worker.onerror = () => { if (worker === this.worker) this.fell(new Problem(NOT_HERE), this.job); };
   }
 
   // One job at a time, in order, or `first` when someone is waiting for it. `now` hears how
