@@ -17,7 +17,7 @@ before(() => Promise.all(Array.from({ length: crews }, (_, n) => new Promise((do
 
 for (const job of jobs) {
   test(`${id(job)}: blobs that print`, (t) => {
-    const r = told.get(id(job)), { u1, mk4 } = r.plates;
+    const r = told.get(id(job)), { u1, mk4, both } = r.plates;
     t.diagnostic(`${r.blobs} blobs, found in ${(r.looking / 1000).toFixed(1)} s, ${u1.hours.toFixed(1)} h on the U1, ${mk4.hours.toFixed(1)} h on the MK4, ${Math.round(u1.grams)} g, ${r.pins} pins, narrowest blob ${(2 * r.room).toFixed(0)} mm, ${(100 * r.thin).toFixed(1)}% thin lines`);
     assert.ok(r.blobs >= 1 && r.blobs <= 17, `${r.blobs} blobs`);
     assert.deepEqual(r.broken, [], 'every part is one closed piece');
@@ -27,6 +27,6 @@ for (const job of jobs) {
     assert.ok(r.thin < 0.02, `${(100 * r.thin).toFixed(1)}% of the lace is under 0.8 mm`);
     assert.ok(r.most < 12 && r.floating === 0, `${r.most.toFixed(1)} mm² hangs, ${r.floating} parts start in the air`);
     assert.ok(r.steady, 'it stands');
-    for (const p of [u1, mk4]) assert.ok(p.tooBig === 0 && p.plates <= Math.max(14, r.shapes + 2) && p.hours < 40, JSON.stringify(p));
+    for (const p of [u1, mk4, both]) assert.ok(p.tooBig === 0 && p.plates <= Math.max(14, r.shapes + 2) && p.hours < 40, JSON.stringify(p));
   });
 }

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { openEdges, triangles } from '../site/js/files3d.js';
-import { layPlates, PRINTERS } from '../site/js/plates.js';
-import { fileName, namePlates, partsToPrint, printSet, sortPlates } from '../site/js/print-set.js';
+import { layPlates, planFor, PRINTERS } from '../site/js/plates.js';
+import { facts, fileName, namePlates, partsToPrint, printSet } from '../site/js/print-set.js';
+import { settingsFor } from '../site/js/slicers.js';
 import { whole } from '../site/js/solids.js';
 import { quick, sculpt, START } from '../site/js/sculpture.js';
 import { BLACK, SPOOLS } from '../site/js/spools.js';
@@ -113,25 +115,67 @@ test('nothing is drawn when no color covers enough', async () => {
   assert.equal(sculpt(K, empty, readings, START, quick(170)), null);
 });
 
-test('plates hold one filament each, inside the bed, with room between parts', async () => {
-  const made = await build({}), rolls = SPOOLS.slice(0, 4), items = partsToPrint(made, rolls, BLACK);
-  for (const [id, printer] of Object.entries(PRINTERS)) {
-    const { plates, tooBig } = sortPlates(items, printer);
-    assert.equal(tooBig.length, 0, id);
-    assert.equal(plates.reduce((n, p) => n + p.items.length, 0), items.length);
+// Where a part lies on its plate, as [left, front, right, back].
+const lying = ({ box: { min, max }, at: [x, y], turn }) => {
+  const ways = [([a, b]) => [a, b], ([a, b]) => [-b, a], ([a, b]) => [-a, -b], ([a, b]) => [b, -a]], [p, q] = [min, max].map(ways[turn]);
+  return [x + Math.min(p[0], q[0]), y + Math.min(p[1], q[1]), x + Math.max(p[0], q[0]), y + Math.max(p[1], q[1])];
+};
+
+test('a plan for every printer: all parts once, inside the bed and apart, and no more colors than toolheads', async () => {
+  const made = await build({}), rolls = SPOOLS.slice(0, 4), items = partsToPrint(made, rolls, BLACK), known = new Map();
+  const ready = items.map((i) => ({ ...i, ...(known.get(i.solid) || known.set(i.solid, facts(i.solid, true)).get(i.solid)) }));
+  const done = {};
+  for (const id of Object.keys(PRINTERS)) {
+    const { plates, tooBig, done: end } = planFor(ready, id);
+    done[id] = end;
+    assert.equal(tooBig.length, 0, `${id}: everything fits`);
+    assert.deepEqual(plates.flatMap((p) => p.items.map((i) => i.name)).sort(), items.map((i) => i.name).sort(), `${id}: every part once`);
     for (const plate of plates) {
-      const boxes = plate.items.map(({ box: { min, max }, at: [x, y], turned }) => (turned ? [x - max[1], y + min[0], x - min[1], y + max[0]] : [x + min[0], y + min[1], x + max[0], y + max[1]]));
-      boxes.forEach((a, i) => {
-        assert.ok(a[0] > 5 && a[1] > 5 && a[2] < printer.bed[0] - 5 && a[3] < printer.bed[1] - 5, `${id}: inside the bed`);
-        boxes.slice(i + 1).forEach((b) => assert.ok(a[2] + 5 < b[0] || b[2] + 5 < a[0] || a[3] + 5 < b[1] || b[3] + 5 < a[1], `${id}: apart`));
+      const { bed: [wide, deep], tools } = PRINTERS[plate.printer], used = new Set(plate.items.map((i) => i.roll)), K = plate.items[0].solid;
+      assert.ok(used.size <= tools && plate.heads.length === tools && [...used].every((roll) => plate.heads.includes(roll)), `${id}: a toolhead for each color`);
+      const shapes = plate.items.map((i) => ({ at: lying(i), flat: i.solid.project().rotate(90 * i.turn).translate(i.at) }));
+      shapes.forEach(({ at: [x0, y0, x1, y1], flat }, i) => {
+        assert.ok(x0 >= 5 && y0 >= 5 && x1 <= wide - 5 && y1 <= deep - 5, `${id}: ${plate.items[i].name} is inside the bed`);
+        if (used.size > 1) assert.ok(x1 <= wide - 55 || y1 <= deep - 55, `${id}: ${plate.items[i].name} leaves the corner for the tower free`);
+        const roomy = flat.offset(4, 'Round');
+        shapes.slice(i + 1).forEach((other, k) => assert.ok(roomy.intersect(other.flat).area() < 1, `${id}: ${plate.items[i].name} and ${plate.items[i + 1 + k].name} lie apart`));
       });
+      assert.ok(K && plate.minutes > 1 && plate.grams > 0.5);
     }
+    // Two printers run at the same time, and each has one plate after the other.
+    for (const printer of new Set(plates.map((p) => p.printer))) plates.filter((p) => p.printer === printer).reduce((free, p) => { assert.ok(p.start >= free, `${id}: one plate at a time`); return p.start + p.minutes; }, 0);
+    assert.ok(Math.abs(end - Math.max(...plates.map((p) => p.start + p.minutes))) < 0.01);
   }
+  assert.ok(done.both < 0.75 * Math.min(done.u1, done.mk4), `two printers are faster: ${Object.entries(done).map(([id, m]) => `${id} ${Math.round(m)}`).join(', ')} minutes`);
+});
+
+test('the print files carry the settings each printer needs, and name the right toolhead for every part', async () => {
+  const made = await build({}), items = partsToPrint(made, SPOOLS.slice(0, 4), BLACK).map((i) => ({ ...i, ...facts(i.solid, true) })), own = readFileSync(new URL('../site/vendor/mk4.txt', import.meta.url), 'utf8');
+  const [u1, mk4, other] = ['u1', 'mk4', 'other'].map((id) => { const [plate] = planFor(items, id).plates; return { plate, ...settingsFor({ ...plate, items: plate.items.map((i) => ({ ...i, mesh: triangles(i.solid) })) }, 'Plate 1', own) }; });
+  const text = ({ files }, name) => files.find(([file]) => file === `Metadata/${name}`)[1];
+
+  // Snapmaker Orca: one filament for each toolhead, and a list of what differs from its own preset.
+  const project = JSON.parse(text(u1, 'project_settings.config')), { heads } = u1.plate;
+  for (const key of ['filament_colour', 'filament_settings_id', 'filament_type', 'filament_diameter', 'nozzle_diameter']) assert.equal(project[key].length, 4, key);
+  assert.deepEqual(project.filament_colour, heads.map((roll) => (roll?.hex || '#ffffff').toUpperCase()));
+  for (const key of project.different_settings_to_system[0].split(';')) assert.ok(key in project, `${key} is set`);
+  assert.equal(project.different_settings_to_system.length, 6, 'print, four filaments, printer');
+  const tools = [...text(u1, 'model_settings.config').matchAll(/<object id="\d+">\s*<metadata key="name" value="([^"]+)"\/>\s*<metadata key="extruder" value="(\d)"\/>/g)];
+  assert.deepEqual(tools.map(([, name, tool]) => [name, heads[tool - 1].id]), u1.plate.items.map((i) => [i.name, i.roll.id]));
+  assert.match(u1.metadata.Application, /^BambuStudio-/);
+
+  // PrusaSlicer: the whole list, with the color of this roll, and every triangle accounted for.
+  const list = text(mk4, 'Slic3r_PE.config');
+  assert.ok(list.includes(`; filament_colour = ${mk4.plate.roll.hex.toUpperCase()}`) && /; printer_model = MK4IS/.test(list) && /; fill_density = 10%/.test(list) && /; support_material = 0/.test(list));
+  const ends = [...text(mk4, 'Slic3r_PE_model.config').matchAll(/lastid="(\d+)"/g)].map(([, n]) => +n + 1);
+  assert.deepEqual(ends, mk4.plate.items.map((i) => triangles(i.solid).faces.length));
+
+  assert.deepEqual(other.files, [], 'another printer gets the shapes alone');
 });
 
 test('every file is in the download once, also when the pins need two plates', async () => {
   const made = await build({ size: 95 }), items = partsToPrint(made, [BLACK, BLACK, BLACK, BLACK], BLACK), half = items.length >> 1, pins = items.filter((i) => i.name === 'pin');
-  const plates = [[...items.slice(0, half), pins[0]], [...items.slice(half), pins[0]]].map((list) => ({ roll: BLACK, items: list.map((i) => ({ ...i, box: i.solid.boundingBox(), at: [100, 100], turned: false })) }));
+  const plates = [[...items.slice(0, half), pins[0]], [...items.slice(half), pins[0]]].map((list) => ({ printer: 'other', roll: BLACK, rolls: [BLACK], heads: [BLACK], items: list.map((i) => ({ ...i, box: i.solid.boundingBox(), at: [100, 100], turn: 0 })) }));
   const bytes = await printSet({ title: 'twice', plates: namePlates(plates, () => 'Black') }), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length), names = [];
   for (let at = bytes.length - 22, n = view.getUint16(at + 10, true), k = view.getUint32(at + 16, true); n--; k += 46 + view.getUint16(k + 28, true) + view.getUint16(k + 30, true) + view.getUint16(k + 32, true)) names.push(new TextDecoder().decode(bytes.subarray(k + 46, k + 46 + view.getUint16(k + 28, true))));
   assert.equal(new Set(names).size, names.length, names.join('\n'));

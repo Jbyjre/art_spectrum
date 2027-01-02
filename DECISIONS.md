@@ -1,10 +1,17 @@
 # Decisions
 
 - One web page instead of a program to install. Chrome, Edge and Firefox can talk to the Pico directly, so there is nothing to set up.
-- One filament on each plate. It takes more plates than a four-color print, but there is no waste tower and any printer can do it.
+- On a printer with one nozzle, each plate has one filament. It takes more plates than a four-color print, but there is no waste tower and any printer can do it.
+- On the U1 a plate can have up to four colors, and a color stays on one plate if it can. Every layer with two colors on it costs about 9 seconds to change tools, so splitting a color over two plates would cost that twice. In the slicer, all four colors of a clay piece on both plates took 268 changes for the first one alone.
+- With two printers the page tries the ways to share out the colors, and takes the one that is done soonest. One plate less is worth 20 minutes to it, because somebody has to walk over for each one.
+- The print files carry their settings, so nobody has to look for the right ones. They are the makers' standard 0.2 mm settings with less where nobody sees it: 4 solid layers under the surface instead of 5, and 10 percent filling on every second layer. That took a fifth off the time, and the outside is the same.
+- PrusaSlicer wants the whole list of settings, so the page has Prusa's own list for the MK4. Snapmaker Orca fills in what is missing from the U1 settings it already has, so that file only names what is different.
+- Parts are fitted together on the plate by their real outlines, turned in quarters. By their boxes, one river needed two plates.
 - Blobs come from the photo alone. Nobody has to trace or model anything, and a slide with the sensor never moves an outline.
 - Up to 12 shapes, unless someone asks for more or fewer. How many there really are depends on the art: a photo of a gray cat gets two, a quilt gets twelve.
-- A small trained network, [U2-Net-p](https://github.com/xuebinqin/U-2-Net), tells the art from the room. It runs in the browser, so no photo leaves the device and there is no server to pay for. The page downloads about 16 MB for it, once.
+- A small trained network, [U2-Net-p](https://github.com/xuebinqin/U-2-Net), tells the art from the room. It runs in the browser, so no photo leaves the device and there is no server to pay for. The page downloads about 30 MB for this one and the next, once.
+- A second network, [Depth Anything V2 Small](https://github.com/DepthAnything/Depth-Anything-V2), says how far away everything is. A table is flat, so what rises above it without a jump in depth belongs to the piece. That brings in gray clay on a gray table, dark bases and whole mountains, which the first network often missed. Clay seen from every side went from a few lost colors to all of them.
+- Low strips at the edge of a piece in the color of the shaded table are its shadow, so they're left out. A dark part that stands up stays.
 - That network marks whatever stands out, which is wrong for a painting that fills the photo. So it got a second answer, trained on photos of art: is this a piece in a room, or art from edge to edge? It is right for about 9 out of 10 photos it hasn't seen. One tap fixes the rest.
 - When the piece takes up only part of the photo, the page crops to it and looks again. Up close it sees more, and a photo from near and one from far end up the same.
 - The network can miss gray clay on a gray table. So it looks at the photo and at its mirror image, and the average of both counts. Something apart from the piece that it mostly saw once, like a cup, stays out. It takes a second or so longer. On the test photos the page went from 86 to 92 percent of the shapes, together with the next one.
@@ -70,6 +77,9 @@
 - Phones save photos as HEIC, and of the big browsers only Safari opens those. A library does it in the others. It is 0.7 MB to download, so it loads only when such a photo comes. The page looks inside the file to see what it is, because these photos often end in .jpg. iPhone colors are stronger than normal ones and get converted, or red clay would come out dull.
 - A photo is called dark or gray by what its art looks like. For a drawing the whole sheet counts, or a pen on white paper would be a dark photo.
 - Photo colors are corrected for the lamp before guessing a roll. The page says which readings came from the photo and which from the sensor.
-- The page is plain: one system font, ordinary buttons, and one blue button on each step for what comes next. Everything else is behind "More options", because someone who opens the page for the first time shouldn't have to sort through thirty controls.
+- The page does what the project does. What you pick puffs up, and gives when you press it. Everything else stays flat and plain.
+- The five steps have the colors of the clay pieces this was made for, in the order of a spectrum. The button for the next step already has that step's color, so there is one obvious thing to press.
+- Everything else is behind "More options", because someone who opens the page for the first time shouldn't have to sort through thirty controls. Each step fits on a small laptop screen.
+- A blob in the 3D view can be squished. It sinks toward the plate like a cushion, so no gaps open between the parts. People who have asked their computer for less motion get the dent without the wobble.
 - The live page is not tied to GitHub, so merging changes only the code. To put a version live, upload the `site` folder to the Cloudflare Pages project `art-spectrum`, branch `main`. Then compare a file that changed, because a missing file shows the start page instead of an error.
-- Print times come from plates sliced in PrusaSlicer for the MK4. Lace is timed apart from plain parts, because its many short walls take over twice as long for the same surface.
+- Print times come from 151 plates sliced in PrusaSlicer. The page measures upright surface, flat surface, volume, height, and how many walls close around something on every layer. Going by surface and volume alone it was off by 20 percent or more, because a fine pattern is slow for its many short walls.

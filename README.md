@@ -6,7 +6,7 @@ Turn a photo of your art into a sculpture you can 3D print in parts.
 
 **Use it here: [art-spectrum.pages.dev](https://art-spectrum.pages.dev)**
 
-Take a photo of any art you made, and its shapes become puffy blobs in its own colors. Then slide a small light sensor over the real thing, the way you'd rub a crayon on paper over a coin. Where the surface is rough, lace opens into the blob, and behind it is a second lace, and a third. Where it's smooth, the blob stays smooth. You print one filament at a time and pin the parts together.
+Take a photo of any art you made, and its shapes become puffy blobs in its own colors. Then slide a small light sensor over the real thing, the way you'd rub a crayon on paper over a coin. Where the surface is rough, lace opens into the blob, and behind it is a second lace, and a third. Where it's smooth, the blob stays smooth. You print it in a few plates and pin the parts together.
 
 Everything you need to make one is in here: the [page](site/index.html), the [Pico's program](site/pico/sensor.py) and an [example picture](site/example.svg).
 
@@ -14,11 +14,11 @@ Everything you need to make one is in here: the [page](site/index.html), the [Pi
 
 You can go through all five steps without a sensor. Rub a crayon over thin paper on your art and photograph that, or paint the lace on with the mouse. A blob you leave alone gets lace all over.
 
-1. **Photo.** Open a photo of a painting, a drawing, a clay piece, anything, or a whole pile of photos at once. iPhone photos (HEIC) open too. With more than one, the page asks if they show the same art. If they do, it keeps them together and takes the shapes from the clearest one. If they don't, each photo becomes its own piece, and the row at the top goes from one to the next. The page finds the art, crops to it and fades the room. If it got that wrong, press "Draw around it" and draw a line around your art, or press "The whole photo".
+1. **Photo.** Open a photo of a painting, a drawing, a clay piece, anything, or a whole pile of photos at once. iPhone photos (HEIC) open too. With more than one, the page asks if they show the same art. If they do, it keeps them together and takes the shapes from the clearest one. If they don't, each photo becomes its own piece, and the row at the top goes from one to the next. The page finds the art, crops to it and fades the room. If it got that wrong, press "Draw around it" and draw a line around your art, or press "Whole photo".
 2. **Shapes.** The page finds up to 12 of them, and thin ones like a river get wide enough to print. If something is missing, open "Fix the shapes", press Add and click it on the photo. Then it gets its own shape, even a tiny sun in an empty sky. You can also draw, erase, split, join, rename or leave out shapes. Colors that were left out are listed there too, and one click brings each one back.
 3. **Scan.** Connect the sensor and hold the bare board like a pencil: steep, with the short edge next to the chip on the art. The first slide goes over a smooth table, so the page learns how steady your hand is. Then it shows a dot and an arrow on one part at a time. Touch down at the dot, slide to the arrow in about 3 seconds, and lift. The lace appears while your hand moves, and a short sound tells you it was kept, so you can watch the art. If a slide was too quick, got stuck halfway or floated above the art, the page says so and asks for that row again. One slide for each blob is enough, more rows give more detail, and you can do them in any order or skip some. If too much or too little lace shows up, one slider changes how much roughness counts, also for slides you already made.
-4. **Sculpture.** See it in the colors of your art. Choose puffy blobs or soft hills, and pick a pattern or upload one you made. Look at it from all sides and change the size, the roundness and how deep the pattern goes. You can also save flat outlines as DXF or SVG for Fusion.
-5. **Print.** Download one 3MF file for each filament, every part as an STL, and a parts list with the order to put it together. Any filament works. The page suggests the rolls closest to your paint and shows the sculpture in those colors.
+4. **Sculpture.** See it puff up in the colors of your art. Drag to turn it, and press a blob to squish it. Choose puffy blobs or soft hills, and pick a pattern or upload one you made. Look at it from all sides and change the size, the roundness and how deep the pattern goes. You can also save flat outlines as DXF or SVG for Fusion.
+5. **Print.** Pick your printer, or the Snapmaker U1 and the Prusa MK4 together. The page shares the colors out so that both are done at about the same time. You get one 3MF file for each plate with the print settings in it, every part as an STL, and a parts list that says what to start first and how it all goes together. Any filament works. The page suggests the rolls closest to your paint and shows the sculpture in those colors.
 
 Everything can be undone, also after you close the page. Your photos, shapes and readings stay in your browser. Save project puts all your pieces in one file, as a backup or to move them to another computer. A piece you take off the page stays under "Art you took off the page" for a week. After the first visit the page also opens and works without the internet.
 
@@ -32,20 +32,23 @@ The sensor connects in Chrome and Edge on a computer, Firefox 151 or newer on a 
 
 **Soft hills** lie down. The picture becomes a floor plan, low in front and tall in back, with every part standing in a shallow tray.
 
-Nothing needs supports or a filament change in the middle of a print. Each part has a number underneath, and the plate or tray has the same number where that part goes.
+Nothing needs supports. A printer with one nozzle never has to change filament in the middle of a plate, and the U1 switches between its four toolheads by itself. Each part has a number underneath, and the plate or tray has the same number where that part goes.
 
-Slicer times for a clay landscape with a river, in five filaments plus black. The MK4 times come from PrusaSlicer at its standard 0.2 mm speed setting. I had no U1 profile there, so its column is the page's own estimate.
+The page writes the print files for the printers you pick in step 5. With the U1 and the MK4 together it gives each printer its share, so both finish at about the same time.
 
-| Print | Size | Plates | Snapmaker U1 | Prusa MK4 | Filament |
+| Print | Size | U1 and MK4 together | U1 alone | MK4 alone | Filament |
 |---|---|---|---|---|---|
-| Practice blob | 52 mm wide | 2 | 1 h 25 | 1 h 50 | 35 g |
-| Puffy blobs, small, one color, fronts only | 100 mm wide | 1 | 1 h 30 | 1 h 57 | 37 g |
-| Soft hills | 150 mm wide | 6 | 5 h 55 | 7 h 33 | 123 g |
-| Puffy blobs | 170 mm wide | 6 | 6 h 20 | 8 h 06 | 152 g |
+| Practice blob | 52 mm wide | 2 plates, 1 h 05 | 1 plate, 1 h 35 | 2 plates, 1 h 45 | 30 g |
+| Puffy blobs, small, one color, fronts only | 100 mm wide | 1 plate, 1 h 28 | 1 plate, 1 h 28 | 1 plate, 1 h 39 | 32 g |
+| Soft hills | 150 mm wide | 3 plates, 3 h 40 | 2 plates, 6 h 55 | 6 plates, 7 h | 106 g |
+| Puffy blobs | 170 mm wide | 3 plates, 3 h 35 | 2 plates, 6 h 50 | 6 plates, 7 h 45 | 130 g |
+| Puffy blobs, a picture with big mountains | 170 mm wide | 3 plates, 4 h 45 | 2 plates, 8 h 45 | 6 plates, 9 h 45 | 210 g |
 
-These times are for the deep lace. On the puffy blobs, color layers took about a third longer in the slicer and star screens about half as long again, because of all their short walls. Ripples and whirlpool took about the same. On the soft hills no pattern took more than 5 percent longer.
+I measured these in PrusaSlicer with the settings that are inside the files, and added 10 minutes for every plate you have to change. For the U1 I gave it the speeds from Snapmaker's own settings. They are for the deep lace, which takes the longest. On the MK4 alone the last one takes 9 h 10 with star screens, 8 h 55 with color layers, 8 h 30 with the whirlpool and 8 h 20 with ripples. Size counts for more: at 150 mm the lace takes 7 h 50, and at 120 mm 5 h 50.
 
-Small parts that stand tall can tip over while they print. If the slicer warns about low bed adhesion, turn on a 4 mm brim for that plate, a thin flat rim that peels off by hand. In PrusaSlicer that cleared the warning on everything except the river and one narrow strip of the soft hills, which needed 8 mm.
+The files carry the maker's standard settings for 0.2 mm layers, with a little less where nobody sees it: four solid layers under the surface and 10 percent filling. With the standard settings the same picture took over two hours longer on the MK4.
+
+Small parts that stand tall can tip over while they print. The MK4 files give those a brim, a thin flat rim around the foot that peels off by hand, and Snapmaker's program adds one where it sees the need. If you use your own settings and the slicer warns about low bed adhesion, turn on a 4 mm brim.
 
 Print the practice blob first. It has two blob halves, pins, a plate and a base, so it shows whether pins fit on your printer. If they're too tight, open "More options" in step 4 and raise "Room around pins" by 0.05 mm.
 
@@ -139,7 +142,8 @@ What still goes wrong: quilts and other art with many small patches come out sim
 
 Not tried yet:
 
-- None of the sculptures has been printed. They have been sliced.
+- None of the sculptures has been printed. They have been sliced in PrusaSlicer.
+- The U1 files follow the way Snapmaker Orca's code reads a project, but nobody has opened one in that program yet.
 - The sensor's program has run on an emulated Pico with a pretend sensor chip. This version hasn't read a real painting.
 - Nobody has slid the real sensor by hand with this version. Studies say how much a hand trembles, but how far it sways is my guess. The slide over the table is there so a wrong guess does no harm.
 - Connecting from a phone hasn't been tried.
@@ -148,6 +152,6 @@ Not tried yet:
 
 The page is plain JavaScript with no build step. `npm start` serves it, `npm test` runs the checks, `npm run test:browser` clicks through the whole page with a pretend Pico, and `python -m unittest tests/test_pico.py` checks the Pico's program. [DECISIONS.md](DECISIONS.md) says why some things are the way they are.
 
-The solid shapes are made with [Manifold](https://github.com/elalish/manifold). The art finder is [U2-Net-p](https://github.com/xuebinqin/U-2-Net) with a small part I trained on top, run by [ONNX Runtime](https://github.com/microsoft/onnxruntime). iPhone photos open with [libheif](https://github.com/strukturag/libheif), unchanged from [libheif-js](https://github.com/catdad-experiments/libheif-js) 1.23.7 and under its own LGPL license. The lettering is [Archivo](https://github.com/Omnibus-Type/Archivo). The test photos have [their own credits](tests/real/CREDITS.md).
+The solid shapes are made with [Manifold](https://github.com/elalish/manifold). The art finder is [U2-Net-p](https://github.com/xuebinqin/U-2-Net) with a small part I trained on top, and [Depth Anything V2 Small](https://github.com/DepthAnything/Depth-Anything-V2) tells it what stands up from the table. Both run on [ONNX Runtime](https://github.com/microsoft/onnxruntime). iPhone photos open with [libheif](https://github.com/strukturag/libheif), unchanged from [libheif-js](https://github.com/catdad-experiments/libheif-js) 1.23.7 and under its own LGPL license. The MK4 settings are [Prusa's own](https://github.com/prusa3d/PrusaSlicer) with [four changes](site/vendor/mk4-LICENSE.txt), under the AGPL. The letters are [DynaPuff](https://github.com/googlefonts/dynapuff), [Nunito](https://github.com/googlefonts/nunito) and [Archivo](https://github.com/Omnibus-Type/Archivo), under the [Open Font License](site/fonts/OFL.txt). The test photos have [their own credits](tests/real/CREDITS.md).
 
 [MIT license](LICENSE)

@@ -7,12 +7,21 @@
 <meta name="description" content="Turn a photo of your art into a puffy blob sculpture you can 3D print, with lace sunk in where a light sensor feels that the art is rough.">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/dynapuff.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <a class="skip" href="#work">Skip to the tool</a>
+<svg width="0" height="0" style="position: absolute" aria-hidden="true"><filter id="puff" x="-5%" y="-10%" width="110%" height="130%" color-interpolation-filters="sRGB">
+  <feGaussianBlur in="SourceAlpha" stdDeviation="2" result="soft"/>
+  <feDiffuseLighting in="soft" surfaceScale="3.2" diffuseConstant="1.15" lighting-color="#fff" result="body"><feDistantLight azimuth="240" elevation="58"/></feDiffuseLighting>
+  <feComposite in="SourceGraphic" in2="body" operator="arithmetic" k1="1" result="clay"/>
+  <feSpecularLighting in="soft" surfaceScale="3.2" specularConstant="0.85" specularExponent="22" lighting-color="#fff" result="shine"><feDistantLight azimuth="240" elevation="52"/></feSpecularLighting>
+  <feComposite in="clay" in2="shine" operator="arithmetic" k2="1" k3="0.8" result="wet"/>
+  <feComposite in="wet" in2="SourceAlpha" operator="in"/>
+</filter></svg>
 <header class="top">
-  <a class="mark" href="#work">Art Spectrum</a>
+  <a class="mark" href="#work" aria-label="Art Spectrum" style="filter: url(#puff)"><b>A</b><b>r</b><b>t</b> <b>S</b><b>p</b><b>e</b><b>c</b><b>t</b><b>r</b><b>u</b><b>m</b></a>
   <nav aria-label="Page">
     <button class="link" id="undo" type="button">Undo</button>
     <button class="link" id="redo" type="button">Redo</button>
@@ -65,7 +74,7 @@
         <h3>Which part is your art?</h3>
         <div class="chips" role="group" aria-label="Which part is your art">
           <button type="button" class="chip" id="take-piece">Just the art</button>
-          <button type="button" class="chip" id="take-whole">The whole photo</button>
+          <button type="button" class="chip" id="take-whole">Whole photo</button>
           <button type="button" class="chip" id="take-ring">Draw around it</button>
         </div>
         <p id="take-now" class="now" role="status"></p>
@@ -156,7 +165,7 @@
         <div class="chips"><button type="button" class="chip" id="brush-lace">Pattern</button><button type="button" class="chip" id="brush-smooth">Smooth</button></div>
         <label class="slider">Brush size <input type="range" id="brush-size" min="0.01" max="0.09" step="0.005"></label>
       </div>
-      <label class="slider" id="sense-row" hidden>What counts as rough <input type="range" id="sense" min="-1" max="1" step="0.1" aria-describedby="sense-words"><span class="small" id="sense-words">Left: only deep dips. Right: every small bump. It changes the slides you already made too.</span></label>
+      <label class="slider" id="sense-row" hidden>What counts as rough <input type="range" id="sense" min="-1" max="1" step="0.1" aria-describedby="sense-words"><span class="small" id="sense-words">Left: only deep dips count. Right: every small bump.</span></label>
       <div id="off-art" class="group" hidden><h3>Not on a part</h3><p class="small">These scans lie outside the shapes since you changed them. You can put them on a part.</p><div id="off-rows" class="group"></div></div>
       <details id="scans"><summary id="scans-words">All parts</summary>
         <ul class="color-rows" id="blob-rows"></ul>
@@ -210,8 +219,8 @@
         </details>
       </div>
       <label class="slider">Width <output id="out-size"></output><input type="range" id="set-size" step="5"></label>
-      <div class="row"><button class="link" type="button" id="size-full">Full size</button><button class="link" type="button" id="size-small">Small, one color, one plate</button></div>
-      <details><summary>More options</summary>
+      <details id="shape-more"><summary>More options</summary>
+        <div class="row"><button class="link" type="button" id="size-full">Full size</button><button class="link" type="button" id="size-small">Small, one color, one plate</button></div>
         <label class="slider">Pattern size <output id="out-laceSize"></output><input type="range" id="set-laceSize" step="0.05"></label>
         <label class="slider">Pattern depth <output id="out-laceDepth"></output><input type="range" id="set-laceDepth" step="0.5"></label>
         <label class="slider">Pattern depth <output id="out-tileDepth"></output><input type="range" id="set-tileDepth" step="0.5"></label>
@@ -228,11 +237,11 @@
         <label class="slider">Room around pins <output id="out-fit"></output><input type="range" id="set-fit" step="0.05"></label>
         <p class="small">If pins won't go in, raise this by 0.05 mm.</p>
         <button class="link" type="button" id="start-values">Back to starting values</button>
-      </details>
-      <details><summary>Flat outlines for Fusion</summary>
-        <p class="small">One file with a layer for each depth of the pattern.</p>
-        <div class="row"><button class="link" type="button" id="dxf">Save DXF</button><button class="link" type="button" id="svg">Save SVG</button></div>
-        <p class="small" id="flat-note" role="status"></p>
+        <details><summary>Flat outlines for Fusion</summary>
+          <p class="small">One file with a layer for each depth of the pattern.</p>
+          <div class="row"><button class="link" type="button" id="dxf">Save DXF</button><button class="link" type="button" id="svg">Save SVG</button></div>
+          <p class="small" id="flat-note" role="status"></p>
+        </details>
       </details>
       <div class="next"><button class="button quiet" type="button" data-go="rub">Back</button><button class="button" type="button" id="to-print">Next: Print</button></div>
     </div>
@@ -242,7 +251,8 @@
       <label class="field">Your printer <select id="printer"></select></label>
       <p id="total" class="now"></p>
       <p class="small warn" id="too-big" hidden></p>
-      <p class="small">The sculpture now has the colors of your filament. You get one 3MF file for each plate, plus a list of the parts and how they go together.</p>
+      <ul class="plates" id="plates"></ul>
+      <p class="small" id="print-words"></p>
       <p class="small warn" id="same-roll" hidden></p>
       <p class="note" id="print-note" role="status"></p>
       <div class="row"><button class="link" type="button" id="download-practice">Print a practice blob first</button><button class="link" type="button" id="stop-files" hidden>Stop</button></div>
@@ -264,9 +274,8 @@
           </form>
         </details>
       </details>
-      <details><summary>Plates and times</summary>
-        <ul class="plates" id="plates"></ul>
-        <p class="small">Times are rough until your slicer has a look.</p>
+      <details><summary>What to start first</summary>
+        <ol class="assembly" id="start-order"></ol>
       </details>
       <details><summary>Put it together</summary>
         <div id="number-map" class="number-map"></div>
@@ -281,12 +290,14 @@
     <canvas id="photo-view" class="fill" hidden></canvas>
     <div id="solid" class="fill">
       <canvas id="view" class="fill" tabindex="0" role="img" aria-label="The sculpture in 3D. Arrow keys turn it."></canvas>
-      <p id="welcome" class="welcome">Loading the example.</p>
+      <img id="still-flat" class="still-flat" src="example.svg" alt="The example, a drawing of a red house by a lake" width="960" height="720">
+      <p id="welcome" class="welcome">The example, still flat.</p>
       <p id="no-3d" class="welcome" hidden>This browser can't show 3D. The print files still work.</p>
       <div id="glance" class="glance" hidden>
         <figure><canvas id="thumb" role="img" aria-label="Your photo"></canvas><figcaption>Photo</figcaption></figure>
         <figure><canvas id="flat" role="img" aria-label="The same shapes, flat"></canvas><figcaption>Shapes</figcaption></figure>
       </div>
+      <p id="tip" class="tip" hidden>Drag to turn it. Press a blob to squish it.</p>
       <p id="shape-note" class="note over" role="status"></p>
       <p id="shaping" class="shaping" role="status" hidden>Making the 3D shape...</p>
       <div id="look" class="look" hidden>
@@ -344,7 +355,7 @@
 </main>
 
 <footer class="foot">
-  <p><a href="https://github.com/Jbyjre/art_spectrum">The code</a> is free to use under the MIT license. The art finder is <a href="vendor/art-LICENSE.txt">U2-Net-p</a>, run by <a href="vendor/ort-LICENSE.txt">ONNX Runtime Web</a>, the 3D shapes come from <a href="vendor/manifold-LICENSE.txt">Manifold</a>, and iPhone photos open with <a href="vendor/heif-LICENSE.txt">libheif</a>.</p>
+  <p><a href="https://github.com/Jbyjre/art_spectrum">The code</a> is free to use under the MIT license. The art finder is <a href="vendor/art-LICENSE.txt">U2-Net-p</a> with <a href="vendor/depth-LICENSE.txt">Depth Anything V2 Small</a>, run by <a href="vendor/ort-LICENSE.txt">ONNX Runtime Web</a>. The 3D shapes come from <a href="vendor/manifold-LICENSE.txt">Manifold</a>, iPhone photos open with <a href="vendor/heif-LICENSE.txt">libheif</a>, the MK4 print settings are <a href="vendor/mk4-LICENSE.txt">Prusa's</a>, and the letters are <a href="fonts/OFL.txt">DynaPuff and Nunito</a>.</p>
 </footer>
 <script type="module" src="js/app.js"></script>
 </body>

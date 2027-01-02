@@ -10,8 +10,8 @@ import { dipsFor, owner, rowsFor } from './marks.js';
 import { shaded, shadedSkin } from './mesh.js';
 import { flatLayers, toDXF, toSVG } from './outlines.js';
 import { partsList } from './parts-list.js';
-import { PRINTERS } from './plates.js';
-import { fileName, namePlates, partsToPrint, printSet, sortPlates } from './print-set.js';
+import { planFor } from './plates.js';
+import { facts, fileName, namePlates, partsToPrint, printSet } from './print-set.js';
 import { carried, reach } from './reach.js';
 import { fine, quick, sculpt } from './sculpture.js';
 import { within } from './shapemap.js';
@@ -25,7 +25,6 @@ import { VERSION } from './version.js';
 const EMPTY = 'No shape is big enough to print yet. In step 2, open Fix the shapes and draw one, or press Find them again.';
 const NARROW = 'That part of the photo is too long and narrow to print. In step 1, crop it to something closer to a square.';
 const STUCK = "This shape can't be cut into parts. Move one of the sliders in step 4 a little, or change the crop.";
-const facts = (solid) => ({ box: solid.boundingBox(), volume: solid.volume(), area: solid.surfaceArea() });
 
 // The 3D library never gives memory back, and after some sixty shapes it would
 // run out. So each shape gets a fresh copy, which takes a few milliseconds.
@@ -39,6 +38,8 @@ export async function engine(wasm = async () => (await fetch(new URL('../vendor/
 }
 
 let last = null;                // the shape on screen, for redoing one blob of it
+let finest = { mark: '' };       // the flat outlines of the last one with all its detail, so they don't need it made again
+const markOfPlan = ({ map, readings, marks, must, set, mine }) => JSON.stringify([markOf({ width: map.width, height: map.height, data: map.labels }), readings, marks, must, set, mine]);
 
 // The outline to show on the photo, without the pin holes.
 const area = (ring) => ring.reduce((sum, [x, y], i) => sum + x * ring[(i + 1) % ring.length][1] - ring[(i + 1) % ring.length][0] * y, 0) / 2;
@@ -65,7 +66,7 @@ function shape(K, { map, readings, marks, must, set, mine }, spacing, hint = fal
 export function look(K, plan) {
   const { set, sharp } = plan, made = shape(K, plan, sharp ? fine(set.size) : quick(set.size), !sharp);
   const parts = made.parts.map(({ solid, ...part }) => ({
-    ...part, ...facts(solid), mesh: shaded(triangles(solid)),
+    ...part, ...facts(solid, sharp), mesh: shaded(triangles(solid)),
     outline: part.color >= 0 && part.side !== 'back' ? shown(solid) : null,
   }));
   const { solid, ...pins } = made.pins, { frame } = made;
@@ -73,10 +74,10 @@ export function look(K, plan) {
     const [middle] = roomiest(frame, one.edge, 1, 0, 0), ring = ({ outline }) => outline.map((o) => o.map(([x, y]) => [x / frame.width, 1 - y / frame.tall]));
     return { color: one.color, part: parts.findIndex((p) => p.blob === i && p.side !== 'back'), middle: [middle.x / frame.width, 1 - middle.y / frame.tall], rows: rowsFor(frame, one, middle), outline: ring(parts.find((p) => p.blob === i && p.outline)) };
   });
-  if (!sharp) last = { frame, areas: made.areas };
+  if (sharp) finest = { mark: markOfPlan(plan), layers: flatLayers(made) }; else last = { frame, areas: made.areas };
   // How much of the photo ended up in the sculpture.
   const share = made.areas.reduce((sum, a) => sum + a.mask.reduce((n, v) => n + v, 0), 0) * frame.spacing ** 2 / (frame.width * frame.tall);
-  return { parts, areas, share, lost: made.lost, pins: solid ? { ...pins, ...facts(solid) } : pins, slot: made.slot };
+  return { parts, areas, share, lost: made.lost, pins: solid ? { ...pins, ...facts(solid, sharp) } : pins, slot: made.slot };
 }
 
 // One blob again with new marks, for watching the lace appear under the sensor.
@@ -143,25 +144,31 @@ export async function seek({ picture, wide = null, how = '', ring = null, most, 
 }
 export const grow = ({ picture, at }) => ({ runs: shapeAt(patchesOf(picture), at) });
 
+// Prusa's own settings for the MK4. Without them the plates still open, with the settings of whoever prints.
+const mk4 = async () => { try { const got = await fetch(new URL('../vendor/mk4.txt', import.meta.url)); return got.ok ? await got.text() : ''; } catch { return ''; } };
+
 export async function files(K, plan, now = () => {}) {
   const { set, printer, rolls, baseRoll, title, names, picture, project, guessed } = plan, made = shape(K, plan, fine(set.size));
-  const { plates, tooBig } = sortPlates(partsToPrint(made, rolls, baseRoll, { printed: set.pin.diameter > 2 }), PRINTERS[printer]);
+  const known = new Map(), know = (solid) => known.get(solid) || known.set(solid, facts(solid, true)).get(solid);
+  const { plates, tooBig } = planFor(partsToPrint(made, rolls, baseRoll, { printed: set.pin.diameter > 2 }).map((i) => ({ ...i, ...know(i.solid) })), printer);
   if (tooBig.length) throw new Problem(`${tooBig.map((t) => t.name).join(', ')} won't fit on that printer. Make the sculpture smaller.`);
   const named = namePlates(plates, fullName);
   const extras = [['parts-list.html', partsList({ title, made, plates: named, names, rolls, baseRoll, printer, picture, set, guessed })]];
   if (project) extras.push(['project.json', project]);
   if (project) { const layers = flatLayers(made); extras.push(['outlines.svg', toSVG(layers, (l) => rolls[l.color].hex)], ['outlines.dxf', toDXF(layers)]); }
-  return { name: `${fileName(title)}.zip`, bytes: await printSet({ title, plates: named, extras, now }) };
+  return { name: `${fileName(title)}.zip`, bytes: await printSet({ title, plates: named, extras, settings: named.some((p) => p.printer === 'mk4') ? await mk4() : '', now }) };
 }
 
 // Only the flat outlines, in 'dxf' or 'svg'.
 export function flat(K, plan) {
-  const layers = flatLayers(shape(K, plan, fine(plan.set.size)));
+  const mark = markOfPlan(plan);
+  if (finest.mark !== mark) finest = { mark, layers: flatLayers(shape(K, plan, fine(plan.set.size))) };
+  const { layers } = finest;
   return { words: plan.kind === 'dxf' ? toDXF(layers) : toSVG(layers, (l) => plan.hexes[l.color]) };
 }
 
 if (typeof WorkerGlobalScope !== 'undefined') {
-  const JOBS = { look: async (plan) => look(await engine(), plan), files: async (plan, now) => files(await engine(), plan, now), flat: async (plan) => flat(await engine(), plan), blob, find: (plan) => seek(plan), grow, pictures, tile: async ({ file }) => { const got = await tileFrom(file); return got.ok ? { ...got, tile: packTile(got.tile) } : got; } };
+  const JOBS = { look: async (plan) => look(await engine(), plan), files: async (plan, now) => files(await engine(), plan, now), plates: ({ items, printer }) => planFor(items, printer), flat: async (plan) => flat(await engine(), plan), blob, find: (plan) => seek(plan), grow, pictures, tile: async ({ file }) => { const got = await tileFrom(file); return got.ok ? { ...got, tile: packTile(got.tile) } : got; } };
   // Big answers move to the page instead of being copied.
   const heavy = { look: ({ parts }) => parts.map((p) => p.mesh.buffer), files: ({ bytes }) => [bytes.buffer], blob: ({ mesh }) => (mesh ? [mesh.buffer] : []), find: ({ labels }) => (labels ? [labels.buffer] : []), pictures: ({ small, own }) => [...small, own].filter(Boolean).map((p) => p.buffer) };
   const run = async ({ id, job, plan }) => {

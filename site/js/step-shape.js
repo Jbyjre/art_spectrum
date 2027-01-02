@@ -70,7 +70,7 @@ export function setUpShape(app) {
       const name = `${app.label()} outlines.${kind}`;
       flat = true;
       drawShapeStep(app);
-      say($('flat-note'), 'Making the outlines. This takes about 10 seconds.');
+      say($('flat-note'), 'Making the outlines. This can take 10 seconds.');
       try {
         const { words } = await app.slow.ask('flat', { ...app.plan(), kind, hexes: app.derived.colors.map((c) => c.roll.hex) });
         give(name, words, type);
@@ -83,7 +83,7 @@ export function setUpShape(app) {
     };
   }
 
-  $('puffed').oninput = (e) => view.puff(+e.target.value);
+  $('puffed').oninput = (e) => { view.blowing = null; view.puff(+e.target.value); };
   $('pull').oninput = (e) => view.pull(+e.target.value);
   $('look-front').onclick = () => view.look(0, 0.08);
   $('look-side').onclick = () => view.look(0.9, 0.25);

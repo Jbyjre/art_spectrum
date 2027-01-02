@@ -1,9 +1,9 @@
 // Step 5: plates, the download and how it goes together.
 
 import { $, give, make, swatch } from './page.js';
-import { numberMap, steps } from './parts-list.js';
-import { clock, estimate, layPlates, PRINTERS } from './plates.js';
-import { nameOf, tally } from './print-set.js';
+import { numberMap, startOrder, steps } from './parts-list.js';
+import { clock, PRINTERS } from './plates.js';
+import { nameOf, namePlates, tally } from './print-set.js';
 import { fullName } from './spools.js';
 import { drawRolls, setUpRolls } from './step-rolls.js';
 import { toFile } from './store.js';
@@ -12,7 +12,7 @@ let making = false;     // one download at a time
 
 export function setUpPrint(app) {
   setUpRolls(app);
-  $('printer').append(...Object.entries(PRINTERS).map(([id, p]) => make('option', { value: id, textContent: `${p.name}, ${p.bed.join(' × ')} mm` })));
+  $('printer').append(...Object.entries(PRINTERS).map(([id, p]) => make('option', { value: id, textContent: p.bed ? `${p.name}, ${p.bed.join(' × ')} mm` : p.name })));
   $('printer').onchange = (e) => { app.work.printer = e.target.value; app.changed(); };
   $('base-roll').onchange = (e) => { app.work.baseRoll = e.target.value; app.changed(); };
   $('one-color').onchange = (e) => { app.work.oneColor = e.target.checked; app.changed(); };
@@ -67,16 +67,21 @@ export function drawPrintStep(app) {
   const rollOf = (p) => (p.color < 0 ? derived.baseRoll : derived.colors[p.color]?.roll), printed = work.set.pin.diameter > 2;
   const items = made.parts.filter(rollOf).map((p) => ({ ...p, name: nameOf(p), roll: rollOf(p) }));
   for (let i = 0; printed && made.pins.count && i < made.pins.count + 2; i++) items.push({ ...made.pins, name: 'pin', roll: derived.baseRoll });
-  const { plates, tooBig } = layPlates(items, PRINTERS[work.printer]);
-  let minutes = 0, grams = 0;
-  $('plates').replaceChildren(...plates.map((plate) => {
-    const about = estimate(plate.items, work.printer, work.set);
-    minutes += about.minutes;
-    grams += about.grams;
-    return make('li', {}, make('b', {}, swatch(plate.roll.hex), fullName(plate.roll)), make('span', { textContent: made.sharp ? `about ${clock(about.minutes)}, ${Math.round(about.grams)} g` : 'adding up the time' }),
-      make('small', { textContent: tally(plate.items) }));
-  }));
-  $('total').textContent = `${plates.length === 1 ? 'One plate' : `${plates.length} plates, one filament each`}, no supports.${made.sharp ? ` About ${clock(minutes)} in all and ${Math.round(grams / 5) * 5} g.` : ''}`;
+  // The plates are worked out by a helper, once the shape has all its detail.
+  const key = JSON.stringify([work.printer, work.set.shape, work.set.pattern, items.map((i) => [i.name, i.roll.id])]), plan = made.sharp && made.plan?.key === key ? made.plan : null;
+  if (made.sharp && !plan && made.asking !== key) {
+    made.asking = key;
+    app.slow.ask('plates', { items: items.map(({ name, box, foot, walls, flats, loops, volume, side, roll }) => ({ name, box, foot, walls, flats, loops, volume, late: side === 'back', roll: roll.id })), printer: work.printer }, { stale: () => app.made !== made || made.asking !== key })
+      .then((got) => { if (!got || app.made !== made || made.asking !== key) return; made.plan = { ...got, key }; if (app.step === 'print') drawPrintStep(app); })
+      .catch((problem) => { console.error(problem); made.asking = ''; });
+  }
+  const real = (id) => derived.every.find((r) => r.id === id) || items.find((i) => i.roll.id === id)?.roll, tooBig = plan?.tooBig || [];
+  const plates = plan ? namePlates(plan.plates.map((p) => ({ ...p, roll: real(p.roll), rolls: p.rolls.map(real), heads: p.heads.map((id) => id && real(id)), items: p.items.map((i) => ({ ...i, roll: real(i.roll) })) })), fullName) : [];
+  $('plates').replaceChildren(...plates.map((plate) => make('li', { title: `${plate.rolls.map(fullName).join(', ')}: ${tally(plate.items)}` }, make('b', {}, ...plate.rolls.map((r) => swatch(r.hex)), plate.title), make('span', { textContent: `about ${clock(plate.minutes)}` }))));
+  $('print-words').textContent = `No supports needed. You see your filament colors now, and ${work.printer === 'other' ? 'get a file for each plate and a parts list' : 'the files hold the print settings and a parts list'}.`;
+  $('start-order').replaceChildren(...(plates.length ? startOrder(plates, fullName) : []).map((words) => make('li', { textContent: words })));
+  const grams = plates.reduce((n, p) => n + p.grams, 0);
+  $('total').textContent = plan ? `${plates.length === 1 ? 'One plate' : `${plates.length} plates`}, ${PRINTERS[work.printer].uses ? 'done in ' : ''}about ${clock(plan.done)}, ${Math.round(grams / 5) * 5} g.` : 'Working out the plates...';
   $('too-big').hidden = !tooBig.length;
   $('too-big').textContent = `${tooBig.map((t) => t.name).join(', ')} won't fit on this printer. Make the sculpture smaller in step 4.`;
   $('download').disabled = making || !!tooBig.length;
