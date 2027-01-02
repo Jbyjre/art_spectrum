@@ -18,10 +18,11 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const SITE = new URL('../site/', import.meta.url).pathname, TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.svg': 'image/svg+xml' };
 // The headers that the live page sends along.
 const HEADERS = Object.fromEntries([...(await readFile(new URL('../site/_headers', import.meta.url), 'utf8')).matchAll(/^ {2}([\w-]+): (.+)$/gm)].map(([, name, value]) => [name, value]));
-const server = createServer(async (ask, reply) => {
+const answer = async (ask, reply) => {
   const path = new URL(ask.url, 'http://x').pathname, file = join(SITE, path === '/' ? 'index.html' : path);
   try { const body = await readFile(file); reply.writeHead(200, { ...HEADERS, 'content-type': TYPES[extname(file)] || 'application/octet-stream' }).end(body); } catch { reply.writeHead(404).end(); }
-});
+};
+const server = createServer(answer);
 
 // A PNG from { width, height, data }, see-through where `clear` says so.
 function png({ width, height, data }, clear = () => false) {
@@ -68,7 +69,7 @@ async function kept(page, right, more, long = 30000) {
 }
 
 // The page with a pretend Pico. `before` runs in the page ahead of everything else.
-async function open({ before: first = '', ...how } = {}) {
+async function open({ before: first = '', at = address, ...how } = {}) {
   const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: true, serviceWorkers: 'block', ...how });
   await context.addInitScript({ content: SAVED });
   await context.addInitScript({ content: `(() => { ${pretend}; const { serial, world } = pretendSerial(); Object.defineProperty(Navigator.prototype, 'serial', { get: () => serial, configurable: true }); Object.assign(window, { pico: world, waves }); })(); ${first}` });
@@ -83,7 +84,7 @@ async function open({ before: first = '', ...how } = {}) {
       return really(what, ...rest);
     };
   }
-  await page.goto(address);
+  await page.goto(at);
   const words = (id) => page.textContent(`#${id}`), pick = (name, buffer, mimeType = 'image/png') => page.setInputFiles('#photo', { name, mimeType, buffer });
   return { page, context, words, pick, errors, done: async () => { await context.close(); assert.deepEqual(errors, []); } };
 }
@@ -328,6 +329,28 @@ describe('the page', { concurrency: 3 }, () => {
     await page.waitForFunction(() => /^Stopped/.test(document.getElementById('print-note').textContent));
     await Promise.all([page.waitForEvent('download', { timeout: 120000 }), page.click('#download:not([disabled])')]);
     await done();
+  });
+
+  test('an internet that is there and brings nothing: the page still opens, from its copies', async () => {
+    let stuck = false;
+    const own = createServer((ask, reply) => { if (!stuck) answer(ask, reply); });      // the other tests go on with theirs
+    await new Promise((ready) => own.listen(0, ready));
+    try {
+      const { page, pick, words, done } = await open({ serviceWorkers: 'allow', at: `http://localhost:${own.address().port}/` });
+      await page.waitForFunction(() => navigator.serviceWorker.controller);
+      await kept(page, async (want) => (await (await caches.open('art-spectrum-files')).keys()).length >= want, 70);
+      stuck = true;
+      const from = Date.now();
+      await page.reload();
+      await pick('art.png', png(kid));
+      assert.ok(Date.now() - from < 45000, `${Date.now() - from} ms`);
+      await page.click('#tab-shape:not([disabled])');
+      await page.waitForFunction(() => document.getElementById('shaping').hidden);
+      await page.click('#tab-print');
+      await page.waitForFunction(() => /about/.test(document.getElementById('total').textContent));
+      assert.doesNotMatch(await words('print-note'), /internet/);
+      await done();
+    } finally { own.closeAllConnections(); own.close(); }
   });
 
   test('an update that goes live while the page is open: it says to reload, and everything is still there', async () => {
