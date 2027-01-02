@@ -300,6 +300,18 @@ const app = {
     sharpening = false;
     if (key !== shaping) app.sharpen();
   },
+  // Before a picture is taken: wait for the sculpture that was asked for, sharp and done puffing up.
+  // In step 3 it changes with every slide, so there the quick one is right. False when there is
+  // nothing to show: it couldn't be made (the note says why), or someone went back to step 1 or 2.
+  async settled() {
+    for (let tries = 0; tries < 480; tries++) {
+      if (app.step === 'photo' || app.step === 'blobs' || (!app.made && shaping !== wanted && $('shaping').hidden)) return false;
+      if (app.made && (app.step === 'rub' || (app.made.sharp && shaping === wanted && !app.view.blowing))) return true;
+      if (tries % 8 === 0) app.sharpen(true);
+      await new Promise((done) => setTimeout(done, 250));
+    }
+    return !!app.made;
+  },
   // One blob with the marks so far and maybe one more that is still being made.
   // Only the newest wish counts, so this keeps up with any hand.
   async touch(area, live = null) {
@@ -489,7 +501,7 @@ async function showExample() {
   }
 }
 
-if (!app.view.works) $('no-3d').hidden = false;
+if (!app.view.works) { $('no-3d').hidden = false; $('save-picture').hidden = true; }
 await shelf.begin();
 app.draw();
 try {
