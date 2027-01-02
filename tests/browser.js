@@ -677,6 +677,13 @@ describe('the page', { concurrency: 3 }, () => {
     assert.equal(Math.max(lace.bytes.readUInt32BE(16), lace.bytes.readUInt32BE(20)), 2400);
     assert.ok(lace.bytes.length > 200000, `${lace.bytes.length} bytes`);
     assert.deepEqual(await page.evaluate(() => { const { width, height } = document.getElementById('view'); return [width, height]; }), before, 'the view on the page is as it was');
+    // Pressed the moment a saved piece opens, before there is a sculpture and while it still puffs up, it waits for the same picture.
+    await page.waitForTimeout(1500);
+    await page.reload();
+    await page.click('#tab-shape:not([disabled])');
+    const early = await save();
+    await page.waitForTimeout(2500);
+    assert.ok(early.bytes.equals((await save()).bytes), 'the early picture is the finished sculpture');
     await page.check('[name=pattern][value=stars]');
     await page.check('[name=shape][value=hills]');
     await page.waitForTimeout(500);
