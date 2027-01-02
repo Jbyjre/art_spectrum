@@ -19,6 +19,8 @@ let link = null, tool = 'slide', chosen = 0, row = 0, paper = null, skipped = fa
 let levels = [], drawnAt = 0;
 // Another photo has other parts.
 export const forgetRub = () => { chosen = -1; row = 0; levels = []; if (paper !== 'table') paper = null; };
+// After Start over it's like the first visit: how to hold the sensor, and the table before anything else.
+export const firstRub = () => { forgetRub(); keepHand(null); paper = null; tool = 'slide'; usual = 3; skipped = stay = shownHow = false; };
 
 // Points inside one of a blob's rings, by the even-odd rule.
 const within = (rings, [x, y]) => rings.reduce((odd, ring) => ring.reduce((o, [ax, ay], i) => { const [bx, by] = ring[(i + 1) % ring.length]; return (ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !o : o; }, odd), false);

@@ -801,6 +801,34 @@ describe('the page', { concurrency: 3 }, () => {
     await done();
   });
 
+  test('the next piece knows your hand, and Start over begins with the table again', async () => {
+    const { page, done } = await open(), says = (what) => page.waitForFunction((w) => document.getElementById('rub-now').textContent.startsWith(w), what), TABLE = 'First, slide over a smooth table';
+    const toScan = async () => { await page.click('#tab-rub:not([disabled])'); await page.waitForFunction(() => document.getElementById('shaping').hidden); };
+    await page.click('#try-example');
+    await toScan();
+    await page.click('#sensor-box button');
+    await says(TABLE);
+    await overTable(page);
+    await says('Next: the ');
+    await page.click('#tab-photo');
+    await page.setInputFiles('#more-photos', { name: 'four colors.png', mimeType: 'image/png', buffer: png(painting()) });
+    await page.waitForFunction(() => document.querySelectorAll('.piece').length === 2);
+    await toScan();
+    await says('Next: the ');
+
+    for (const skip of [true, false]) {
+      await page.click('#start-over');
+      await page.waitForFunction(() => !document.querySelector('.piece') && !document.getElementById('try-example').hidden);
+      await page.click('#try-example');
+      await toScan();
+      await says(TABLE);
+      assert.ok(await page.evaluate(() => document.getElementById('hold-how').open), 'how to hold it shows again');
+      // Skipping the table counts until the next Start over as well.
+      if (skip) { await page.click('#table'); await says('Next: the '); }
+    }
+    await done();
+  });
+
   test('twenty quick nudges of a slider are not made one by one', async () => {
     const { page, done } = await open({ before: "const post = Worker.prototype.postMessage; window.looks = 0; Worker.prototype.postMessage = function (m, ...rest) { if (m.job === 'look' && !m.plan.sharp) window.looks++; return post.call(this, m, ...rest); };" });
     await page.click('#try-example');

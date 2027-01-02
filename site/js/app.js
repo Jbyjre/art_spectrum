@@ -15,7 +15,7 @@ import { Shelf } from './shelf.js';
 import { blobStage, drawBlobsStep, edited, forget, setUpBlobs } from './step-blobs.js';
 import { circled, drawPhotoStep, exampleWork, photoStage, setUpPhoto } from './step-photo.js';
 import { drawPrintStep, setUpPrint } from './step-print.js';
-import { drawRubStep, forgetRub, painted, pickedOnPhoto, restSensor, rubStage, setUpRub } from './step-rub.js';
+import { drawRubStep, firstRub, forgetRub, painted, pickedOnPhoto, restSensor, rubStage, setUpRub } from './step-rub.js';
 import { drawShapeStep, setUpShape } from './step-shape.js';
 import { allToFile, fromFile, handNow, History, loadRolls, saveRolls } from './store.js';
 import { drawViews, setUpViews } from './views.js';
@@ -450,6 +450,7 @@ app.ownPattern = async (file) => {
 $('open').onchange = ({ target }) => { addFiles(app, target.files); target.value = ''; };       // a photo or a pattern works here too
 $('start-over').onclick = async () => {
   const ids = shelf.list().map((c) => c.id);
+  firstRub();
   if (ids.length) await takeOff(app, ids); else await app.openPiece(null);
   app.go('photo');
 };
