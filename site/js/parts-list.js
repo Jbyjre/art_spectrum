@@ -8,15 +8,13 @@ const safe = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&
 const box = (hex) => `<i style="background:${hex}"></i>`;
 
 export function steps({ shape, backs, pins: { count, slim = 0, long } }) {
-  // Small tall parts can tip over while they print, and slicers say so.
-  const first = ['If your slicer warns about low bed adhesion, turn on a 4 mm brim for that plate, or 8 mm if it still warns. A brim is a thin flat rim that keeps small parts from tipping over. It peels off by hand.'];
   // Slim shapes have no room for a printed pin, so theirs are bits of filament.
   const bits = slim ? `${slim} ${slim > 1 ? 'pieces' : 'piece'} of 1.75 mm filament, each ${long.toFixed(0)} mm long` : '', pins = count && bits ? `the ${count} printed pins into the wide holes and ${bits}, into the narrow ones` : count ? `${count} pins` : bits, both = !!count && !!bits;
   if (shape === 'hills') {
-    return [...first, both ? `Lay the tray flat with its numbers up. Push ${pins}.` : `Lay the tray flat with its numbers up. Push ${pins} into its holes.`,
+    return [both ? `Lay the tray flat with its numbers up. Push ${pins}.` : `Lay the tray flat with its numbers up. Push ${pins} into its holes.`,
       'Turn each part over and find its number. Set it on the matching number in the tray, starting at the back.', 'If a part is loose, add a drop of glue to its pins.'];
   }
-  return [...first, both ? `Push ${pins}.${backs ? ' Let them stick out the same on both sides of the plate.' : ''}` : `Push ${pins} through the holes in the plate${backs ? ', so they stick out the same on both sides' : ''}.`,
+  return [both ? `Push ${pins}.${backs ? ' Let them stick out the same on both sides of the plate.' : ''}` : `Push ${pins} through the holes in the plate${backs ? ', so they stick out the same on both sides' : ''}.`,
     `Turn each part over and find its number. Press the ${backs ? 'F parts onto the front' : 'parts onto the front'} of the plate, each on its matching number.`,
     ...(backs ? ['Turn the plate around and press the B parts onto the back.'] : []), 'If a part is loose, add a drop of glue to its pins.', "Slide the plate's foot into the slot in the base."];
 }
@@ -46,6 +44,14 @@ export function numberMap(parts, hexOf) {
   });
   const words = shown.map((p) => `<text x="${(p.label.x - left).toFixed(1)}" y="${(top - p.label.y).toFixed(1)}">${parseInt(p.id, 10)}</text>`);
   return `<svg viewBox="-2 -2 ${(w + 4).toFixed(1)} ${(h + 4).toFixed(1)}" role="img" aria-label="Where each number goes, seen from the front">${shapes.join('')}${words.join('')}</svg>`;
+}
+
+// Small tall parts can tip over while they print, and slicers say so. The U1's own program puts a
+// brim where it sees the need. PrusaSlicer warns about the plate and the pins too, which lie flat.
+export function tipping(printer) {
+  const uses = PRINTERS[printer].uses || [printer], brim = 'A brim is a thin flat rim that keeps a small part from tipping over. It peels off by hand.';
+  if (uses.includes('mk4')) return `PrusaSlicer may warn about low bed adhesion. For the pins and the plate that holds them that's fine, because they lie flat. If it names another part, give that one an 8 mm brim. ${brim}`;
+  return uses.includes('u1') ? '' : `If your slicer warns about low bed adhesion, turn on a 4 mm brim for that part, or 8 mm if it still warns. ${brim}`;
 }
 
 // Which settings are in the files, and what to do when one part comes loose halfway.
@@ -80,7 +86,7 @@ path{stroke:#fff;stroke-width:.8}text{font:700 7px system-ui,sans-serif;text-anc
 <p>${inside(printer)} Nothing needs supports.</p>
 <ol>${startOrder(plates, fullName).map((o) => `<li>${safe(o)}</li>`).join('')}</ol>
 <table><tr><th>Plate</th><th>Filament</th><th>Parts</th><th>About</th><th>Uses</th></tr>${rows.join('')}</table>
-<p>Times and weights are rough. Your slicer has the real ones.</p>${loose(printer)}
+<p>Times and weights are rough. Your slicer has the real ones.</p>${loose(printer)}${tipping(printer) && `\n<p>${tipping(printer)}</p>`}
 <h2>Put it together</h2>
 <ol>${order.map((o) => `<li>${o}</li>`).join('')}</ol>${slot}
 <h2>Every part</h2>

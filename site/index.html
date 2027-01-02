@@ -127,34 +127,29 @@
 
     <div role="tabpanel" id="step-rub" aria-labelledby="tab-rub" class="step" hidden>
       <h2>Step 3: Scan</h2>
-      <p>Slide the light sensor over your real art. Smooth parts stay smooth, and rough parts get the pattern.</p>
+      <p id="rub-intro">Slide the light sensor over your real art. Smooth parts stay smooth, and rough parts get the pattern.</p>
       <div class="chips" id="tools" role="group" aria-label="How to read the surface"></div>
       <p id="rub-now" class="now" role="status"></p>
       <p class="note" id="rub-note" role="status"></p>
       <div id="with-slide" class="group">
-        <div id="sensor-box" class="row"></div>
-        <canvas id="light" class="light-line" role="img" aria-label="The light coming back while you slide"></canvas>
+        <div class="row"><div id="sensor-box"></div><button class="link" type="button" id="skip" hidden>Skip this part</button><button class="link" type="button" id="table" hidden>Skip the table</button></div>
+        <div id="while-on" class="group">
+          <canvas id="light" class="light-line" role="img" aria-label="The light coming back while you slide"></canvas>
+          <p class="small" id="no-start" hidden>If it doesn't start, hold the sensor up in the air for a second. Then rest its front edge on the art.</p>
+        </div>
         <details id="hold-how"><summary>How to hold the sensor</summary>
-          <p class="small">Hold the bare board steep, like a pencil. The short edge next to the chip touches the art the whole way, with the chip facing down. Slide with the wires first.</p>
-          <svg class="hold-it" viewBox="0 0 220 120" role="img" aria-label="The board stands steep on the art, like a pencil, and slides along with its wires leading.">
-            <path d="M6 100q9-12 18 0t18 0 18 0 18 0 18 0 18 0 18 0 18 0 18 0 18 0 18 0v16H6z" fill="currentColor" opacity=".18"/>
-            <path d="M6 100q9-12 18 0t18 0 18 0 18 0 18 0 18 0 18 0 18 0 18 0 18 0 18 0" fill="none" stroke="currentColor" stroke-width="2"/>
-            <g transform="translate(82 95) rotate(-61)"><path d="M0 0h84" stroke="currentColor" stroke-width="5"/><path d="M9 2.5h11v5H9z" fill="currentColor"/></g>
-            <path d="M122.7 21.5c6-14 20-16 34-12M122.7 21.5c8-9 20-9 33-5" fill="none" stroke="currentColor" stroke-width="1.5"/>
-            <path d="M144 70h44m-9-7 9 7-9 7" fill="none" stroke="currentColor" stroke-width="2"/>
-          </svg>
+          <div class="hold">
+            <p class="small">Hold the bare board steep, like a pencil. The short edge next to the chip touches the art the whole way, with the chip facing down. Slide with the wires first.</p>
+            <svg class="hold-it" viewBox="0 0 220 120" role="img" aria-label="The board stands steep on the art, like a pencil, and slides along with its wires leading.">
+              <path d="M6 100q9-12 18 0t18 0 18 0 18 0 18 0 18 0 18 0 18 0 18 0 18 0 18 0v16H6z" fill="currentColor" opacity=".18"/>
+              <path d="M6 100q9-12 18 0t18 0 18 0 18 0 18 0 18 0 18 0 18 0 18 0 18 0 18 0" fill="none" stroke="currentColor" stroke-width="2"/>
+              <g transform="translate(82 95) rotate(-61)"><path d="M0 0h84" stroke="currentColor" stroke-width="5"/><path d="M9 2.5h11v5H9z" fill="currentColor"/></g>
+              <path d="M122.7 21.5c6-14 20-16 34-12M122.7 21.5c8-9 20-9 33-5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M144 70h44m-9-7 9 7-9 7" fill="none" stroke="currentColor" stroke-width="2"/>
+            </svg>
+          </div>
         </details>
         <p class="small" id="first-time">No sensor yet? <a href="#build">Build one</a>, then try it on the <a href="test.html">test page</a>.</p>
-        <div id="while-on" class="group">
-          <p class="small" id="no-start" hidden>If it doesn't start, hold the sensor up in the air for a second. Then rest its front edge on the art.</p>
-          <div class="row"><button class="link" type="button" id="skip">Skip this part</button><button class="link" type="button" id="table"></button></div>
-          <details><summary>Sensor options</summary>
-            <p class="small">It starts when the sensor touches down. If your paint is very dark and nothing happens, start by hand with this button or the space bar.</p>
-            <button class="link" type="button" id="hold">Start by hand</button>
-            <label class="check"><input type="checkbox" id="stay"> Stay on one part</label>
-            <label class="check"><input type="checkbox" id="sounds" checked> Sounds</label>
-          </details>
-        </div>
       </div>
       <div id="with-rubbing" class="group" hidden>
         <p>Lay thin paper on this part of your art and rub it with the side of a crayon. Take a photo of the paper from straight above.</p>
@@ -165,12 +160,17 @@
         <div class="chips"><button type="button" class="chip" id="brush-lace">Pattern</button><button type="button" class="chip" id="brush-smooth">Smooth</button></div>
         <label class="slider">Brush size <input type="range" id="brush-size" min="0.01" max="0.09" step="0.005"></label>
       </div>
-      <label class="slider" id="sense-row" hidden>What counts as rough <input type="range" id="sense" min="-1" max="1" step="0.1" aria-describedby="sense-words"><span class="small" id="sense-words">Left: only deep dips count. Right: every small bump.</span></label>
+      <label class="slider ends" id="sense-row" hidden><b>What counts as rough</b> <span class="small" id="sense-words">deep dips</span><input type="range" id="sense" min="-1" max="1" step="0.1" aria-describedby="sense-words sense-more"><span class="small" id="sense-more">every bump</span></label>
       <div id="off-art" class="group" hidden><h3>Not on a part</h3><p class="small">These scans lie outside the shapes since you changed them. You can put them on a part.</p><div id="off-rows" class="group"></div></div>
       <details id="scans"><summary id="scans-words">All parts</summary>
         <ul class="color-rows" id="blob-rows"></ul>
       </details>
       <details id="kept-readings"><summary>More options</summary>
+        <h3>The sensor</h3>
+        <p class="small">A reading starts when the sensor touches down. If your paint is very dark and nothing happens, start by hand with this button or the space bar.</p>
+        <div class="row"><button class="link" type="button" id="hold">Start by hand</button><button class="link" type="button" id="table-again"></button></div>
+        <label class="check"><input type="checkbox" id="stay"> Stay on one part</label>
+        <label class="check"><input type="checkbox" id="sounds" checked> Sounds</label>
         <h3>White and black paper</h3>
         <p class="small">You can skip this. With both papers the page knows how bright each paint is, so it picks better filaments. It fixes earlier slides too.</p>
         <div class="row"><button class="link" type="button" id="paper-white"></button><button class="link" type="button" id="paper-black"></button><button class="link" type="button" id="paper-forget">Forget them</button></div>

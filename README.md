@@ -2,7 +2,7 @@
 
 Turn a photo of your art into a sculpture you can 3D print in parts.
 
-![A clay landscape turned into puffy blobs with deep lace: gray mountains, a blue river, green land, a small hill and a red barn, standing on a black oval base. The photo and its shapes are in the corner.](site/preview.png)
+![The page at step 4. A clay landscape has turned into puffy blobs with deep lace: gray mountains, a blue river, green land, a small hill and a red barn, standing on a black oval base. The photo and its shapes are in the corner, and the patterns to pick from are on the left.](site/preview.png)
 
 **Use it here: [art-spectrum.pages.dev](https://art-spectrum.pages.dev)**
 
@@ -128,7 +128,7 @@ The list starts with 15 rolls I read with this sensor. Another sensor, or anothe
 
 ## What was tested, and what wasn't
 
-`npm test` scores the page on 61 pictures: clay, pottery, folded paper, crayon, watercolor, cloth, walls and more, with hands, shadows and messy tables around them. 55 are real photos and 6 are drawn views of a clay landscape on a desk. For each one I wrote down which shapes have to be there and which things belong to the room. The last run kept 91.3 percent of the shapes, let in 2.6 percent of the room, and gave the same answer 94.4 percent of the time when the crop, the size or the light changed. With the same photos shrunk to 200 pixels wide it still kept 87.9 percent. A change to the code that makes one of these much worse fails the test.
+`npm test` scores the page on 61 pictures: clay, pottery, folded paper, crayon, watercolor, cloth, walls and more, with hands, shadows and messy tables around them. 55 are real photos and 6 are drawn views of a clay landscape on a desk. For each one I wrote down which shapes have to be there and which things belong to the room. The last run kept 93.6 percent of the shapes, let in 4.0 percent of the room, and gave the same answer 93.7 percent of the time when the crop, the size or the light changed. With the same photos shrunk to 200 pixels wide it still kept 89.4 percent. A change to the code that makes one of these much worse fails the test.
 
 It also takes 18 drawn pictures all the way to print files, from a kid's crayon drawing to a nearly blank page. Every part has to be closed, pinned, inside the bed of both printers, and printable without supports. Then it makes:
 

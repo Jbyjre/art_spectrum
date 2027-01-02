@@ -1,7 +1,7 @@
 // Step 5: plates, the download and how it goes together.
 
 import { $, give, make, swatch } from './page.js';
-import { numberMap, startOrder, steps } from './parts-list.js';
+import { numberMap, startOrder, steps, tipping } from './parts-list.js';
 import { clock, PRINTERS } from './plates.js';
 import { nameOf, namePlates, tally } from './print-set.js';
 import { fullName } from './spools.js';
@@ -79,7 +79,7 @@ export function drawPrintStep(app) {
   const plates = plan ? namePlates(plan.plates.map((p) => ({ ...p, roll: real(p.roll), rolls: p.rolls.map(real), heads: p.heads.map((id) => id && real(id)), items: p.items.map((i) => ({ ...i, roll: real(i.roll) })) })), fullName) : [];
   $('plates').replaceChildren(...plates.map((plate) => make('li', { title: `${plate.rolls.map(fullName).join(', ')}: ${tally(plate.items)}` }, make('b', {}, ...plate.rolls.map((r) => swatch(r.hex)), plate.title), make('span', { textContent: `about ${clock(plate.minutes)}` }))));
   $('print-words').textContent = `No supports needed. You see your filament colors now, and ${work.printer === 'other' ? 'get a file for each plate and a parts list' : 'the files hold the print settings and a parts list'}.`;
-  $('start-order').replaceChildren(...(plates.length ? startOrder(plates, fullName) : []).map((words) => make('li', { textContent: words })));
+  $('start-order').replaceChildren(...(plates.length ? [...startOrder(plates, fullName), tipping(work.printer)].filter(Boolean) : []).map((words) => make('li', { textContent: words })));
   const grams = plates.reduce((n, p) => n + p.grams, 0);
   $('total').textContent = plan ? `${plates.length === 1 ? 'One plate' : `${plates.length} plates`}, ${PRINTERS[work.printer].uses ? 'done in ' : ''}about ${clock(plan.done)}, ${Math.round(grams / 5) * 5} g.` : 'Working out the plates...';
   $('too-big').hidden = !tooBig.length;

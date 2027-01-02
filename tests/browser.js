@@ -690,6 +690,8 @@ describe('the page', { concurrency: 3 }, () => {
     await page.goto(`${address}test.html`);
     await page.goBack();
     await page.waitForSelector('#tab-print:not([disabled])');
+    // It may have to load everything again, and the slide shows once the sculpture is there.
+    await page.waitForFunction(() => document.getElementById('shaping').hidden && document.querySelectorAll('.mark-row').length > 0);
     assert.equal(await page.locator('.mark-row').count(), 1, 'the slide is still there');
     await page.click('#tab-print');
     await page.waitForFunction(() => !document.getElementById('download').disabled, null, { timeout: 40000 });

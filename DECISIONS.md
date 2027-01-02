@@ -62,8 +62,9 @@
 - Two photos of the same art have different light, but the colors have to come out the same on average. The page uses that to tell which color is which, so a scan can move along to another photo.
 - Pieces are kept in the browser's database, which has far more room than its other storage. A photo is written once, and only the small steps after it change.
 - When two tabs change the same piece, both versions are kept. Picking one would throw somebody's work away.
+- A page that closes while a change is being written cuts the writing off. So the last change also goes to the browser's simple storage, which is instant, and the next visit puts it in its place. Before that, 2 of 48 very quick exits lost one.
 - For the moment it takes to open another piece, clicks on the steps don't count. The old piece is still on the page then, and a quick click would have changed that one without anybody noticing. Undo waits for the new piece.
-- The heavy work runs in helpers beside the page: one for the sculpture, one for its fine detail and one or two that look for the art in photos. When one crashes, a new one takes over and tries the same job once more. Those that look at photos need over 200 MB each, so they go away after 15 seconds without work and come back for the next photo. A weak computer gets fewer helpers.
+- The heavy work runs in helpers beside the page: one for the sculpture, one for its fine detail and one or two that look for the art in photos. When one crashes, a new one takes over and tries the same job once more. Those that look at photos need close to 300 MB each, so they go away after 15 seconds without work and come back for the next photo. A weak computer gets fewer helpers.
 - The browser keeps a copy of all the page's files (`sw.js`) for when the internet is gone. With internet the newest files always win, so an update shows up right away.
 - `js/version.js` holds a number that has to go up with every version that goes live. A page that was open before that would mix old and new parts, so it asks to be reloaded.
 - When the browser has no room left, pieces that don't fit stay in memory and go in once something else is taken off.

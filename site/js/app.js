@@ -470,6 +470,7 @@ const follow = async () => {
 shelf.heard = follow;
 document.addEventListener('visibilitychange', () => { if (document.hidden) shelf.write(app.steps); else follow(); });
 window.addEventListener('pagehide', () => { shelf.leave(app.steps); shelf.write(app.steps); });
+window.addEventListener('pageshow', (e) => { if (e.persisted) shelf.back(app.steps); });
 // Only when something would really get lost does the page ask before it closes.
 window.addEventListener('beforeunload', (e) => { if (app.adding() || (app.work.photo && !$('not-saved').hidden)) e.preventDefault(); });
 

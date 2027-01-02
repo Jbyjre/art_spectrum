@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { openEdges, triangles } from '../site/js/files3d.js';
+import { startOrder, tipping } from '../site/js/parts-list.js';
 import { layPlates, planFor, PRINTERS } from '../site/js/plates.js';
 import { facts, fileName, namePlates, partsToPrint, printSet } from '../site/js/print-set.js';
 import { settingsFor } from '../site/js/slicers.js';
 import { whole } from '../site/js/solids.js';
 import { quick, sculpt, START } from '../site/js/sculpture.js';
-import { BLACK, SPOOLS } from '../site/js/spools.js';
+import { BLACK, fullName, SPOOLS } from '../site/js/spools.js';
 import { pinsAndNumber } from '../site/js/blobs.js';
 import { drooping, hanging, library, mapOf, middleOf, NONE, painting, paintingMap, PAINTS, placed, readingsFor, SHARES, sunkIn, thinLines } from './helpers.js';
 
@@ -171,6 +172,23 @@ test('the print files carry the settings each printer needs, and name the right 
   assert.deepEqual(ends, mk4.plate.items.map((i) => triangles(i.solid).faces.length));
 
   assert.deepEqual(other.files, [], 'another printer gets the shapes alone');
+});
+
+test('the start order names every plate once, and every roll before the plate that needs it', async () => {
+  const made = await build({}), items = partsToPrint(made, SPOOLS.slice(0, 6), BLACK).map((i) => ({ ...i, ...facts(i.solid, true) }));
+  for (const id of ['u1', 'mk4', 'both', 'other']) {
+    const plates = namePlates(planFor(items, id).plates, fullName), lines = startOrder(plates, fullName), last = new Map();
+    assert.equal(lines.length, plates.length + 1, `${id}: ${lines.join(' ')}`);
+    for (const line of lines.slice(0, -1)) {
+      const plate = plates.find(({ title }) => line.includes(`Open ${title} and start it`) || line.endsWith(`start ${title}.`)), { printer, heads } = plate, loaded = last.get(printer) || [];
+      heads.forEach((roll, k) => { if (!roll) return; if (line.includes(`${fullName(roll)} in toolhead ${k + 1}`) || (heads.length === 1 && line.toLowerCase().includes(`put in ${fullName(roll).toLowerCase()}`))) loaded[k] = roll; assert.equal(loaded[k], roll, `${id}: ${fullName(roll)} is in before ${plate.title}`); });
+      last.set(printer, loaded);
+    }
+    assert.match(lines.at(-1), /^Everything is printed after about \d+ (h|min)/);
+  }
+  assert.match(tipping('both'), /pins and the plate.+lie flat.+8 mm brim/);
+  assert.equal(tipping('u1'), '', "the U1's own program puts a brim where one is needed");
+  assert.match(tipping('other'), /4 mm brim/);
 });
 
 test('every file is in the download once, also when the pins need two plates', async () => {
