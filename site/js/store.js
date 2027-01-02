@@ -120,7 +120,7 @@ export function loadRolls() {
   const { mine, off } = { ...noRolls(), ...kept(ROLLS) };
   return { mine: checkedRolls(mine), off: Array.isArray(off) ? off : [] };
 }
-// A hand stays the same from one piece to the next.
+// A hand stays the same from one piece to the next, until someone starts over.
 export const handNow = () => steady(kept(HAND));
 export const keepHand = (hand) => { keep(HAND, JSON.stringify(hand)); return hand; };
 export const saveRolls = (rolls) => keep(ROLLS, JSON.stringify(rolls));

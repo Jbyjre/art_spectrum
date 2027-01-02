@@ -41,7 +41,7 @@
 - Smooth stays plain. A spot gets lace when the light there jumps more than it does over a smooth table, spot by spot, not for the slide as a whole.
 - The sensor is held in the hand. It had a printed foot before, and that meant printing a part before the first try. The edge of the board on the art does the same job: it keeps the height steady and feels the bumps.
 - Held steep, at about 60 degrees. In the tests, 50 to 75 degrees told smooth from rough best, and below 40 every small tilt of the hand looked like a bump.
-- The first slide goes over a smooth table, and the page remembers it for the next piece. Someone who skips it gets a middle value that works for a fairly steady hand.
+- The first slide goes over a smooth table, and the page remembers it for the next piece. Start over forgets it, so it begins like a first visit. Someone who skips it gets a middle value that works for a fairly steady hand.
 - What changes slower than about a third of a second is the hand. In a slow slide the bumps are slower too, so there the line moves to about half a second.
 - Where smooth meets rough, the smoother side counts, so lace never creeps onto the smooth part.
 - The front and back of the puffy sculpture are mirror images. Printing halves flat side down means no supports.
