@@ -48,7 +48,7 @@ I measured these in PrusaSlicer with the settings that are inside the files, and
 
 The files carry the maker's standard settings for 0.2 mm layers, with a little less where nobody sees it: four solid layers under the surface and 10 percent filling. With the standard settings the same picture took over two hours longer on the MK4.
 
-Small parts that stand tall can tip over while they print. The MK4 files give those a brim, a thin flat rim around the foot that peels off by hand, and Snapmaker's program adds one where it sees the need. If you use your own settings and the slicer warns about low bed adhesion, turn on a 4 mm brim.
+Small parts that stand tall can tip over while they print. The files for the U1 and the MK4 give those a brim, a thin flat rim around the foot that peels off by hand. If you use your own settings and the slicer warns about low bed adhesion, turn on a 4 mm brim.
 
 Print the practice blob first. It has two blob halves, pins, a plate and a base, so it shows whether pins fit on your printer. If they're too tight, open "More options" in step 4 and raise "Room around pins" by 0.05 mm.
 

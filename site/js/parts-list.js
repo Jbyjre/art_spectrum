@@ -46,12 +46,12 @@ export function numberMap(parts, hexOf) {
   return `<svg viewBox="-2 -2 ${(w + 4).toFixed(1)} ${(h + 4).toFixed(1)}" role="img" aria-label="Where each number goes, seen from the front">${shapes.join('')}${words.join('')}</svg>`;
 }
 
-// Small tall parts can tip over while they print, and slicers say so. The U1's own program puts a
-// brim where it sees the need. PrusaSlicer warns about the plate and the pins too, which lie flat.
+// Small tall parts can tip over while they print, so the files give them a brim. PrusaSlicer warns
+// about the plate and the pins too, which lie flat.
 export function tipping(printer) {
-  const uses = PRINTERS[printer].uses || [printer], brim = 'A brim is a thin flat rim that keeps a small part from tipping over. It peels off by hand.';
-  if (uses.includes('mk4')) return `PrusaSlicer may warn about low bed adhesion. For the pins and the plate that holds them that's fine, because they lie flat. If it names another part, give that one an 8 mm brim. ${brim}`;
-  return uses.includes('u1') ? '' : `If your slicer warns about low bed adhesion, turn on a 4 mm brim for that part, or 8 mm if it still warns. ${brim}`;
+  const uses = PRINTERS[printer].uses || [printer], mk4 = " PrusaSlicer may still warn about low bed adhesion. For the pins and the plate that holds them that's fine, because they lie flat. If it names another part, give that one an 8 mm brim.";
+  if (printer === 'other') return 'If your slicer warns about low bed adhesion, turn on a 4 mm brim for that part, or 8 mm if it still warns. A brim is a thin flat rim that keeps a part from tipping over. It peels off by hand.';
+  return `Small parts print with a brim, a thin flat rim that keeps them from tipping over. Peel it off by hand.${uses.includes('mk4') ? mk4 : ''}`;
 }
 
 // Which settings are in the files, and what to do when one part comes loose halfway.
