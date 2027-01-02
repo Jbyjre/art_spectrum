@@ -11,7 +11,7 @@ import { extname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { deflateSync } from 'node:zlib';
 import { stl, triangles } from '../site/js/files3d.js';
-import { library } from './helpers.js';
+import { library, painting } from './helpers.js';
 import { photo } from './photos.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -663,6 +663,45 @@ describe('the page', { concurrency: 3 }, () => {
     await page.click('#tab-print');
     await page.check('#one-color');
     assert.ok((await purple('shape')) < 100);
+    await done();
+  });
+
+  test('a big picture to keep, and step 5 says what is scanned and when another stand saves a roll change', async () => {
+    const { page, pick, words, done } = await open();
+    await pick('four colors.png', png(painting()));
+    await page.click('#tab-shape:not([disabled])');
+    await page.waitForFunction(() => document.getElementById('shaping').hidden);
+    const save = async () => { const [file] = await Promise.all([page.waitForEvent('download'), page.click('#save-picture')]); return { name: file.suggestedFilename(), bytes: await readFile(await file.path()) }; };
+    const before = await page.evaluate(() => { const { width, height } = document.getElementById('view'); return [width, height]; }), lace = await save();
+    assert.equal(lace.name, 'sculpture, deep lace.png');
+    assert.equal(Math.max(lace.bytes.readUInt32BE(16), lace.bytes.readUInt32BE(20)), 2400);
+    assert.ok(lace.bytes.length > 200000, `${lace.bytes.length} bytes`);
+    assert.deepEqual(await page.evaluate(() => { const { width, height } = document.getElementById('view'); return [width, height]; }), before, 'the view on the page is as it was');
+    await page.check('[name=pattern][value=stars]');
+    await page.check('[name=shape][value=hills]');
+    await page.waitForTimeout(500);
+    await page.waitForFunction(() => document.getElementById('shaping').hidden);
+    assert.equal((await save()).name, 'sculpture, soft hills, star screens.png');
+    await page.check('[name=shape][value=puffy]');
+
+    await page.click('#tab-print');
+    await page.waitForSelector('#stand-tip:not([hidden])');
+    assert.match(await words('scan-state'), /^Nothing is scanned yet, so the pattern goes everywhere\.$/);
+    assert.match(await words('stand-words'), /^With the plate, base and pins in .+, (it all fits on one plate|you don't have to change a roll(, and the whole front is done after the first plate)?)\.$/);
+    await page.click('#use-stand');
+    await page.waitForFunction(() => document.getElementById('stand-tip').hidden && /about/.test(document.getElementById('total').textContent));
+    assert.ok(!/put .+ in toolhead/.test((await page.$$eval('#start-order li', (l) => l.map((x) => x.textContent))).slice(1).join()), 'no roll to change any more');
+
+    await page.click('#tab-rub');
+    await page.click('#sensor-box button');
+    await page.waitForSelector('#while-on:not([hidden])');
+    await overTable(page);
+    await arrow(page);
+    await page.waitForTimeout(900);
+    await page.evaluate(() => pico.slide({ seconds: 1.6, bumps: waves(12, 1.5), paint: () => 'gray' }));
+    await page.waitForFunction(() => document.querySelectorAll('.mark-row').length === 1);
+    await page.click('#tab-print');
+    await page.waitForFunction(() => /^1 of \d+ parts are scanned\. The other \d+ get the pattern everywhere\.$/.test(document.getElementById('scan-state').textContent));
     await done();
   });
 

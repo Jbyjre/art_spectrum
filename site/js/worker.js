@@ -10,7 +10,7 @@ import { dipsFor, owner, rowsFor } from './marks.js';
 import { shaded, shadedSkin } from './mesh.js';
 import { flatLayers, toDXF, toSVG } from './outlines.js';
 import { partsList } from './parts-list.js';
-import { planFor } from './plates.js';
+import { betterStand, planFor } from './plates.js';
 import { facts, fileName, namePlates, partsToPrint, printSet } from './print-set.js';
 import { carried, reach } from './reach.js';
 import { fine, quick, sculpt } from './sculpture.js';
@@ -168,7 +168,7 @@ export function flat(K, plan) {
 }
 
 if (typeof WorkerGlobalScope !== 'undefined') {
-  const JOBS = { look: async (plan) => look(await engine(), plan), files: async (plan, now) => files(await engine(), plan, now), plates: ({ items, printer }) => planFor(items, printer), flat: async (plan) => flat(await engine(), plan), blob, find: (plan) => seek(plan), grow, pictures, tile: async ({ file }) => { const got = await tileFrom(file); return got.ok ? { ...got, tile: packTile(got.tile) } : got; } };
+  const JOBS = { look: async (plan) => look(await engine(), plan), files: async (plan, now) => files(await engine(), plan, now), plates: ({ items, printer }) => planFor(items, printer), stand: ({ items, printer, now }) => betterStand(items, printer, now), flat: async (plan) => flat(await engine(), plan), blob, find: (plan) => seek(plan), grow, pictures, tile: async ({ file }) => { const got = await tileFrom(file); return got.ok ? { ...got, tile: packTile(got.tile) } : got; } };
   // Big answers move to the page instead of being copied.
   const heavy = { look: ({ parts }) => parts.map((p) => p.mesh.buffer), files: ({ bytes }) => [bytes.buffer], blob: ({ mesh }) => (mesh ? [mesh.buffer] : []), find: ({ labels }) => (labels ? [labels.buffer] : []), pictures: ({ small, own }) => [...small, own].filter(Boolean).map((p) => p.buffer) };
   const run = async ({ id, job, plan }) => {

@@ -1,6 +1,6 @@
 // The page that comes with the print files: every plate, every part and the order.
 
-import { clock, PRINTERS } from './plates.js';
+import { clock, frontFirst, PRINTERS } from './plates.js';
 import { nameOf, tally } from './print-set.js';
 import { fullName } from './spools.js';
 
@@ -25,10 +25,12 @@ const list = (words) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} an
 export function startOrder(plates, fullName) {
   const ends = (p) => p.start + p.minutes, big = (key) => plates.reduce((a, b) => (key(b) > key(a) ? b : a)), two = new Set(plates.map((p) => p.printer)).size > 1;
   const loads = (p) => (PRINTERS[p.printer].tools > 1 ? p.heads.flatMap((roll, k) => (roll ? [`${fullName(roll)} in toolhead ${k + 1}`] : [])) : [fullName(p.roll)]), put = (p, words) => `put ${PRINTERS[p.printer].tools > 1 ? '' : 'in '}${list(words)}`;
-  const first = (p) => { const words = put(p, loads(p)); return two ? `On the ${PRINTERS[p.printer].short}, ${words}. Open ${p.title} and start it.` : `${words[0].toUpperCase()}${words.slice(1)}. Open ${p.title} and start it.`; };
+  const night = plates.length > 1 && !two && big((p) => p.minutes) === plates[0] && plates[0].minutes > 180 ? " It takes the longest, so it's a good one for the night." : '';
+  const first = (p) => { const words = put(p, loads(p)); return two ? `On the ${PRINTERS[p.printer].short}, ${words}. Open ${p.title} and start it.` : `${words[0].toUpperCase()}${words.slice(1)}. Open ${p.title} and start it.${night}`; };
+  const front = frontFirst(plates) ? " The whole front is on it, so you can put that together while the back prints." : '';
   const next = (p) => {
     const mine = plates.filter((o) => o.printer === p.printer), before = mine[mine.indexOf(p) - 1], had = loads(before), fresh = loads(p).filter((words) => !had.includes(words));
-    return `After about ${clock(ends(before))}, ${before.title} is done. Take its parts off${fresh.length ? `, ${put(p, fresh)}` : ''} and start ${p.title}.`;
+    return `After about ${clock(ends(before))}, ${before.title} is done.${front} Take its parts off${fresh.length ? `, ${put(p, fresh)}` : ''} and start ${p.title}.`;
   };
   return [...plates.filter((p) => !p.start).map(first), ...plates.filter((p) => p.start).sort((a, b) => a.start - b.start).map(next),
     `Everything is printed after about ${clock(Math.max(...plates.map(ends)))}. If a plate goes wrong, print it again. The longest one takes about ${clock(big((p) => p.minutes).minutes)}.`];
@@ -45,6 +47,9 @@ export function numberMap(parts, hexOf) {
   const words = shown.map((p) => `<text x="${(p.label.x - left).toFixed(1)}" y="${(top - p.label.y).toFixed(1)}">${parseInt(p.id, 10)}</text>`);
   return `<svg viewBox="-2 -2 ${(w + 4).toFixed(1)} ${(h + 4).toFixed(1)}" role="img" aria-label="Where each number goes, seen from the front">${shapes.join('')}${words.join('')}</svg>`;
 }
+
+// From the file to a running printer, with the names of the buttons.
+export const opening = (printer) => ((PRINTERS[printer].uses || [printer]).includes('u1') ? 'In Snapmaker Orca, click File, Open Project and pick the file of the plate. Click Slice plate, then Print, then Upload and Print. Check that each color has its own toolhead there, and click Send.' : '');
 
 // Small tall parts can tip over while they print, so the files give them a brim. PrusaSlicer warns
 // about the plate and the pins too, which lie flat.
@@ -86,7 +91,7 @@ path{stroke:#fff;stroke-width:.8}text{font:700 7px system-ui,sans-serif;text-anc
 <p>${inside(printer)} Nothing needs supports.</p>
 <ol>${startOrder(plates, fullName).map((o) => `<li>${safe(o)}</li>`).join('')}</ol>
 <table><tr><th>Plate</th><th>Filament</th><th>Parts</th><th>About</th><th>Uses</th></tr>${rows.join('')}</table>
-<p>Times and weights are rough. Your slicer has the real ones.</p>${loose(printer)}${tipping(printer) && `\n<p>${tipping(printer)}</p>`}
+<p>Times and weights are rough. Your slicer has the real ones.</p>${opening(printer) && `\n<p>${opening(printer)}</p>`}${loose(printer)}${tipping(printer) && `\n<p>${tipping(printer)}</p>`}
 <h2>Put it together</h2>
 <ol>${order.map((o) => `<li>${o}</li>`).join('')}</ol>${slot}
 <h2>Every part</h2>

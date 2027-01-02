@@ -266,9 +266,27 @@ export class View {
     requestAnimationFrame(() => { this.queued = false; this.paint(); });
   }
 
-  paint() {
+  // What is on screen now as a picture `long` pixels wide or high, on the same soft background.
+  picture(long) {
+    const { canvas } = this, out = document.createElement('canvas'), ctx = out.getContext('2d');
+    this.paint(long / Math.max(canvas.clientWidth, canvas.clientHeight));
+    const w = out.width = canvas.width, h = out.height = canvas.height, glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    ctx.fillStyle = '#dde5ec';
+    ctx.fillRect(0, 0, w, h);
+    glow.addColorStop(0, '#ffffff');
+    glow.addColorStop(1, '#ffffff00');
+    ctx.setTransform(0.75 * w, 0, 0, 0.6 * h, 0.5 * w, 0.42 * h);
+    ctx.fillStyle = glow;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.resetTransform();
+    ctx.drawImage(canvas, 0, 0, w, h);
+    this.paint();
+    return out;
+  }
+
+  paint(size = 0) {
     // `rough` is for slow computers while the shape changes under someone's hand.
-    const { gl, canvas } = this, scale = this.rough ? 0.5 : Math.min(2, window.devicePixelRatio || 1);
+    const { gl, canvas } = this, scale = size || (this.rough ? 0.5 : Math.min(2, window.devicePixelRatio || 1));
     const w = Math.round(canvas.clientWidth * scale), h = Math.round(canvas.clientHeight * scale);
     if (!w || !h || !this.parts.length) return;
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }

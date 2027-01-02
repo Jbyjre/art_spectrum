@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { openEdges, triangles } from '../site/js/files3d.js';
-import { startOrder, tipping } from '../site/js/parts-list.js';
-import { layPlates, planFor, PRINTERS } from '../site/js/plates.js';
+import { opening, startOrder, tipping } from '../site/js/parts-list.js';
+import { betterStand, frontFirst, layPlates, planFor, PRINTERS } from '../site/js/plates.js';
 import { facts, fileName, namePlates, partsToPrint, printSet } from '../site/js/print-set.js';
 import { settingsFor, tips } from '../site/js/slicers.js';
 import { whole } from '../site/js/solids.js';
@@ -198,6 +198,30 @@ test('the start order names every plate once, and every roll before the plate th
   assert.match(tipping('both'), /pins and the plate.+lie flat.+8 mm brim/);
   assert.match(tipping('u1'), /^Small parts print with a brim.+Peel it off by hand\.$/);
   assert.match(tipping('other'), /4 mm brim/);
+});
+
+test('with five rolls on the U1 the longest plate comes first, and a stand in a loaded color saves a roll change', async () => {
+  const made = await build({}), rolls = SPOOLS.filter((r) => r !== BLACK).slice(0, 4), items = partsToPrint(made, rolls, BLACK).map((i) => ({ ...i, ...facts(i.solid, true), stand: i.roll === BLACK }));
+  const plan = planFor(items, 'u1'), { plates } = plan, tip = betterStand(items, 'u1', plan), changes = (list) => list.slice(1).some((p, k) => p.heads.some((roll, h) => roll && roll !== list[k].heads[h]));
+  assert.ok(plates.length > 1 && plates.every((p, k) => !k || p.minutes <= plates[k - 1].minutes), plates.map((p) => Math.round(p.minutes)).join(', '));
+  assert.ok(changes(plates) && rolls.includes(tip.roll) && !tip.swaps, JSON.stringify(tip));
+  const same = items.map((i) => (i.stand ? { ...i, roll: tip.roll } : i)), after = planFor(same, 'u1');
+  assert.ok(after.plates.length === tip.plates && !changes(after.plates) && tip.fewer === after.plates.length < plates.length);
+  assert.equal(betterStand(same, 'u1', after), null, 'nothing more to win');
+  // With a roll in every toolhead, the first of two plates has the whole front, and the second the back.
+  const sides = (list) => list.map((p) => [...new Set(p.items.map((i) => !!i.late))]);
+  assert.deepEqual(sides(after.plates), [[false], [true]]);
+  assert.ok(tip.front && after.plates.every((p) => p.heads.every(Boolean)));
+  assert.match(startOrder(namePlates(after.plates, fullName), fullName)[1], /Plate 1 is done\. The whole front is on it.+ Take its parts off and start Plate 2\.$/);
+  assert.ok(!frontFirst(plates) && !/whole front/.test(startOrder(namePlates(plates, fullName), fullName).join()));
+  for (const id of ['mk4', 'both', 'other']) assert.equal(betterStand(items, id, planFor(items, id)), null, id);
+  // The long one is for the night, but not when there is another printer, or when it is short.
+  const long = namePlates(plates.map((p) => ({ ...p, minutes: 4 * p.minutes, start: 4 * p.start })), fullName);
+  assert.match(startOrder(long, fullName)[0], /start it\. It takes the longest, so it's a good one for the night\.$/);
+  assert.ok(!/night/.test([...startOrder(long.slice(0, 1), fullName), ...startOrder(namePlates(planFor(items, 'both').plates.map((p) => ({ ...p, minutes: 900 })), fullName), fullName)].join()));
+  assert.match(opening('u1'), /^In Snapmaker Orca, click File, Open Project/);
+  assert.equal(opening('both'), opening('u1'));
+  assert.equal(opening('mk4') + opening('other'), '');
 });
 
 test('every file is in the download once, also when the pins need two plates', async () => {

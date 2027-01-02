@@ -1,11 +1,12 @@
 // Step 5: plates, the download and how it goes together.
 
 import { $, give, make, swatch } from './page.js';
-import { numberMap, startOrder, steps, tipping } from './parts-list.js';
+import { numberMap, opening, startOrder, steps, tipping } from './parts-list.js';
 import { clock, PRINTERS } from './plates.js';
 import { nameOf, namePlates, tally } from './print-set.js';
 import { fullName } from './spools.js';
 import { drawRolls, setUpRolls } from './step-rolls.js';
+import { scanned } from './step-rub.js';
 import { toFile } from './store.js';
 
 let making = false;     // one download at a time
@@ -15,6 +16,7 @@ export function setUpPrint(app) {
   $('printer').append(...Object.entries(PRINTERS).map(([id, p]) => make('option', { value: id, textContent: p.bed ? `${p.name}, ${p.bed.join(' × ')} mm` : p.name })));
   $('printer').onchange = (e) => { app.work.printer = e.target.value; app.changed(); };
   $('base-roll').onchange = (e) => { app.work.baseRoll = e.target.value; app.changed(); };
+  $('use-stand').onclick = () => { app.work.baseRoll = $('use-stand').value; app.changed(); };
   $('one-color').onchange = (e) => { app.work.oneColor = e.target.checked; app.changed(); };
   $('pins').onchange = (e) => { app.work.set.pin = { ...app.work.set.pin, diameter: +e.target.value }; app.changed(); };
 
@@ -54,14 +56,16 @@ export function setUpPrint(app) {
 }
 
 export function drawPrintStep(app) {
-  const { work, derived, made } = app;
+  const { work, derived, made } = app, stand = work.set.shape === 'hills' ? 'tray and pins' : 'plate, base and pins';
   drawRolls(app);
   $('printer').value = work.printer;
   $('pins').value = work.set.pin.diameter;
   $('one-color').checked = work.oneColor;
-  $('base-words').textContent = work.oneColor ? 'Filament' : 'Filament for the plate, base and pins';
+  $('base-words').textContent = work.oneColor ? 'Filament' : `Filament for the ${stand}`;
   $('base-roll').replaceChildren(...derived.every.map((r) => make('option', { value: r.id, textContent: fullName(r), selected: r === derived.baseRoll })));
   $('download').disabled = making || !made;
+  $('stand-tip').hidden = true;
+  drawScanned(app);
   if (!made) { $('plates').replaceChildren(); $('total').textContent = 'Making the 3D shape...'; return; }
 
   const rollOf = (p) => (p.color < 0 ? derived.baseRoll : derived.colors[p.color]?.roll), printed = work.set.pin.diameter > 2;
@@ -71,15 +75,27 @@ export function drawPrintStep(app) {
   const key = JSON.stringify([work.printer, work.set.shape, work.set.pattern, items.map((i) => [i.name, i.roll.id])]), plan = made.sharp && made.plan?.key === key ? made.plan : null;
   if (made.sharp && !plan && made.asking !== key) {
     made.asking = key;
-    app.slow.ask('plates', { items: items.map(({ name, box, foot, walls, flats, loops, volume, side, roll }) => ({ name, box, foot, walls, flats, loops, volume, late: side === 'back', roll: roll.id })), printer: work.printer }, { stale: () => app.made !== made || made.asking !== key })
-      .then((got) => { if (!got || app.made !== made || made.asking !== key) return; made.plan = { ...got, key }; if (app.step === 'print') drawPrintStep(app); })
-      .catch((problem) => { console.error(problem); made.asking = ''; });
+    const stale = () => app.made !== made || made.asking !== key, same = { printer: work.printer, items: items.map(({ name, box, foot, walls, flats, loops, volume, side, color, roll }) => ({ name, box, foot, walls, flats, loops, volume, late: side === 'back', stand: !(color >= 0), roll: roll.id })) };
+    const show = (plan) => { made.plan = plan; if (app.step === 'print') drawPrintStep(app); };
+    app.slow.ask('plates', same, { stale }).then(async (got) => {
+      if (!got || stale()) return;
+      show({ ...got, key });
+      // Another color for the stand may save a plate or a roll change. That takes a few more plans, so it comes after.
+      const tip = await app.slow.ask('stand', { ...same, now: { done: got.done, tooBig: got.tooBig.map(() => 1), plates: got.plates.map(({ heads }) => ({ heads })) } }, { stale }).catch(() => null);
+      if (tip && !stale()) show({ ...got, key, tip });
+    }).catch((problem) => { console.error(problem); made.asking = ''; });
   }
   const real = (id) => derived.every.find((r) => r.id === id) || items.find((i) => i.roll.id === id)?.roll, tooBig = plan?.tooBig || [];
   const plates = plan ? namePlates(plan.plates.map((p) => ({ ...p, roll: real(p.roll), rolls: p.rolls.map(real), heads: p.heads.map((id) => id && real(id)), items: p.items.map((i) => ({ ...i, roll: real(i.roll) })) })), fullName) : [];
   $('plates').replaceChildren(...plates.map((plate) => make('li', { title: `${plate.rolls.map(fullName).join(', ')}: ${tally(plate.items)}` }, make('b', {}, ...plate.rolls.map((r) => swatch(r.hex)), plate.title), make('span', { textContent: `about ${clock(plate.minutes)}` }))));
-  $('print-words').textContent = `No supports needed. You see your filament colors now, and ${work.printer === 'other' ? 'get a file for each plate and a parts list' : 'the files hold the print settings and a parts list'}.`;
-  $('start-order').replaceChildren(...(plates.length ? [...startOrder(plates, fullName), tipping(work.printer)].filter(Boolean) : []).map((words) => make('li', { textContent: words })));
+  $('print-words').textContent = `No supports needed. You see your filament colors now.${work.printer === 'other' ? ' The files have no print settings in them, so use your own.' : ''}`;
+  $('start-order').replaceChildren(...(plates.length ? [...startOrder(plates, fullName), opening(work.printer), tipping(work.printer)].filter(Boolean) : []).map((words) => make('li', { textContent: words })));
+  if (plan?.tip) {
+    const { roll, plates: n, fewer, swaps, front } = plan.tip, name = fullName(real(roll));
+    $('stand-tip').hidden = false;
+    $('stand-words').textContent = `With the ${stand} in ${name}, ${fewer ? `it all fits on ${n > 1 ? `${n} plates` : 'one plate'}` : swaps ? 'you change fewer rolls' : `you don't have to change a roll${front ? ', and the whole front is done after the first plate' : ''}`}.`;
+    Object.assign($('use-stand'), { value: roll, textContent: `Use ${name}` });
+  }
   const grams = plates.reduce((n, p) => n + p.grams, 0);
   $('total').textContent = plan ? `${plates.length === 1 ? 'One plate' : `${plates.length} plates`}, ${PRINTERS[work.printer].uses ? 'done in ' : ''}about ${clock(plan.done)}, ${Math.round(grams / 5) * 5} g.` : 'Working out the plates...';
   $('too-big').hidden = !tooBig.length;
@@ -89,4 +105,12 @@ export function drawPrintStep(app) {
   $('assembly').replaceChildren(...steps({ shape: work.set.shape, backs: work.set.backs, pins: made.pins }).map((s) => make('li', { textContent: s })));
   $('own-base').hidden = !made.slot;
   if (made.slot) $('slot').textContent = `${made.slot.wide.toFixed(1)} mm wide, ${made.slot.thick.toFixed(1)} mm thick and at least ${made.slot.deep.toFixed(1)} mm deep`;
+}
+
+// Whether the surface of the art is in there yet, so nobody prints the one from before the scan.
+function drawScanned(app) {
+  const { all, done, painted } = scanned(app), left = all - done, word = painted ? 'scanned or painted' : 'scanned';
+  $('scan-state').hidden = !all;
+  $('scan-state').textContent = !done ? 'Nothing is scanned yet, so the pattern goes everywhere.' : left ? `${done} of ${all} parts are ${word}. The other ${left > 1 ? `${left} get` : 'one gets'} the pattern everywhere.` : `All ${all} parts are ${word}.`;
+  $('scan-state').classList.toggle('warn', left > 0 && done > 0);
 }

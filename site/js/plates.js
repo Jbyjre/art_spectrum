@@ -94,9 +94,19 @@ function oneToolhead(items, printer) {
   });
 }
 
-// As few plates as possible. A color stays on one plate where that works, because every
-// switch between two colors on a layer takes the printer about nine seconds.
+// As few plates as possible. If it takes two and no other printer helps, the first one gets the
+// whole front with the stand. That takes longer than sharing by color, but the sculpture can be
+// shown after one plate, and the back can wait.
 function severalToolheads(items, printer) {
+  const plates = byColor(items, printer), sides = [false, true].map((late) => items.filter((i) => !!i.late === late).sort(big));
+  if (!printer.alone || plates.length < 2 || sides.some((side) => !side.length || rollsOf(side).length > printer.tools)) return plates;
+  const two = sides.flatMap((side) => fill(side, printer));
+  return two.length === 2 ? two : plates;
+}
+
+// A color stays on one plate where that works, because every switch between two colors on a
+// layer takes the printer about nine seconds.
+function byColor(items, printer) {
   const rolls = rollsOf(items), size = (list) => list.reduce((n, i) => n + i.size, 0), [W, D] = printer.bed.map((v) => (v - 2 * EDGE) / CELL), of = new Map(rolls.map((r) => [r, items.filter((i) => i.roll === r).sort(big)]));
   const greedy = fill([...items].sort((a, b) => !!a.late - !!b.late || rolls.indexOf(a.roll) - rolls.indexOf(b.roll) || big(a, b)), printer);
   for (let n = 1; n <= greedy.length && rolls.length < 9; n++) {
@@ -128,6 +138,8 @@ export function layPlates(items, printer) {
     const off = [0, 1].map((k) => (tower ? 0 : (bed[k] - Math.min(...placed.map((p) => (k ? p.y : p.x))) - Math.max(...placed.map((p, i) => (k ? p.y : p.x) + sides[i].long[k]))) / 2));
     return { items: placed.map(({ x, y, ...p }, i) => ({ ...p, at: [x + off[0] - sides[i].from[0], y + off[1] - sides[i].from[1]] })) };
   });
+  // The longest plate comes first, so that one can print overnight.
+  if (tools > 1) plates.sort((a, b) => estimate(b.items).minutes - estimate(a.items).minutes);
   // The first rolls go in at the start, also the ones for a later plate. A roll stays in its
   // toolhead for as long as it is needed.
   const turns = [...new Set(plates.flatMap((p) => rollsOf(p.items)))];
@@ -149,11 +161,12 @@ export function layPlates(items, printer) {
 // PrusaSlicer with the settings that go into the files: most are within 5 percent, a few 18 off.
 const MINUTES = { u1: [2.31, 1.17, 0.102, 0.04, 5.66], mk4: [2.35, 1.45, 0.086, 0.17, 6.51] };
 const PLAIN = 1.25;                               // without those settings in the file it takes longer
+const BRIMS = 1.05;                               // the brims came later, and ten plates took 5 percent longer with them
 const LAYER = 0.2, SWITCH = 0.15, SWAP = 10, VISIT = 20;      // mm, minutes for another color, minutes for another plate, minutes that are worth one plate less
 export function estimate(items, printer) {
   const sum = (key, per) => items.reduce((n, i) => n + i[key], 0) / per, walls = sum('walls', 1000), flats = sum('flats', 1000), inside = sum('volume', 1000);
   const own = [walls, flats, inside, Math.max(...items.map(high)), sum('loops', 100)].reduce((n, v, k) => n + v * (MINUTES[printer] || MINUTES.mk4)[k], 0) * (MINUTES[printer] ? 1 : PLAIN);
-  return { minutes: own + (switching(items) / LAYER) * SWITCH, grams: 0.73 * walls + 0.83 * flats + 0.123 * inside };
+  return { minutes: BRIMS * (own + (switching(items) / LAYER) * SWITCH), grams: 0.73 * walls + 0.83 * flats + 0.123 * inside };
 }
 
 // The whole print: every plate with its printer, how long it takes and when it can start.
@@ -168,11 +181,11 @@ export function planFor(items, id) {
     }
     return { plates, tooBig, done: plates.length ? clock - SWAP : 0 };
   };
-  const made = (parts) => {
-    const each = parts.map((mine, k) => (mine.length ? timed(layPlates(mine, PRINTERS[uses[k]]), uses[k]) : { ...none, done: 0 })), plates = each.flatMap((e) => e.plates);
+  const made = (parts, alone = false) => {
+    const each = parts.map((mine, k) => (mine.length ? timed(layPlates(mine, { ...PRINTERS[uses[k]], alone }), uses[k]) : { ...none, done: 0 })), plates = each.flatMap((e) => e.plates);
     return { plates, tooBig: each.flatMap((e) => e.tooBig), done: Math.max(...each.map((e) => e.done)) };
   };
-  if (uses.length < 2) return made([items]);
+  if (uses.length < 2) return made([items], true);
 
   // Every way to share the colors. A quick sum says how soon each could be done at best, and the
   // promising ones are laid out for real.
@@ -190,6 +203,18 @@ export function planFor(items, id) {
     if (!best || score(plan) < score(best)) best = plan;
   }
   return best;
+}
+
+// The plate, base and pins (`stand`) can have any color. In one that is loaded anyway, a printer
+// with several toolheads may need one plate less, or nobody has to change a roll halfway.
+export const frontFirst = (plates) => plates.length === 2 && plates[0].items.every((i) => !i.late) && plates[1].items.every((i) => i.late);
+const swaps = ({ plates }) => plates.reduce((n, p, k) => n + (k ? p.heads.filter((roll, h) => roll && roll !== plates[k - 1].heads[h]).length : 0), 0);
+export function betterStand(items, id, now) {
+  const rolls = rollsOf(items.filter((i) => !i.stand)), stand = rollsOf(items.filter((i) => i.stand)), { tools = 1 } = PRINTERS[id];
+  if (tools < 2 || stand.some((roll) => rolls.includes(roll)) || rollsOf(items).length <= tools || now.tooBig.length) return null;
+  const ways = rolls.map((roll) => ({ roll, plan: planFor(items.map((i) => (i.stand ? { ...i, roll } : i)), id) })), better = (a, b) => a.plates.length - b.plates.length || swaps(a) - swaps(b) || a.done - b.done;
+  const { roll, plan } = ways.sort((a, b) => better(a.plan, b.plan))[0];
+  return plan.plates.length < now.plates.length || swaps(plan) < swaps(now) ? { roll, plates: plan.plates.length, fewer: plan.plates.length < now.plates.length, swaps: swaps(plan), front: frontFirst(plan.plates) } : null;
 }
 
 export function clock(minutes) {

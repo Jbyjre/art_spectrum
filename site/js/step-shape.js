@@ -89,6 +89,11 @@ export function setUpShape(app) {
   $('look-side').onclick = () => view.look(0.9, 0.25);
   $('look-back').onclick = () => view.look(Math.PI, 0.08);
   $('look-top').onclick = () => view.look(0, 1.45);
+  $('save-picture').onclick = () => {
+    if (!view.works || !app.made) return;
+    const { shape, pattern } = app.work.set, words = document.querySelector(`[name=pattern][value=${pattern}]`).closest('label').textContent.trim().toLowerCase();
+    view.picture(2400).toBlob((file) => file && give(`${app.label()}, ${shape === 'hills' ? 'soft hills, ' : ''}${words}.png`, file, 'image/png'), 'image/png');
+  };
 }
 
 function plus(canvas) {
